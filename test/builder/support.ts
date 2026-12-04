@@ -5,7 +5,7 @@ import { BLOCKLIST } from "../../src/builder/cli.ts";
 import { localDb } from "../../src/db/local.ts";
 
 const ROOT = new URL("../../", import.meta.url);
-const SCHEMA = ["0001_schema.sql", "0002_editions.sql", "0003_news.sql", "0004_news_links.sql", "0005_news_fixes.sql"]
+const SCHEMA = ["0001_schema.sql", "0002_editions.sql", "0003_news.sql", "0004_news_links.sql", "0005_news_fixes.sql", "0006_nsfw_checks.sql"]
   .map((f) => readFileSync(new URL(`migrations/${f}`, ROOT), "utf8")).join("\n");
 export const FIXTURE = new URL("tests/fixtures/tokens_2026-12-03.json", ROOT);
 export const DAY = "2026-12-03";

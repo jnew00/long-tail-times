@@ -6,7 +6,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "edition": "node src/builder/cli.ts",
-    "deploy:collector": "wrangler deploy -c wrangler.collector.jsonc"
+    "deploy:collector": "wrangler deploy -c wrangler.collector.jsonc",
+    "deploy:publisher": "wrangler deploy -c wrangler.publisher.jsonc"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261202.1",

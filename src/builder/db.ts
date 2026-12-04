@@ -195,6 +195,29 @@ export function newsLinks(db: Db, day: Day): Promise<(NewsRow & { story_key: str
     day);
 }
 
+/** A token's name and symbol as one string: the unit CoinGecko's is_nsfw flag applies to. */
+export const pairKey = (name: string | null, symbol: string | null) => `${name ?? ""}\u0000${symbol ?? ""}`;
+
+/** Name and symbol pairs that are not shown: flagged is_nsfw, or with no info to check. */
+export async function nsfwHidden(db: Db): Promise<Set<string>> {
+  const rows = await all<{ name: string; symbol: string }>(db, "SELECT name, symbol FROM nsfw_checks WHERE is_nsfw IS NOT 0");
+  return new Set(rows.map((r) => pairKey(r.name, r.symbol)));
+}
+
+/** pairKey -> is_nsfw (0, 1 or null) for the pairs that have been checked. */
+export async function nsfwChecks(db: Db, pairs: [string, string][]): Promise<Map<string, number | null>> {
+  const out = new Map<string, number | null>();
+  const step = Math.floor(CHUNK / 2);
+  for (let i = 0; i < pairs.length; i += step) {
+    const chunk = pairs.slice(i, i + step);
+    const rows = await all<{ name: string; symbol: string; is_nsfw: number | null }>(db,
+      `SELECT name, symbol, is_nsfw FROM nsfw_checks WHERE (name, symbol) IN (VALUES ${chunk.map(() => "(?,?)").join(",")})`,
+      ...chunk.flat());
+    for (const r of rows) out.set(pairKey(r.name, r.symbol), r.is_nsfw);
+  }
+  return out;
+}
+
 export function newsPick(db: Db, day: Day): Promise<{ chosen_by: string; chosen_at: string; stories_kept: number | null } | null> {
   return first(db, "SELECT chosen_by, chosen_at, stories_kept FROM news_picks WHERE covers = ?", day);
 }

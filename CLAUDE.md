@@ -52,6 +52,9 @@ sell depth, wallet).
 - `src/collector/`: the collector Worker (`wrangler.collector.jsonc`).
 - `src/builder/`: the edition builder and validator, the builder of record. Runs
   in Node 22 by type stripping (erasable TypeScript only, `.ts` imports).
+- `src/publisher/`: the daily publish job Worker (`wrangler.publisher.jsonc`), every 10
+  minutes: is_nsfw checks for every name that could be shown (`nsfw_checks`), the news
+  choice, build, validate, R2 body, D1 row, Solana memo. `DRY_RUN` writes no edition.
 - `src/site/`: the Hono site Worker (`wrangler.site.jsonc`), rendered only from
   published editions: body JSON in R2 `long-tail-times-editions`, index row in
   D1 `editions`.
@@ -69,6 +72,7 @@ npm test && npm run typecheck                               # TypeScript tests a
 python3 -m unittest discover -s tests                       # Python reference builder tests
 npm run edition -- --date 2026-12-03 --db <sqlite> --review 20   # build one edition (covered UTC day)
 npm run deploy:collector                                    # deploy the collector Worker
+npm run deploy:publisher                                    # deploy the publish job Worker
 npx wrangler deploy -c wrangler.site.jsonc                  # deploy the site
 npx wrangler d1 execute long-tail-times --remote -c wrangler.collector.jsonc --command "SELECT ..."
 ```

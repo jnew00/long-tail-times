@@ -34,7 +34,7 @@ export async function storiesForPick(conn: Db, day: db.Day, blocklist: Blocklist
   checkKeep(keep);
   await checkReady(conn, day); // the same complete day the build will read
   const death = deathWords(blocklist);
-  const a = analyse(await db.tokensForDay(conn, day), blocklist);
+  const a = analyse(await db.tokensForDay(conn, day), blocklist, await db.nsfwHidden(conn));
   const news = await db.newsForDay(conn, day);
   let id = 0;
   return frontPageCandidates(a.stories, keep, blocklist).map((s, i) => ({

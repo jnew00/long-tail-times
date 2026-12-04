@@ -49,7 +49,7 @@ export interface Edition {
     most_copied: { name: string | null; count: number };
     busiest_hour_utc: { hour: number; tokens: number };
   };
-  filtered: { blocklisted: number; unnamed: number };
+  filtered: { blocklisted: number; nsfw?: number; unnamed: number };
   method: {
     unit: string;
     min_story_tokens: number;
@@ -58,6 +58,7 @@ export interface Edition {
     rank: string;
     news?: { rule: string; chosen_by: string; chosen_at: string } | null;
     death_names?: string;
+    nsfw?: string;
     blocklist_sha256: string;
     collection_started: string;
     first_live_poll: string | null;

@@ -64,7 +64,8 @@ export const Front: FC<{ p: Published }> = ({ p }) => {
             <dd>{String(num.busiest_hour_utc.hour).padStart(2, "0")}:00 UTC, {n(num.busiest_hour_utc.tokens)} tokens</dd>
           </dl>
           <p class="fine">
-            Left out: {n(e.filtered.blocklisted)} names that failed the blocklist and {n(e.filtered.unnamed)} with no letters or digits.
+            Left out: {n(e.filtered.blocklisted)} names that failed the blocklist,
+            {e.filtered.nsfw ? ` ${n(e.filtered.nsfw)} that CoinGecko flags as NSFW,` : ""} and {n(e.filtered.unnamed)} with no letters or digits.
           </p>
         </aside>
         {rest.length > 0 && (
@@ -214,6 +215,7 @@ export const Method: FC<{ p: Published | null }> = ({ p }) => {
               <dt>Near matches</dt><dd>{m.near_exact}</dd>
               {m.themes && <><dt>Themes</dt><dd>{m.themes}</dd></>}
               {m.death_names && <><dt>Deaths</dt><dd>{m.death_names}.</dd></>}
+              {m.nsfw && <><dt>NSFW flag</dt><dd>{m.nsfw}.</dd></>}
               {m.news && <><dt>News</dt><dd>{m.news.rule}. Chosen by {m.news.chosen_by}.</dd></>}
               <dt>Ranking</dt><dd>{m.rank}</dd>
               <dt>Collection began</dt><dd>{m.collection_started.replace("T", " ").replace("Z", " UTC")}</dd>

@@ -31,7 +31,7 @@ export interface Analysis {
     share_in_stories: number;
     most_copied: { name: string | null; count: number };
   };
-  filtered: { blocklisted: number; unnamed: number };
+  filtered: { blocklisted: number; nsfw: number; unnamed: number };
 }
 
 export interface StoryJson {
@@ -82,6 +82,11 @@ export async function checkReady(conn: Db, day: Day): Promise<[string | null, st
   return [earliest, firstLive, latest];
 }
 
+export const NSFW_RULE =
+  "before an edition is published, CoinGecko's is_nsfw flag is checked for the name and symbol of every token " +
+  "that could appear on its front page or story pages; tokens with a flagged pair, or one CoinGecko has no info " +
+  "for, are left out like blocklisted names";
+
 /** Blocklist, normalise and group one day's rows. Pure: no database access. */
 export const DEATH_RULE =
   "token names with death words (RIP, died, funeral) are counted, since a public figure's death may be covered; " +
@@ -123,15 +128,21 @@ export function frontPageCandidates<T extends { theme: string | null }>(stories:
   return out;
 }
 
-export function analyse(rows: TokenRow[], blocklist: Blocklist): Analysis {
+/** hidden: name and symbol pairs (db.pairKey) that CoinGecko flags is_nsfw or could not check. */
+export function analyse(rows: TokenRow[], blocklist: Blocklist, hidden: Set<string> = new Set()): Analysis {
   const names = namesBlocklist(blocklist);
   const kept: Kept[] = [];
   const blocked: Blocked[] = [];
   const unnamed: TokenRow[] = [];
+  let nsfw = 0;
   for (const r of rows) {
     const hit = names.hit(r.name, r.symbol);
     if (hit) {
       blocked.push({ ...r, category: hit[0], term: hit[1] });
+      continue;
+    }
+    if (hidden.has(db.pairKey(r.name, r.symbol))) {
+      nsfw++;
       continue;
     }
     const k = key(normalise(r.name));
@@ -158,7 +169,7 @@ export function analyse(rows: TokenRow[], blocklist: Blocklist): Analysis {
       share_in_stories: rows.length ? round(inStories / rows.length, 4) : 0.0,
       most_copied: { name: mcName, count: mcCount },
     },
-    filtered: { blocklisted: blocked.length, unnamed: unnamed.length },
+    filtered: { blocklisted: blocked.length, nsfw, unnamed: unnamed.length },
   };
 }
 
@@ -217,6 +228,7 @@ function shape(
       with_coingecko_coin_id: coinIds,
       stories_kept: keep,
       death_names: DEATH_RULE,
+      nsfw: NSFW_RULE,
       news: news.pick ? { rule: NEWS_METHOD, chosen_by: news.pick.chosen_by, chosen_at: news.pick.chosen_at } : null,
     },
     // Front page (see frontPage). Every story still counts in numbers.
@@ -237,7 +249,7 @@ export async function build(
   checkKeep(keep);
   const [earliest, firstLive] = await checkReady(conn, day);
   const rows = await db.tokensForDay(conn, day);
-  const a = analyse(rows, blocklist);
+  const a = analyse(rows, blocklist, await db.nsfwHidden(conn));
   const hour = (await db.busiestHour(conn, day)) ?? ["00", 0];
   const dex = await db.firstDexCounts(conn, day);
   const coinIds = await db.withCoinId(conn, day);

@@ -102,7 +102,11 @@ function list(x: unknown): unknown[] {
 
 /** Problems with an edition; empty means it may be written. keep is the builder's
  * setting, never read from the edition itself. */
-export async function validate(conn: Db, edition: Record<string, any>, blocklist: Blocklist, keep = FRONT_PAGE_STORIES): Promise<string[]> {
+/** requireNsfw: every shown token's name and symbol must have a clean is_nsfw check, as
+ * publishing requires; a local draft is built without checks. */
+export async function validate(
+  conn: Db, edition: Record<string, any>, blocklist: Blocklist, keep = FRONT_PAGE_STORIES, requireNsfw = false,
+): Promise<string[]> {
   const p: string[] = [];
   const day = db.parseDay(edition.covers);
   let generated: Date | null;
@@ -136,12 +140,28 @@ export async function validate(conn: Db, edition: Record<string, any>, blocklist
   if (deathWords(blocklist).hit(n.most_copied?.name)) p.push("most_copied name has a death word, printed without news");
   try {
     p.push(...(await checkStories(conn, day, at(edition, "stories"), blocklist)));
+    if (requireNsfw) p.push(...(await checkNsfw(conn, at(edition, "stories"))));
   } catch (e) {
     if (e instanceof Malformed) p.push(`malformed story: ${e.message}`);
     else if (e instanceof TypeError) p.push(`malformed story: TypeError(${repr(e.message)})`);
     else throw e;
   }
   return p;
+}
+
+/** Every shown token's name and symbol has an is_nsfw check that came back 0. */
+async function checkNsfw(conn: Db, stories: unknown): Promise<string[]> {
+  const pairs = new Map<string, [string, string]>();
+  for (const s of list(stories)) {
+    for (const t of list(at(s, "tokens"))) pairs.set(db.pairKey(at(t, "name"), at(t, "symbol")), [at(t, "name") ?? "", at(t, "symbol") ?? ""]);
+  }
+  const checks = await db.nsfwChecks(conn, [...pairs.values()]);
+  const p: string[] = [];
+  for (const [k, [name, symbol]] of pairs) {
+    if (!checks.has(k)) p.push(`token ${repr(name)} (${repr(symbol)}) was not checked for is_nsfw`);
+    else if (checks.get(k) !== 0) p.push(`token ${repr(name)} (${repr(symbol)}) is shown but not cleared by is_nsfw`);
+  }
+  return p.slice(0, 50);
 }
 
 async function checkStories(conn: Db, day: db.Day, stories: unknown, full: Blocklist): Promise<string[]> {

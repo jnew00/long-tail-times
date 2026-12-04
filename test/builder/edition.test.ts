@@ -29,7 +29,7 @@ describe("edition", () => {
       "AND first_pool_created_at < '2026-12-04'");
     expect(n.tokens_seen).toBe(dayCount);
     expect(n.tokens_seen).toBe(65); // 67 in the fixture, 2 outside the day
-    expect(edition.filtered).toEqual({ blocklisted: 6, unnamed: 2 });
+    expect(edition.filtered).toEqual({ blocklisted: 6, nsfw: 0, unnamed: 2 });
   });
 
   it("stories from the fixture", () => {

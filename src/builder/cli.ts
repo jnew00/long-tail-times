@@ -139,7 +139,8 @@ export async function main(argv: string[]): Promise<number> {
   const n = edition.numbers;
   console.log(`wrote ${path}`);
   console.log(`edition No. ${edition.edition_number} covering ${edition.covers}: ` +
-    `${commas(n.tokens_seen)} tokens, ${commas(n.stories)} stories, validator passed`);
+    `${commas(n.tokens_seen)} tokens, ${commas(n.stories)} stories, validator passed ` +
+    "(a draft: is_nsfw is checked by the publisher)");
   for (const s of edition.stories) console.log(`  ${s.rank}. ${s.headline}`);
 
   if (args.review) {
