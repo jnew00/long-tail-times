@@ -34,6 +34,8 @@ class NormaliseTest(unittest.TestCase):
         self.assertTrue(has_quotation("「GLOVA」"))
         self.assertTrue(has_quotation("'GLOVA'"))
         self.assertTrue(has_quotation("❝GLOVA❞"))
+        self.assertTrue(has_quotation("″GLOVA″"))
+        self.assertEqual(display("‶GLOVA‷"), "GLOVA")
         self.assertFalse(has_quotation("It's GLOVA"))
         self.assertEqual(display("❝GLOVA❞"), "GLOVA")
 

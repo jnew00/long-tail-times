@@ -7,7 +7,8 @@ import unicodedata
 FILLER = frozenset({"coin", "token", "official"})
 
 APOSTROPHES = frozenset("'’`")
-QUOTE_MARKS = frozenset("「」『』﹁﹂﹃﹄〝〞〟″‶〃")
+# NFKC turns double and triple primes (″ ‴ ⁗ ‶ ‷) into runs of ′ and ‵, so those count as quotes too.
+QUOTE_MARKS = frozenset("「」『』﹁﹂﹃﹄〝〞〟″‶〃′‵")
 
 MAX_THEME_WORDS = 8
 ABBREVIATIONS = frozenset("mr mrs ms dr st jr sr vs mt ft no".split())

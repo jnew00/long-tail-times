@@ -35,6 +35,8 @@ describe("normalise", () => {
     expect(hasQuotation("「GLOVA」")).toBe(true);
     expect(hasQuotation("'GLOVA'")).toBe(true);
     expect(hasQuotation("❝GLOVA❞")).toBe(true);
+    expect(hasQuotation("″GLOVA″")).toBe(true);
+    expect(display("‶GLOVA‷")).toBe("GLOVA");
     expect(hasQuotation("It's GLOVA")).toBe(false);
     expect(display("❝GLOVA❞")).toBe("GLOVA");
   });
