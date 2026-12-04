@@ -1,0 +1,1742 @@
+{
+  "run_at": "2026-12-03T19:48:38.784307+00:00",
+  "base": "https://pro-api.coingecko.com/api/v3",
+  "key": {
+    "status": 200,
+    "body": {
+      "plan": "Other",
+      "rate_limit_request_per_minute": 500,
+      "monthly_call_credit": 500000,
+      "current_total_monthly_calls": 0,
+      "current_remaining_monthly_calls": 500000,
+      "api_key_rate_limit_request_per_minute": 500,
+      "api_key_monthly_call_credit": 500000,
+      "api_key_current_total_monthly_calls": 0
+    }
+  },
+  "tickers": [
+    {
+      "coin": "jupiter-exchange-solana",
+      "status": 200,
+      "pages_read": 2,
+      "hit_page_cap": false,
+      "cex": {
+        "tickers": 102,
+        "with_sell_depth": 99,
+        "stale": 2,
+        "anomaly": 10
+      },
+      "dex": {
+        "tickers": 70,
+        "with_sell_depth": 70,
+        "stale": 6,
+        "anomaly": 4
+      },
+      "total_sell_depth_usd": 6244548,
+      "venues_with_depth": 74,
+      "top_venues": [
+        {
+          "venue": "btcc",
+          "type": "cex",
+          "sell_depth_usd": 1118082,
+          "share": 0.179
+        },
+        {
+          "venue": "kcex",
+          "type": "cex",
+          "sell_depth_usd": 471502,
+          "share": 0.0755
+        },
+        {
+          "venue": "cex",
+          "type": "cex",
+          "sell_depth_usd": 393466,
+          "share": 0.063
+        },
+        {
+          "venue": "kraken",
+          "type": "cex",
+          "sell_depth_usd": 272167,
+          "share": 0.0436
+        },
+        {
+          "venue": "bybit-eu",
+          "type": "cex",
+          "sell_depth_usd": 193928,
+          "share": 0.0311
+        },
+        {
+          "venue": "binance",
+          "type": "cex",
+          "sell_depth_usd": 180817,
+          "share": 0.029
+        },
+        {
+          "venue": "mxc",
+          "type": "cex",
+          "sell_depth_usd": 163940,
+          "share": 0.0263
+        },
+        {
+          "venue": "bitvenus_spot",
+          "type": "cex",
+          "sell_depth_usd": 159367,
+          "share": 0.0255
+        }
+      ],
+      "dependence_score": 18
+    },
+    {
+      "coin": "bonk",
+      "status": 200,
+      "pages_read": 2,
+      "hit_page_cap": false,
+      "cex": {
+        "tickers": 110,
+        "with_sell_depth": 107,
+        "stale": 5,
+        "anomaly": 11
+      },
+      "dex": {
+        "tickers": 38,
+        "with_sell_depth": 38,
+        "stale": 2,
+        "anomaly": 5
+      },
+      "total_sell_depth_usd": 8598864,
+      "venues_with_depth": 75,
+      "top_venues": [
+        {
+          "venue": "kcex",
+          "type": "cex",
+          "sell_depth_usd": 2318082,
+          "share": 0.2696
+        },
+        {
+          "venue": "foxbit",
+          "type": "cex",
+          "sell_depth_usd": 1213049,
+          "share": 0.1411
+        },
+        {
+          "venue": "bitbaby-exchange",
+          "type": "cex",
+          "sell_depth_usd": 431016,
+          "share": 0.0501
+        },
+        {
+          "venue": "cex",
+          "type": "cex",
+          "sell_depth_usd": 429770,
+          "share": 0.05
+        },
+        {
+          "venue": "binance",
+          "type": "cex",
+          "sell_depth_usd": 294494,
+          "share": 0.0342
+        },
+        {
+          "venue": "btcc",
+          "type": "cex",
+          "sell_depth_usd": 241820,
+          "share": 0.0281
+        },
+        {
+          "venue": "pionex",
+          "type": "cex",
+          "sell_depth_usd": 217621,
+          "share": 0.0253
+        },
+        {
+          "venue": "lbank",
+          "type": "cex",
+          "sell_depth_usd": 216354,
+          "share": 0.0252
+        }
+      ],
+      "dependence_score": 27
+    },
+    {
+      "coin": "dogwifcoin",
+      "status": 200,
+      "pages_read": 2,
+      "hit_page_cap": false,
+      "cex": {
+        "tickers": 114,
+        "with_sell_depth": 112,
+        "stale": 6,
+        "anomaly": 1
+      },
+      "dex": {
+        "tickers": 18,
+        "with_sell_depth": 18,
+        "stale": 2,
+        "anomaly": 1
+      },
+      "total_sell_depth_usd": 5357730,
+      "venues_with_depth": 76,
+      "top_venues": [
+        {
+          "venue": "btcc",
+          "type": "cex",
+          "sell_depth_usd": 1831424,
+          "share": 0.3418
+        },
+        {
+          "venue": "hotcoin_global",
+          "type": "cex",
+          "sell_depth_usd": 487056,
+          "share": 0.0909
+        },
+        {
+          "venue": "bybit-eu",
+          "type": "cex",
+          "sell_depth_usd": 223347,
+          "share": 0.0417
+        },
+        {
+          "venue": "cex",
+          "type": "cex",
+          "sell_depth_usd": 194511,
+          "share": 0.0363
+        },
+        {
+          "venue": "coinstore",
+          "type": "cex",
+          "sell_depth_usd": 163292,
+          "share": 0.0305
+        },
+        {
+          "venue": "bitvenus_spot",
+          "type": "cex",
+          "sell_depth_usd": 130078,
+          "share": 0.0243
+        },
+        {
+          "venue": "gate",
+          "type": "cex",
+          "sell_depth_usd": 129830,
+          "share": 0.0242
+        },
+        {
+          "venue": "biconomy",
+          "type": "cex",
+          "sell_depth_usd": 108531,
+          "share": 0.0203
+        }
+      ],
+      "dependence_score": 34
+    },
+    {
+      "coin": "pyth-network",
+      "status": 200,
+      "pages_read": 2,
+      "hit_page_cap": false,
+      "cex": {
+        "tickers": 99,
+        "with_sell_depth": 96,
+        "stale": 0,
+        "anomaly": 11
+      },
+      "dex": {
+        "tickers": 27,
+        "with_sell_depth": 27,
+        "stale": 0,
+        "anomaly": 2
+      },
+      "total_sell_depth_usd": 5956091,
+      "venues_with_depth": 70,
+      "top_venues": [
+        {
+          "venue": "btcc",
+          "type": "cex",
+          "sell_depth_usd": 1806852,
+          "share": 0.3034
+        },
+        {
+          "venue": "hotcoin_global",
+          "type": "cex",
+          "sell_depth_usd": 1630809,
+          "share": 0.2738
+        },
+        {
+          "venue": "aivora-exchange",
+          "type": "cex",
+          "sell_depth_usd": 329193,
+          "share": 0.0553
+        },
+        {
+          "venue": "fameex",
+          "type": "cex",
+          "sell_depth_usd": 116356,
+          "share": 0.0195
+        },
+        {
+          "venue": "coinstore",
+          "type": "cex",
+          "sell_depth_usd": 113490,
+          "share": 0.0191
+        },
+        {
+          "venue": "whitebit",
+          "type": "cex",
+          "sell_depth_usd": 108061,
+          "share": 0.0181
+        },
+        {
+          "venue": "bybit-eu",
+          "type": "cex",
+          "sell_depth_usd": 105370,
+          "share": 0.0177
+        },
+        {
+          "venue": "bitbaby-exchange",
+          "type": "cex",
+          "sell_depth_usd": 101718,
+          "share": 0.0171
+        }
+      ],
+      "dependence_score": 30
+    },
+    {
+      "coin": "jito-governance-token",
+      "status": 200,
+      "pages_read": 2,
+      "hit_page_cap": false,
+      "cex": {
+        "tickers": 84,
+        "with_sell_depth": 80,
+        "stale": 5,
+        "anomaly": 15
+      },
+      "dex": {
+        "tickers": 16,
+        "with_sell_depth": 15,
+        "stale": 0,
+        "anomaly": 1
+      },
+      "total_sell_depth_usd": 5751627,
+      "venues_with_depth": 58,
+      "top_venues": [
+        {
+          "venue": "btcc",
+          "type": "cex",
+          "sell_depth_usd": 1875852,
+          "share": 0.3261
+        },
+        {
+          "venue": "kcex",
+          "type": "cex",
+          "sell_depth_usd": 346913,
+          "share": 0.0603
+        },
+        {
+          "venue": "cex",
+          "type": "cex",
+          "sell_depth_usd": 235292,
+          "share": 0.0409
+        },
+        {
+          "venue": "bitunix",
+          "type": "cex",
+          "sell_depth_usd": 226874,
+          "share": 0.0394
+        },
+        {
+          "venue": "deepcoin",
+          "type": "cex",
+          "sell_depth_usd": 162459,
+          "share": 0.0282
+        },
+        {
+          "venue": "bitvenus_spot",
+          "type": "cex",
+          "sell_depth_usd": 150253,
+          "share": 0.0261
+        },
+        {
+          "venue": "whitebit",
+          "type": "cex",
+          "sell_depth_usd": 137590,
+          "share": 0.0239
+        },
+        {
+          "venue": "xbo_com",
+          "type": "cex",
+          "sell_depth_usd": 135970,
+          "share": 0.0236
+        }
+      ],
+      "dependence_score": 33
+    },
+    {
+      "coin": "raydium",
+      "status": 200,
+      "pages_read": 2,
+      "hit_page_cap": false,
+      "cex": {
+        "tickers": 74,
+        "with_sell_depth": 72,
+        "stale": 1,
+        "anomaly": 9
+      },
+      "dex": {
+        "tickers": 50,
+        "with_sell_depth": 50,
+        "stale": 3,
+        "anomaly": 7
+      },
+      "total_sell_depth_usd": 5624825,
+      "venues_with_depth": 54,
+      "top_venues": [
+        {
+          "venue": "btcc",
+          "type": "cex",
+          "sell_depth_usd": 1746065,
+          "share": 0.3104
+        },
+        {
+          "venue": "azbit",
+          "type": "cex",
+          "sell_depth_usd": 388356,
+          "share": 0.069
+        },
+        {
+          "venue": "kcex",
+          "type": "cex",
+          "sell_depth_usd": 324506,
+          "share": 0.0577
+        },
+        {
+          "venue": "bitrue",
+          "type": "cex",
+          "sell_depth_usd": 266868,
+          "share": 0.0474
+        },
+        {
+          "venue": "hotcoin_global",
+          "type": "cex",
+          "sell_depth_usd": 224102,
+          "share": 0.0398
+        },
+        {
+          "venue": "raydium2",
+          "type": "dex",
+          "sell_depth_usd": 214860,
+          "share": 0.0382
+        },
+        {
+          "venue": "icrypex",
+          "type": "cex",
+          "sell_depth_usd": 187403,
+          "share": 0.0333
+        },
+        {
+          "venue": "pionex",
+          "type": "cex",
+          "sell_depth_usd": 168382,
+          "share": 0.0299
+        }
+      ],
+      "dependence_score": 31
+    },
+    {
+      "coin": "drift-protocol",
+      "status": 200,
+      "pages_read": 1,
+      "hit_page_cap": false,
+      "cex": {
+        "tickers": 26,
+        "with_sell_depth": 25,
+        "stale": 0,
+        "anomaly": 4
+      },
+      "dex": {
+        "tickers": 4,
+        "with_sell_depth": 4,
+        "stale": 0,
+        "anomaly": 1
+      },
+      "total_sell_depth_usd": 166185,
+      "venues_with_depth": 22,
+      "top_venues": [
+        {
+          "venue": "kraken",
+          "type": "cex",
+          "sell_depth_usd": 26578,
+          "share": 0.1599
+        },
+        {
+          "venue": "cex",
+          "type": "cex",
+          "sell_depth_usd": 19970,
+          "share": 0.1202
+        },
+        {
+          "venue": "lbank",
+          "type": "cex",
+          "sell_depth_usd": 16288,
+          "share": 0.098
+        },
+        {
+          "venue": "bitvavo",
+          "type": "cex",
+          "sell_depth_usd": 16106,
+          "share": 0.0969
+        },
+        {
+          "venue": "bybit_spot",
+          "type": "cex",
+          "sell_depth_usd": 15249,
+          "share": 0.0918
+        },
+        {
+          "venue": "paribu",
+          "type": "cex",
+          "sell_depth_usd": 10992,
+          "share": 0.0661
+        },
+        {
+          "venue": "ourbit",
+          "type": "cex",
+          "sell_depth_usd": 10056,
+          "share": 0.0605
+        },
+        {
+          "venue": "bit2me",
+          "type": "cex",
+          "sell_depth_usd": 9821,
+          "share": 0.0591
+        }
+      ],
+      "dependence_score": 16
+    },
+    {
+      "coin": "kamino",
+      "status": 200,
+      "pages_read": 1,
+      "hit_page_cap": false,
+      "cex": {
+        "tickers": 42,
+        "with_sell_depth": 40,
+        "stale": 3,
+        "anomaly": 10
+      },
+      "dex": {
+        "tickers": 14,
+        "with_sell_depth": 14,
+        "stale": 1,
+        "anomaly": 1
+      },
+      "total_sell_depth_usd": 4239274,
+      "venues_with_depth": 29,
+      "top_venues": [
+        {
+          "venue": "btcc",
+          "type": "cex",
+          "sell_depth_usd": 2478884,
+          "share": 0.5847
+        },
+        {
+          "venue": "binance",
+          "type": "cex",
+          "sell_depth_usd": 221398,
+          "share": 0.0522
+        },
+        {
+          "venue": "pointpay",
+          "type": "cex",
+          "sell_depth_usd": 171459,
+          "share": 0.0404
+        },
+        {
+          "venue": "blofin_spot",
+          "type": "cex",
+          "sell_depth_usd": 124980,
+          "share": 0.0295
+        },
+        {
+          "venue": "bingx",
+          "type": "cex",
+          "sell_depth_usd": 122388,
+          "share": 0.0289
+        },
+        {
+          "venue": "gdax",
+          "type": "cex",
+          "sell_depth_usd": 119721,
+          "share": 0.0282
+        },
+        {
+          "venue": "okex",
+          "type": "cex",
+          "sell_depth_usd": 119325,
+          "share": 0.0281
+        },
+        {
+          "venue": "xbo_com",
+          "type": "cex",
+          "sell_depth_usd": 118548,
+          "share": 0.028
+        }
+      ],
+      "dependence_score": 58
+    },
+    {
+      "coin": "popcat",
+      "status": 200,
+      "pages_read": 1,
+      "hit_page_cap": false,
+      "cex": {
+        "tickers": 45,
+        "with_sell_depth": 43,
+        "stale": 2,
+        "anomaly": 0
+      },
+      "dex": {
+        "tickers": 10,
+        "with_sell_depth": 10,
+        "stale": 1,
+        "anomaly": 0
+      },
+      "total_sell_depth_usd": 810553,
+      "venues_with_depth": 39,
+      "top_venues": [
+        {
+          "venue": "bybit-eu",
+          "type": "cex",
+          "sell_depth_usd": 219618,
+          "share": 0.2709
+        },
+        {
+          "venue": "cex",
+          "type": "cex",
+          "sell_depth_usd": 98820,
+          "share": 0.1219
+        },
+        {
+          "venue": "raydium2",
+          "type": "dex",
+          "sell_depth_usd": 53670,
+          "share": 0.0662
+        },
+        {
+          "venue": "bitstamp",
+          "type": "cex",
+          "sell_depth_usd": 43023,
+          "share": 0.0531
+        },
+        {
+          "venue": "bitunix",
+          "type": "cex",
+          "sell_depth_usd": 39540,
+          "share": 0.0488
+        },
+        {
+          "venue": "levex",
+          "type": "cex",
+          "sell_depth_usd": 36273,
+          "share": 0.0448
+        },
+        {
+          "venue": "kraken",
+          "type": "cex",
+          "sell_depth_usd": 35125,
+          "share": 0.0433
+        },
+        {
+          "venue": "gdax",
+          "type": "cex",
+          "sell_depth_usd": 34552,
+          "share": 0.0426
+        }
+      ],
+      "dependence_score": 27
+    },
+    {
+      "coin": "orca",
+      "status": 200,
+      "pages_read": 1,
+      "hit_page_cap": false,
+      "cex": {
+        "tickers": 43,
+        "with_sell_depth": 42,
+        "stale": 0,
+        "anomaly": 3
+      },
+      "dex": {
+        "tickers": 19,
+        "with_sell_depth": 19,
+        "stale": 0,
+        "anomaly": 0
+      },
+      "total_sell_depth_usd": 935926,
+      "venues_with_depth": 36,
+      "top_venues": [
+        {
+          "venue": "cex",
+          "type": "cex",
+          "sell_depth_usd": 157490,
+          "share": 0.1683
+        },
+        {
+          "venue": "kraken",
+          "type": "cex",
+          "sell_depth_usd": 95404,
+          "share": 0.1019
+        },
+        {
+          "venue": "gdax",
+          "type": "cex",
+          "sell_depth_usd": 77729,
+          "share": 0.083
+        },
+        {
+          "venue": "mxc",
+          "type": "cex",
+          "sell_depth_usd": 73981,
+          "share": 0.079
+        },
+        {
+          "venue": "lbank",
+          "type": "cex",
+          "sell_depth_usd": 63653,
+          "share": 0.068
+        },
+        {
+          "venue": "kcex",
+          "type": "cex",
+          "sell_depth_usd": 56071,
+          "share": 0.0599
+        },
+        {
+          "venue": "binance",
+          "type": "cex",
+          "sell_depth_usd": 43522,
+          "share": 0.0465
+        },
+        {
+          "venue": "orca",
+          "type": "dex",
+          "sell_depth_usd": 38333,
+          "share": 0.041
+        }
+      ],
+      "dependence_score": 17
+    }
+  ],
+  "pools": [
+    {
+      "coin": "jupiter-exchange-solana",
+      "status": 200,
+      "solana_mint": "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+      "pools_status": 200,
+      "pools_returned": 20,
+      "top_pools": [
+        {
+          "pool": "C8Gr6AUuq9hEdSYJzoEpNcdjpojPZwqG5MtQbeouNNwg",
+          "name": "JUP / SOL",
+          "dex": "meteora",
+          "reserve_in_usd": 1530104,
+          "formula_sell_depth_usd": 7804
+        },
+        {
+          "pool": "C1MgLojNLWBKADvu9BHdtgzz1oZX4dZ5zGdGcgvvW8Wz",
+          "name": "JUP / SOL",
+          "dex": "orca",
+          "reserve_in_usd": 452652,
+          "formula_sell_depth_usd": 2309
+        },
+        {
+          "pool": "HfgjZDmexhFVD28Vkb1NbQwWeXP3uDcVTLPjSGHmRHhL",
+          "name": "JUP / USDC",
+          "dex": "meteora",
+          "reserve_in_usd": 191722,
+          "formula_sell_depth_usd": 978
+        },
+        {
+          "pool": "Et6HnPjetV8AzmxNAfzKJ6ax5VM82ZB7phY465Ns5iZW",
+          "name": "JUP / USDC",
+          "dex": "zerofi",
+          "reserve_in_usd": 67132,
+          "formula_sell_depth_usd": 342
+        },
+        {
+          "pool": "2QrWsSWrGvoAqkDC5XSGqjS752RWLaopqAaGrbugSxBL",
+          "name": "JUP / JitoSOL",
+          "dex": "meteora",
+          "reserve_in_usd": 330665,
+          "formula_sell_depth_usd": 1686
+        },
+        {
+          "pool": "HdsFGjjY46twFKjqHqUyT2bnRS4XCo1HaExts5CSNprU",
+          "name": "JUP / SOL",
+          "dex": "meteora",
+          "reserve_in_usd": 174772,
+          "formula_sell_depth_usd": 891
+        },
+        {
+          "pool": "4Ui9QdDNuUaAGqCPcDSp191QrixLzQiLxJ1Gnqvz3szP",
+          "name": "JUP / USDC",
+          "dex": "orca",
+          "reserve_in_usd": 50293,
+          "formula_sell_depth_usd": 256
+        },
+        {
+          "pool": "6cDtJkcJKFEsGDhptmgvy3XtbwyRqnW3GoGcmnwVzJ7U",
+          "name": "JUP / bSOL",
+          "dex": "meteora",
+          "reserve_in_usd": 175525,
+          "formula_sell_depth_usd": 895
+        }
+      ]
+    },
+    {
+      "coin": "bonk",
+      "status": 200,
+      "solana_mint": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+      "pools_status": 200,
+      "pools_returned": 20,
+      "top_pools": [
+        {
+          "pool": "31p1hptjhFo6ZD8oBqkfutNXQKGGPyi7YcEAfsyKW777",
+          "name": "Bonk / USDC",
+          "dex": "meteora",
+          "reserve_in_usd": 188256,
+          "formula_sell_depth_usd": 960
+        },
+        {
+          "pool": "5zpyutJu9ee6jFymDGoK7F6S5Kczqtc9FomP3ueKuyA9",
+          "name": "Bonk / SOL",
+          "dex": "orca",
+          "reserve_in_usd": 200324,
+          "formula_sell_depth_usd": 1022
+        },
+        {
+          "pool": "5Dp922oSaj9rdLHTxZzq1B7QV7KmwY7U7K1JNCRhc45J",
+          "name": "Bonk / USDC",
+          "dex": "zerofi",
+          "reserve_in_usd": 62717,
+          "formula_sell_depth_usd": 320
+        },
+        {
+          "pool": "AtcGozT6i1GR3wJAjVwRwmt7qbHqZrBUqKs2DcMAKoVe",
+          "name": "Bonk / SOL",
+          "dex": "meteora",
+          "reserve_in_usd": 45403,
+          "formula_sell_depth_usd": 232
+        },
+        {
+          "pool": "3ne4mWqdYuNiYrYZC9TrA3FcfuFdErghH97vNPbjicr1",
+          "name": "Bonk / SOL",
+          "dex": "orca",
+          "reserve_in_usd": 51330,
+          "formula_sell_depth_usd": 262
+        },
+        {
+          "pool": "GtKKKs3yaPdHbQd2aZS4SfWhy8zQ988BJGnKNndLxYsN",
+          "name": "Bonk / SOL 0.25%",
+          "dex": "raydium-clmm",
+          "reserve_in_usd": 20648,
+          "formula_sell_depth_usd": 105
+        },
+        {
+          "pool": "GGku51VJ9K5cusRGJEWeE8sH9PNaUZa9NXupUC4fFFB6",
+          "name": "COGE / Bonk",
+          "dex": "raydium",
+          "reserve_in_usd": 2730,
+          "formula_sell_depth_usd": 14
+        },
+        {
+          "pool": "8QaXeHBrShJTdtN1rWCccBxpSVvKksQ2PCu5nufb2zbk",
+          "name": "Bonk / USDC",
+          "dex": "orca",
+          "reserve_in_usd": 31501,
+          "formula_sell_depth_usd": 161
+        }
+      ]
+    },
+    {
+      "coin": "dogwifcoin",
+      "status": 200,
+      "solana_mint": "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm",
+      "pools_status": 200,
+      "pools_returned": 20,
+      "top_pools": [
+        {
+          "pool": "EP2ib6dYdEeqD8MfE2ezHCxX3kP3K2eLKkirfPm5eyMx",
+          "name": "$WIF / SOL",
+          "dex": "raydium",
+          "reserve_in_usd": 3749726,
+          "formula_sell_depth_usd": 19124
+        },
+        {
+          "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+          "name": "$WIF / SOL",
+          "dex": "orca",
+          "reserve_in_usd": 95722,
+          "formula_sell_depth_usd": 488
+        },
+        {
+          "pool": "6YxMPqMWHVq6NNdfH2cgJFWjK6fwa5KUbixgszauenbP",
+          "name": "wifout / $WIF",
+          "dex": "raydium",
+          "reserve_in_usd": 20168,
+          "formula_sell_depth_usd": 103
+        },
+        {
+          "pool": "ADEjbFryutjfrJTpZfFPRMFhF7XBisPY63Awe79EVhe9",
+          "name": "$WIF / USDC",
+          "dex": "meteora",
+          "reserve_in_usd": 13605,
+          "formula_sell_depth_usd": 69
+        },
+        {
+          "pool": "BMDVrrPs4u1AKyFumu31N8Dk71KfmGLQ9uxufb5buuy1",
+          "name": "QWH / $WIF",
+          "dex": "pump-fun",
+          "reserve_in_usd": 2327,
+          "formula_sell_depth_usd": 12
+        },
+        {
+          "pool": "CN8M75cH57DuZNzW5wSUpTXtMrSfXBFScJoQxVCgAXes",
+          "name": "$WIF / USDC",
+          "dex": "orca",
+          "reserve_in_usd": 7242,
+          "formula_sell_depth_usd": 37
+        },
+        {
+          "pool": "6qgyDW4fHvpTAmfNZvPAuETEbVwRKFVAuuHfNzvEmPkY",
+          "name": "$WIF / SOL",
+          "dex": "orca",
+          "reserve_in_usd": 12167,
+          "formula_sell_depth_usd": 62
+        },
+        {
+          "pool": "4mMDQ5kG9fFrBSQeedErsUoTBhY5KKnsKWGvenXRTwSy",
+          "name": "$WIF / SOL 1%",
+          "dex": "raydium-clmm",
+          "reserve_in_usd": 2822,
+          "formula_sell_depth_usd": 14
+        }
+      ]
+    },
+    {
+      "coin": "pyth-network",
+      "status": 200,
+      "solana_mint": "HZ1JovNiVvGrGNiiYvEozEVgZ58xaU3RKwX8eACQBCt3",
+      "pools_status": 200,
+      "pools_returned": 20,
+      "top_pools": [
+        {
+          "pool": "9n3dSLrERZQp95dHXywft7xV8D8xnGFLaUHtEhQVaXaC",
+          "name": "PYTH / SOL 0.25%",
+          "dex": "raydium-clmm",
+          "reserve_in_usd": 258070,
+          "formula_sell_depth_usd": 1316
+        },
+        {
+          "pool": "8erNF5u3CHrqZJXtkfY8CjSxFYF1yqHmN8uDbAhk6tWM",
+          "name": "PYTH / SOL",
+          "dex": "orca",
+          "reserve_in_usd": 53940,
+          "formula_sell_depth_usd": 275
+        },
+        {
+          "pool": "6UJJapjaWALGfDckjxPk6SgMtv4fuvPsmx3WPxc9VTEx",
+          "name": "PYTH / USDC",
+          "dex": "meteora",
+          "reserve_in_usd": 5135,
+          "formula_sell_depth_usd": 26
+        },
+        {
+          "pool": "3v2am7LrJD3Vc3XN6b6gH8whQqXbR3u2La3N4BdCzxu3",
+          "name": "JUP / PYTH 1%",
+          "dex": "raydium-clmm",
+          "reserve_in_usd": 31986,
+          "formula_sell_depth_usd": 163
+        },
+        {
+          "pool": "Fra9rBL1F5eAgtoqjXsBzZocD1UKbxXoERKVs6e23ixn",
+          "name": "USDC / PYTH",
+          "dex": "orca",
+          "reserve_in_usd": 9233,
+          "formula_sell_depth_usd": 47
+        },
+        {
+          "pool": "CKyPqtvkenW8SRYsK4z5txZzCsCZFS2NTCrzLMmtXTPz",
+          "name": "USDC / PYTH",
+          "dex": "orca",
+          "reserve_in_usd": 11288,
+          "formula_sell_depth_usd": 58
+        },
+        {
+          "pool": "GRKz3eiSdFEzpMED5sdw77CJgPSg1X6eCZsKGM6GgNKu",
+          "name": "PYTH / USDC",
+          "dex": "meteora",
+          "reserve_in_usd": 2604,
+          "formula_sell_depth_usd": 13
+        },
+        {
+          "pool": "D2P4D7xtUAwzd8WRDaNQRcojoKKVyoWVG2PUPYscMT7p",
+          "name": "PYTH / SOL",
+          "dex": "raydium-clmm",
+          "reserve_in_usd": 4065,
+          "formula_sell_depth_usd": 21
+        }
+      ]
+    },
+    {
+      "coin": "jito-governance-token",
+      "status": 200,
+      "solana_mint": "jtojtomepa8beP8AuQc6eXt5FriJwfFMwQx2v2f9mCL",
+      "pools_status": 200,
+      "pools_returned": 20,
+      "top_pools": [
+        {
+          "pool": "G2FiE1yn9N9ZJx5e1E2LxxMnHvb1H3hCuHLPfKJ98smA",
+          "name": "JTO / JitoSOL",
+          "dex": "orca",
+          "reserve_in_usd": 593981,
+          "formula_sell_depth_usd": 3029
+        },
+        {
+          "pool": "2UhFnySoJi6c89aydGAGS7ZRemo2dbkFRhvSJqDX4gHJ",
+          "name": "JTO / SOL",
+          "dex": "orca",
+          "reserve_in_usd": 155050,
+          "formula_sell_depth_usd": 791
+        },
+        {
+          "pool": "Eqv1tJGkLFeH4giGy8vqKxF4NJBHtGR5cGmKG6cpVy4Z",
+          "name": "JTO / USDC",
+          "dex": "meteora",
+          "reserve_in_usd": 24695,
+          "formula_sell_depth_usd": 126
+        },
+        {
+          "pool": "4UVvSVdeth9mxpPe4nwwZseXPd2bqqDm4xVaJSve3DXw",
+          "name": "JTO / JitoSOL",
+          "dex": "orca",
+          "reserve_in_usd": 53720,
+          "formula_sell_depth_usd": 274
+        },
+        {
+          "pool": "JVoPtWWDsRcLvQosu5fWc2CaNF6jEtJzbxdPtcEuvZo",
+          "name": "JTO / SOL 1%",
+          "dex": "raydium-clmm",
+          "reserve_in_usd": 15232,
+          "formula_sell_depth_usd": 78
+        },
+        {
+          "pool": "93MjUKNKxazKmgS3GBX2Gj2BttEjJUyi7NYeyDHdHSc2",
+          "name": "JTO / USDC",
+          "dex": "orca",
+          "reserve_in_usd": 15395,
+          "formula_sell_depth_usd": 79
+        },
+        {
+          "pool": "J8a3ZKcDZA8HSinuCyjJggU8hnDgwkZKmwH8qDZ9nUcY",
+          "name": "JTO / SOL",
+          "dex": "meteora",
+          "reserve_in_usd": 5529,
+          "formula_sell_depth_usd": 28
+        },
+        {
+          "pool": "GZcP3ANuTD15ZrYaF1RacomBKXVCCKvXYyWVDaEDqkKi",
+          "name": "JTO / SOL",
+          "dex": "meteora",
+          "reserve_in_usd": 3426,
+          "formula_sell_depth_usd": 17
+        }
+      ]
+    },
+    {
+      "coin": "raydium",
+      "status": 200,
+      "solana_mint": "4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R",
+      "pools_status": 200,
+      "pools_returned": 20,
+      "top_pools": [
+        {
+          "pool": "6UmmUiYoBjSrhakAobJw8BvkmJtDVxaeBtbt7rxWo1mg",
+          "name": "RAY / USDC",
+          "dex": "raydium",
+          "reserve_in_usd": 5458077,
+          "formula_sell_depth_usd": 27836
+        },
+        {
+          "pool": "2AXXcN6oN9bBT5owwmTH53C7QHUXvhLeu718Kqt8rvY2",
+          "name": "RAY / SOL 0.05%",
+          "dex": "raydium-clmm",
+          "reserve_in_usd": 1308012,
+          "formula_sell_depth_usd": 6671
+        },
+        {
+          "pool": "AVs9TA4nWDzfPJE9gGVNJMVhcQy3V9PGazuz33BfG2RA",
+          "name": "RAY / SOL",
+          "dex": "raydium",
+          "reserve_in_usd": 3304099,
+          "formula_sell_depth_usd": 16851
+        },
+        {
+          "pool": "DVa7Qmb5ct9RCpaU7UTpSaf3GVMYz17vNVU67XpdCRut",
+          "name": "RAY / USDT",
+          "dex": "raydium",
+          "reserve_in_usd": 1340943,
+          "formula_sell_depth_usd": 6839
+        },
+        {
+          "pool": "Enfoa5Xdtirwa46xxa5LUVcQWe7EUb2pGzTjfvU7EBS1",
+          "name": "RAY / SOL 0.25%",
+          "dex": "raydium-clmm",
+          "reserve_in_usd": 351715,
+          "formula_sell_depth_usd": 1794
+        },
+        {
+          "pool": "61R1ndXxvsWXXkWSyNkCxnzwd3zUNB8Q2ibmkiLPC8ht",
+          "name": "RAY / USDC 0.25%",
+          "dex": "raydium-clmm",
+          "reserve_in_usd": 152603,
+          "formula_sell_depth_usd": 778
+        },
+        {
+          "pool": "987VwvJZ5FRjWCY9ZwC2tRUGL8FbMT1aF4pUrT7XjPjD",
+          "name": "RAYCAT / RAY",
+          "dex": "raydium-clmm",
+          "reserve_in_usd": 76220,
+          "formula_sell_depth_usd": 389
+        },
+        {
+          "pool": "8iQFhWyceGREsWnLM8NkG9GC8DvZunGZyMzuyUScgkMK",
+          "name": "RAY / ETH",
+          "dex": "raydium",
+          "reserve_in_usd": 295041,
+          "formula_sell_depth_usd": 1505
+        }
+      ]
+    }
+  ],
+  "wallet": {
+    "skipped": "no --wallet given"
+  },
+  "coins_megafilter": {
+    "status": 422,
+    "error": "{\"error\":\"Missing parameter vs_currency\"}"
+  },
+  "new_pools": {
+    "pages": {
+      "1": {
+        "pools": 20,
+        "oldest": "2026-12-03T19:48:12Z",
+        "newest": "2026-12-03T19:48:42Z",
+        "dexes": {
+          "pump-fun": 19,
+          "meteora-damm-v2": 1
+        },
+        "included_tokens": 20,
+        "tokens_with_name": 20,
+        "tokens_with_image": 18,
+        "status": 200
+      },
+      "2": {
+        "pools": 20,
+        "oldest": "2026-12-03T19:47:33Z",
+        "newest": "2026-12-03T19:48:12Z",
+        "dexes": {
+          "pump-fun": 18,
+          "meteora-damm-v2": 1,
+          "pumpswap": 1
+        },
+        "included_tokens": 20,
+        "tokens_with_name": 20,
+        "tokens_with_image": 19,
+        "status": 200
+      },
+      "5": {
+        "pools": 20,
+        "oldest": "2026-12-03T19:46:11Z",
+        "newest": "2026-12-03T19:46:36Z",
+        "dexes": {
+          "pump-fun": 12,
+          "pumpswap": 3,
+          "meteora-damm-v2": 3,
+          "meteora-dbc": 2
+        },
+        "included_tokens": 18,
+        "tokens_with_name": 18,
+        "tokens_with_image": 15,
+        "status": 200
+      },
+      "10": {
+        "pools": 20,
+        "oldest": "2026-12-03T19:42:59Z",
+        "newest": "2026-12-03T19:43:25Z",
+        "dexes": {
+          "pump-fun": 18,
+          "meteora": 1,
+          "stonkfun": 1
+        },
+        "included_tokens": 20,
+        "tokens_with_name": 20,
+        "tokens_with_image": 20,
+        "status": 200
+      },
+      "11": {
+        "pools": 20,
+        "oldest": "2026-12-03T19:42:29Z",
+        "newest": "2026-12-03T19:42:58Z",
+        "dexes": {
+          "pump-fun": 15,
+          "pumpswap": 2,
+          "meteora-dbc": 1,
+          "meteora-damm-v2": 1,
+          "stonkfun": 1
+        },
+        "included_tokens": 20,
+        "tokens_with_name": 20,
+        "tokens_with_image": 19,
+        "status": 200
+      },
+      "25": {
+        "pools": 20,
+        "oldest": "2026-12-03T19:35:00Z",
+        "newest": "2026-12-03T19:35:36Z",
+        "dexes": {
+          "pump-fun": 15,
+          "meteora-dbc": 2,
+          "raydium-launchlab": 1,
+          "meteora-damm-v2": 1,
+          "pumpswap": 1
+        },
+        "included_tokens": 19,
+        "tokens_with_name": 19,
+        "tokens_with_image": 17,
+        "status": 200
+      },
+      "50": {
+        "pools": 20,
+        "oldest": "2026-12-03T19:21:36Z",
+        "newest": "2026-12-03T19:22:19Z",
+        "dexes": {
+          "pump-fun": 14,
+          "meteora-damm-v2": 3,
+          "pumpswap": 2,
+          "stonkfun": 1
+        },
+        "included_tokens": 20,
+        "tokens_with_name": 20,
+        "tokens_with_image": 16,
+        "status": 200
+      },
+      "100": {
+        "pools": 20,
+        "oldest": "2026-12-03T18:57:21Z",
+        "newest": "2026-12-03T18:57:51Z",
+        "dexes": {
+          "pump-fun": 14,
+          "meteora-damm-v2": 3,
+          "meteora-dbc": 1,
+          "stonkfun": 1,
+          "pumpswap": 1
+        },
+        "included_tokens": 20,
+        "tokens_with_name": 20,
+        "tokens_with_image": 19,
+        "status": 200
+      },
+      "250": {
+        "pools": 20,
+        "oldest": "2026-12-03T17:53:10Z",
+        "newest": "2026-12-03T17:53:31Z",
+        "dexes": {
+          "pump-fun": 15,
+          "pumpswap": 2,
+          "meteora-damm-v2": 1,
+          "raydium-launchlab": 1,
+          "meteora-dbc": 1
+        },
+        "included_tokens": 19,
+        "tokens_with_name": 19,
+        "tokens_with_image": 18,
+        "status": 200
+      },
+      "500": {
+        "pools": 20,
+        "oldest": "2026-12-03T16:04:11Z",
+        "newest": "2026-12-03T16:04:38Z",
+        "dexes": {
+          "pump-fun": 16,
+          "pumpswap": 2,
+          "meteora-dbc": 1,
+          "stonkfun": 1
+        },
+        "included_tokens": 20,
+        "tokens_with_name": 20,
+        "tokens_with_image": 17,
+        "status": 200
+      },
+      "1000": {
+        "pools": 20,
+        "oldest": "2026-12-03T10:40:55Z",
+        "newest": "2026-12-03T10:42:00Z",
+        "dexes": {
+          "pump-fun": 16,
+          "meteora": 1,
+          "raydium-launchlab": 1,
+          "meteora-dbc": 1,
+          "pumpswap": 1
+        },
+        "included_tokens": 20,
+        "tokens_with_name": 20,
+        "tokens_with_image": 18,
+        "status": 200
+      },
+      "2000": {
+        "pools": 20,
+        "oldest": "2026-12-02T23:56:30Z",
+        "newest": "2026-12-02T23:56:49Z",
+        "dexes": {
+          "pump-fun": 19,
+          "raydium-launchlab": 1
+        },
+        "included_tokens": 20,
+        "tokens_with_name": 20,
+        "tokens_with_image": 20,
+        "status": 200
+      }
+    },
+    "sample_base_tokens": [
+      "8aioniFbWemRutvBdf3GaXXUeegUfrrtEgXjBRTApump",
+      "D9hSbT2jFZ6yaSRU2Sk1xi9nDWZifrMU2sJ1izh8qjR4",
+      "5RLANHNxeWaaGMQpYLvRrkNjhyHsoHY25g65oZGKpump",
+      "D4j5EbyAMsAb3VzMV7oSBtUbosKw39U19NDFfRDZpump",
+      "3UFADE78Pvhths6uYZsGmZ4iMXJFgkZfQz1zq3W7pump",
+      "4MxSTzjdN33uBRLoorxMe2Bc1v3CqC3smxkyEfkRpump",
+      "6Rx5pesZ3kDgmshiiqfai1aHsEWoMPne4XT7MFncpump",
+      "DxMAEaVv3fXLT3z5QvEpNsenxu2GfRvwUniJ3BieM6ag",
+      "Hqvn717SjNvrn76t4zWrVDJj28rmt2GkaVpY9gXTpump",
+      "94Wtat2fk1x6gmQW7PqdgtBbsiDh4gES7SY3w7NZpump",
+      "8zyUTtQagP1He28pcNNqNv3nqEe4mPqe6BYHyBEao7iL",
+      "FSLnWp1a2wsdJVVTYcAmRELxA189nXRFvrKUmmBGpump",
+      "4fCbJ6y9ga4Zpxum9V26L3XNDyyhpyro1i5uiBDzpump",
+      "3Ehik69vAHjPLuA4RZPk6whxmTGwdSWn1NFDEwY6pump",
+      "99Qykrb1JJmwEAYrdXNFcLy2u9FpaSpQPPNuCWaZqmWg",
+      "GY6ZsUGA4vaJ4sJXFWoqeUembYvwDTE2STfeKNQFpump",
+      "D31c8iUNriLnp3fKEBhLJqSVHjQJeDsDKFTpye5L6o43",
+      "DgWtTvB18crbMt9EyNYZY5TAkmSEGeLVrPv4CKx9pump",
+      "CQ84JenuNpYtJQqAqoFL4qhCQ5LcurakCj4itGCLpump",
+      "AbLBLyjvnrNkD3uNAeq5YuLwyW1aMpcSXzpZaUhpump",
+      "9QwjRXQLgBGPD8EaLgpUUnNGSz2k8oWrP9p5D6AKMAm2",
+      "CiFXWhaw1enSVgiTqpaMQ8MT3U2cfUQFKqwHYdsvpump",
+      "FKoKr3VaGjMqbez1DmM61845JYwoGwezXdK1xgGHpump",
+      "2Qo3iuJDMbEkrDDxWX2qvLPFDVJNq6zwG2M5MJWZpump",
+      "uDwRno5a4CzfPPmuZ9hCr9cL62wHLiaHreKXD3qpump",
+      "9UuKV6tg7exyNP4goaG7h4qfQb3YnKfsoFQHZ3MLpump",
+      "Gp1YZab1pXjmLEKqE34UnyrnJydgE7eDtNC5mugXBdAu",
+      "2h25hQgkqcSC2Lz84XkXAd7Y8eKyDphQMouNFYmHpump",
+      "FceadTYY4Vtv2PiJXLKkjZJ7Tde8VPmPkZp259Z2pump",
+      "8e2dmT5zWuwST6tvfKiJptNSW5mqRhmg1WUovi8Dpump",
+      "Bjmyrgn86JMHmbzvq5vdjD6CZpGHia7qjVq36sSApump",
+      "czpH38pD5ghaHJFqSYFipoCBNZezzN4YSqzY25opump",
+      "6FXG43xFgQRN8VpDSZNjTTF8ZgenVtaX5Gr6vsfdpump",
+      "CjQfwtSQEpayiFxgDCix7PYWrUEo9APE7vT4XZJ5UHCf",
+      "J8aE8RzNBMba5RA3dgbFuENYRZpUUaM9U1vstg3hpump",
+      "HuJ8EusppRWNes3pH5W6NZTiouAV1YsX3229DG4Mpump",
+      "BMV9axkDA8MjX4Q3EqTsbzaJnQ8cnE2QoMX5cXGxpump",
+      "RhR5ERfwfD7Jtt5FZPqY5SVPUcwWPQztyuUS4hDpump",
+      "gjjGAheQ8N6mck9AmGLgoxtGsvHUqt4GvZyU8oPpump",
+      "5qJVxEnSF1Ezj68gi2ioBBe5t4LWs2WmFCJyQf8Ppump",
+      "9VVsT1YRGGxqACLEqBpjBpBeE7pTpwNNn57mbs1CL999",
+      "DwrDY36N6q7uDGT4yitX2ZE3hXMwGHSKxxt7dXWCpump",
+      "6eivTX18ZexihetU7CnvRsNuMEyBp5nHJQJW2bw8bPKc",
+      "Eqc7Hc5coHnS9An3g5TpErTiLhdwyyhMyEzYhgB5pump",
+      "F7TzTrJ8tQiHybj6kMmUjAcGgHTeXzMRZJHTs3jspump",
+      "9EVmVwZeaN8EhEahorUjNaE5UVifBjji2d85otyZpump",
+      "8MJ7zELh6R6vYpTMhYVotZW2eLPvLiehpVrsvBqL3ew3",
+      "4pkJxjApNNqPbVGoP7GYR4dGytyAoVFkysWhWWzepump",
+      "FGKJK38znzaoN59iPagbVebHWbxnMoGF8D6bL7hpump",
+      "6eivTX18ZexihetU7CnvRsNuMEyBp5nHJQJW2bw8bPKc",
+      "6eivTX18ZexihetU7CnvRsNuMEyBp5nHJQJW2bw8bPKc",
+      "728ZbQTtkqotwjq1Vao5RLQktSSTGt159kbJesBQpump",
+      "62ExGHQorLpvy1a943eqP7swCd8dSLRs4y86VG8ipump",
+      "G6N6U5cY4AWf1raDg2HoHNLnEzfXHY4iAUn4YjZ1hpds",
+      "7aGAup9dnPrtUGGo6r3VWwyH3tL2qsnDQGoFKYFwpump",
+      "EewCUnCLeaTrDM9uT6NdDzsNFQ32oiwzsH38SvQ4pump",
+      "6LnKKLV857AWN6rysyTuiMWYb4ar18cdhpCw6jQ4pump",
+      "CCbPZgKrAdz8ZM1HhzNGvqryWmSn2NsmHdbazxYwUHWj",
+      "CwcHTKsozBQtnGT5v9oUUHL7gjwaEtGLNPVMuAycpump",
+      "AFZ8nS744vgTPtsS37qTCipu9Dh2oGfrTrFZeJmcpump"
+    ],
+    "sample_pools": [
+      "Sd8jTkpwBzkKck4geUissmoTYhC1A3iETFcBC1a3YaL",
+      "AntBwtRNv1hXP55mhkUCysSbyMFfDzqDmyZotYcT4eny",
+      "4ovPbAAuvLJqQ4txJMoPrHXMNvBRe3kBFNnbw8ARXf7C",
+      "6VXk1ju9aGDkob6LRNC92SGXkZDcrN3JFfX5pengsf34",
+      "5fwL3Qgxx31y6DFrCPj46ZeAgrgycevMsHmj7yog95X1",
+      "321Lvq9yXKgT2nFz5dKNbCB1Y2DyNr27PEr4f4SzvaCo",
+      "8Fem1R7qVFxXgUbCvLxC1mjKwm7DTXWv9JaCgtB3JX8i",
+      "6UkYB3uYSDsqoeQoM3UfAVUminVNvX48XxRu8qannMis",
+      "aVa45kXKRnY49fbfxoVqRimqeyQPEUTpmp8fVAEWwue",
+      "9drGkkGjhYmctovKNVee4dAZiLCV3bwXc7TUPJF45q9h",
+      "JAei8ChWGPmxcdWW6w4FTvWJF6HKszjq6TfNi1m5pKEc",
+      "5HYjWqgAdFXhJsLVvGb7Y6oERtmHRRVCKcjngRXzq7m8",
+      "DMeJPjt6VE1CPDkakin41Q3JpwXAUG5sJFTpsrs3SMoJ",
+      "2pJatWQE9LkmhNmQjmPvp7NcAGEPt3YJyfabDFgvpT49",
+      "7ME9LgqALqMJf8dNKmtmW8m6s9LmrTBDLxTPp5QbmpRc",
+      "8uVs9YGhTaUXpcvjmkSzEuBgjMzy9JbSYS1U7nSzfhfd",
+      "9ZDbN7prDqsX6bZdko1XLRHy5EXZhBWUvpDGaiTqU8RY",
+      "9S5EexbXZRm1CqjtBGcYsKcAwiESb4RnbHoBbLCdAwhW",
+      "5m1MsbFyEtxTtSCgYu2e4tjkNJZQsPr41yPQWv3SkXmP",
+      "CrvxfzVmEPKxsNJzyoiLhm3QtVqyDwJgbUuRKtL3DhML",
+      "6CvCXrCZV42QaEcGh45bsPgpZJCBJ7N2jJxtC3kjGFeN",
+      "CmFquygtLbpLPWmXdfTuMdZ7dJ9b719XoUe736VaxXoz",
+      "98JAz5fQN88LZQs1gv5WZMBDTeFUb2iEYQeR1tgGFxfz",
+      "HqnYYJPY62i3Vrd1jfDkU7USBkcS7KSPZViix4ALH5Du",
+      "AUZWMQGtvqZGUJLmt9jrwzhCrQQZD2rPrpcL8xwYmzKA",
+      "8k9fqvKvZQ1AnjDD1Gne9oZFArwGd2VFivL78sBarUaN",
+      "EUC7eFPCshSqvz7rJab6FuHaAdYFLJWuFQePmm84oYhK",
+      "6skFfwns2jFmu7ZFDUAXT5kuM4Hgo1VHC6VEmd5Ba4Bt",
+      "3SRrLYtUqcDVAWSege9yLcr3SWpDqmNC6HLfpkU4Bjaf",
+      "27rJALVUC5Eg47Lc6YZgeA1nkXUVDPrcAddSP4kCoQCJ",
+      "AYjowwh93RGzg9wRTJUJA4wasFwe27mcDfo1gFt9s1vc",
+      "bnRe5abnF9A3RNfdeMRS9frYYQTPved8GzjKByAG6sV",
+      "EPDJSeozAU3rL5QVpNehtWwEdZG7ASjWVayQbRD9CzXX",
+      "4XPWHPk2YRpnDXnJzoVbXAAYwjrKYVfha4n9riqehvMM",
+      "A7oVu5LoYjx9fRbLDCazc99BcEvWnyjv5rC5jyD1AfK5",
+      "E2CRMeVznv48hB6aEVFtndo5R6ZKpZbcJVFnZfUajjSa",
+      "6rG3wkpdfbtaCH7vN6Ss4trsvENHEigEK9ypRCsQpWNs",
+      "FF732Q7iNrbH4c7D58CvsD6zSPQD8e7tywdYWgKpFx5Q",
+      "EKozmujcUvYF2CuwzPR9KtRrcV1CxXoAUGCfSEYx6qnG",
+      "Cf8txGUN415NrQRnZ18bi4CzcEirhB1dTHKci8MQ9XSF",
+      "F31br7MHBmSXg2m5bYsNe2eNAncTxfH9YiWJ2dtAdgkG",
+      "7v5jsogbNJm2faGiE5oeq54PdYgFZ2VtYoydCmwWUmgG",
+      "DBN1G3ccThtmwVGevpAoPkws1oix8m5qVs8zQ3rKBwHM",
+      "Fpms6yLjXtLJA73ZA1oMK3bwCF91HSZX7mZgZV4XvNeB",
+      "9TTL92bxWW3e48msj9gvC3dvUfuKrGvQJcYxvPqmWXsj",
+      "GoqVNinsRm2YcJDvW81dkSsSaAintiWs5PgpbkU5cp8w",
+      "AtWFQquAPphfgQon2iMohYjRVpTqda4f4rt1pFGJUAHU",
+      "3YFtALSNTFdE5niW7XVVAorSqEfot347vWLp8YY1EJby",
+      "5MWxVc9tnZ35YpSvMj5SoaNmHaHU5V7bS75dZwxvSZ6z",
+      "tVJg6Qo5aKBr1Zk66PUsTVrKBcX8vn2e73XtCjjqyiu",
+      "D93U3Qg8eaCqd6jqJb6je61DZukwmub9D7ENRoZRnfYp",
+      "CyguCb2kuEFdY2VKEDZaoaRKEkUgQEzkkk45iF1hzFqW",
+      "9ey8pfEryarq8rUFGtaaugUvnu2UJzHokJQAyRhjNdbs",
+      "DD8ZysyYozd42agXtmkFfXy16gF1hS9ReZYLXcsBWHsb",
+      "BfX5NZZHC8zXsW2bWd5kMPn6Z3qk1LBQtDcDbZ73Njzh",
+      "2YbTgt1fmBrumx1xfHkumyBA7DVmzd1EY5ZuAm2BbWwg",
+      "Bi2EAAn2RHRbGmwF1duN2BwPRrg6Jbg3cL48fYnPu7Gi",
+      "56zPHW3cz9yfuW7b5TaEoEybCAZ99i95EaBAb4m9xU2j",
+      "B6YUB1FRidFHY6usrHhkjbAQ6pBQ3v7etKXfZE7kmtaC",
+      "2Wu9VxzMybjHP1JZ9sL1sHpM5g5nQGAxdEpt45KjZ4DE"
+    ],
+    "sample_names": [
+      "QUANT LIZARD",
+      "The Greater Meme Reset",
+      "callout or he dies",
+      "Life If",
+      "Hope That This Person's Sincere",
+      "dogbaton",
+      "DINOCAPI",
+      "Quantum Cat",
+      "2 Fucking Apes",
+      "cockroach",
+      "stofou",
+      "Hope That This Person's Sincere"
+    ],
+    "pools_per_hour_estimate": 2099,
+    "first_200_pools_span_minutes": 5.7
+  },
+  "pools_megafilter": {
+    "1": {
+      "pools": 20,
+      "oldest": "2026-12-03T19:48:42Z",
+      "newest": "2026-12-03T19:49:02Z",
+      "dexes": {
+        "pump-fun": 19,
+        "pumpswap": 1
+      },
+      "included_tokens": 19,
+      "tokens_with_name": 19,
+      "tokens_with_image": 15,
+      "status": 200
+    },
+    "10": {
+      "pools": 20,
+      "oldest": "2026-12-03T19:43:23Z",
+      "newest": "2026-12-03T19:43:46Z",
+      "dexes": {
+        "pump-fun": 11,
+        "meteora-damm-v2": 5,
+        "meteora-dbc": 2,
+        "stonkfun": 1,
+        "meteora": 1
+      },
+      "included_tokens": 17,
+      "tokens_with_name": 17,
+      "tokens_with_image": 15,
+      "status": 200
+    },
+    "100": {
+      "pools": 20,
+      "oldest": "2026-12-03T18:57:44Z",
+      "newest": "2026-12-03T18:57:56Z",
+      "dexes": {
+        "meteora-damm-v2": 14,
+        "pump-fun": 5,
+        "meteora-dbc": 1
+      },
+      "included_tokens": 12,
+      "tokens_with_name": 12,
+      "tokens_with_image": 11,
+      "status": 200
+    },
+    "500": {
+      "pools": 20,
+      "oldest": "2026-12-03T16:04:22Z",
+      "newest": "2026-12-03T16:04:44Z",
+      "dexes": {
+        "pump-fun": 15,
+        "meteora-damm-v2": 1,
+        "bags-fm": 1,
+        "meteora-dbc": 1,
+        "pumpswap": 1,
+        "stonkfun": 1
+      },
+      "included_tokens": 20,
+      "tokens_with_name": 20,
+      "tokens_with_image": 18,
+      "status": 200
+    }
+  },
+  "batch_tokens": {
+    "2": {
+      "sent": 2,
+      "status": 200,
+      "returned": 2
+    },
+    "30": {
+      "sent": 30,
+      "status": 200,
+      "returned": 30
+    },
+    "50": {
+      "sent": 50,
+      "status": 200,
+      "returned": 50
+    },
+    "60": {
+      "skipped": "only 58 sample addresses"
+    }
+  },
+  "batch_pools": {
+    "2": {
+      "sent": 2,
+      "status": 200,
+      "returned": 2
+    },
+    "30": {
+      "sent": 30,
+      "status": 200,
+      "returned": 30
+    },
+    "50": {
+      "sent": 50,
+      "status": 200,
+      "returned": 50
+    },
+    "60": {
+      "sent": 60,
+      "status": 400,
+      "error": "{\"status\":{\"timestamp\":\"2026-12-03T19:49:16.323+00:00\",\"error_code\":400,\"error_message\":\"maximum 50 addresses allowed\"}}"
+    }
+  },
+  "token_info": [
+    {
+      "mint": "8aioniFbWemRutvBdf3GaXXUeegUfrrtEgXjBRTApump",
+      "status": 200,
+      "has_name": true,
+      "has_description": false,
+      "is_nsfw_present": true,
+      "is_nsfw": false,
+      "launchpad_details_present": true,
+      "gt_score": null,
+      "field_names": [
+        "address",
+        "banner_image_url",
+        "categories",
+        "coingecko_coin_id",
+        "decimals",
+        "description",
+        "developer_address",
+        "developer_holding_percentage",
+        "discord_url",
+        "farcaster_url",
+        "freeze_authority",
+        "gt_category_ids",
+        "gt_score",
+        "gt_score_details",
+        "gt_verified",
+        "holders",
+        "image",
+        "image_url",
+        "is_honeypot",
+        "is_nsfw",
+        "launchpad_details",
+        "mint_authority",
+        "name",
+        "symbol",
+        "telegram_handle",
+        "twitter_handle",
+        "websites",
+        "zora_url"
+      ]
+    },
+    {
+      "mint": "D9hSbT2jFZ6yaSRU2Sk1xi9nDWZifrMU2sJ1izh8qjR4",
+      "status": 200,
+      "has_name": true,
+      "has_description": true,
+      "is_nsfw_present": true,
+      "is_nsfw": false,
+      "launchpad_details_present": true,
+      "gt_score": null,
+      "field_names": [
+        "address",
+        "banner_image_url",
+        "categories",
+        "coingecko_coin_id",
+        "decimals",
+        "description",
+        "developer_address",
+        "developer_holding_percentage",
+        "discord_url",
+        "farcaster_url",
+        "freeze_authority",
+        "gt_category_ids",
+        "gt_score",
+        "gt_score_details",
+        "gt_verified",
+        "holders",
+        "image",
+        "image_url",
+        "is_honeypot",
+        "is_nsfw",
+        "launchpad_details",
+        "mint_authority",
+        "name",
+        "symbol",
+        "telegram_handle",
+        "twitter_handle",
+        "websites",
+        "zora_url"
+      ]
+    },
+    {
+      "mint": "5RLANHNxeWaaGMQpYLvRrkNjhyHsoHY25g65oZGKpump",
+      "status": 200,
+      "has_name": true,
+      "has_description": true,
+      "is_nsfw_present": true,
+      "is_nsfw": false,
+      "launchpad_details_present": true,
+      "gt_score": null,
+      "field_names": [
+        "address",
+        "banner_image_url",
+        "categories",
+        "coingecko_coin_id",
+        "decimals",
+        "description",
+        "developer_address",
+        "developer_holding_percentage",
+        "discord_url",
+        "farcaster_url",
+        "freeze_authority",
+        "gt_category_ids",
+        "gt_score",
+        "gt_score_details",
+        "gt_verified",
+        "holders",
+        "image",
+        "image_url",
+        "is_honeypot",
+        "is_nsfw",
+        "launchpad_details",
+        "mint_authority",
+        "name",
+        "symbol",
+        "telegram_handle",
+        "twitter_handle",
+        "websites",
+        "zora_url"
+      ]
+    }
+  ],
+  "info_recently_updated": {
+    "status": 200,
+    "top_level_keys": [
+      "data"
+    ],
+    "rows": 100,
+    "first_row_keys": [
+      "address",
+      "coingecko_coin_id",
+      "decimals",
+      "description",
+      "discord_url",
+      "farcaster_url",
+      "gt_score",
+      "image_url",
+      "metadata_updated_at",
+      "name",
+      "symbol",
+      "telegram_handle",
+      "twitter_handle",
+      "websites",
+      "zora_url"
+    ]
+  },
+  "search_trending": {
+    "status": 200,
+    "top_level_keys": [
+      "categories",
+      "coins",
+      "nfts",
+      "rwas"
+    ]
+  },
+  "pools_trending_search": {
+    "status": 200,
+    "top_level_keys": [
+      "data"
+    ],
+    "rows": 4,
+    "first_row_keys": [
+      "address",
+      "fdv_usd",
+      "market_cap_usd",
+      "name",
+      "pool_created_at",
+      "reserve_in_usd",
+      "trending_rank",
+      "volume_usd"
+    ]
+  },
+  "news": {
+    "status": 200,
+    "rows": 10,
+    "first_row_keys": [
+      "author",
+      "image",
+      "posted_at",
+      "related_coin_ids",
+      "source_name",
+      "title",
+      "type",
+      "url"
+    ]
+  },
+  "calls_made": 60
+}
