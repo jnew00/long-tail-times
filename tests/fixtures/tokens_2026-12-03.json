@@ -1,0 +1,825 @@
+{
+ "source": "launches.db, read-only extract",
+ "day": "2026-12-03",
+ "picks": [
+  {
+   "name": "glova",
+   "count": 6,
+   "why": "exact group"
+  },
+  {
+   "name": "dogbaton",
+   "count": 6,
+   "why": "exact group"
+  },
+  {
+   "name": "wrapped gta",
+   "count": 5,
+   "why": "exact group, exactly the minimum"
+  },
+  {
+   "name": "quantum inu",
+   "count": 4,
+   "why": "needs its near-variants to reach five"
+  },
+  {
+   "name": "quantus inu",
+   "count": 1,
+   "why": "internal substitution of quantum inu"
+  },
+  {
+   "name": "quantom inu",
+   "count": 1,
+   "why": "internal substitution of quantum inu"
+  },
+  {
+   "name": "moneyy",
+   "count": 3,
+   "why": "needs money to reach five"
+  },
+  {
+   "name": "money",
+   "count": 2,
+   "why": "doubled letter of moneyy"
+  },
+  {
+   "name": "op_cat",
+   "count": 5,
+   "why": "exact group"
+  },
+  {
+   "name": "pop_cat",
+   "count": 2,
+   "why": "edit at the start: must not join op_cat"
+  },
+  {
+   "name": "lmao",
+   "count": 4,
+   "why": "four tokens: below the minimum"
+  },
+  {
+   "name": "2 fucking apes",
+   "count": 2,
+   "why": "blocklist stem"
+  },
+  {
+   "name": "callout or he dies",
+   "count": 2,
+   "why": "blocklist word"
+  },
+  {
+   "name": "positive approval trend",
+   "count": 1,
+   "why": "blocklist hit on the symbol only"
+  },
+  {
+   "name": "cockroach",
+   "count": 1,
+   "why": "must not trip the cock word"
+  },
+  {
+   "name": "🚀",
+   "count": 2,
+   "why": "empty after normalising"
+  }
+ ],
+ "tokens": [
+  {
+   "mint": "84bPb46rdCHirQWR5X7vEzcrmtPUVHb2z3JAnzojpump",
+   "name": "GLOVA",
+   "symbol": "GLV",
+   "image_url": "https://assets.geckoterminal.com/xyse3pw3zzpzniqyrbdxm2dhon8l",
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "9UdVxxqyhpKEY1SV9XsVV4VgfNutWwrCNvLhRrdyaSkQ",
+   "first_pool_created_at": "2026-12-03T04:49:01Z",
+   "first_dex": "pump-fun",
+   "first_seen_at": "2026-12-03T20:36:56Z"
+  },
+  {
+   "mint": "Eb6h9VnubbCAJ8PFGGYB7jnifNaxcTBJbBjhPpxpump",
+   "name": "GLOVA",
+   "symbol": "GLV",
+   "image_url": "https://assets.geckoterminal.com/xwpt3myj6z9a5arkwdu84540oeh3",
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "9AViBA4sRJFgzG38BzwSDGe3uJBw5gPDcRwfRCZiqjzn",
+   "first_pool_created_at": "2026-12-03T04:51:39Z",
+   "first_dex": "pump-fun",
+   "first_seen_at": "2026-12-03T20:36:53Z"
+  },
+  {
+   "mint": "8PtHsrdTCpw2cuA4XqyUgJmn9jKCc6DYtCDD1K5cpump",
+   "name": "GLOVA",
+   "symbol": "GLV",
+   "image_url": "https://assets.geckoterminal.com/3x1hkbugxq7myfhcr9u2mbde38ja",
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "D2N58VNuUiLpZvrnmgoFXFKmb1usBEjfQrbjwPptkESA",
+   "first_pool_created_at": "2026-12-03T04:52:13Z",
+   "first_dex": "pump-fun",
+   "first_seen_at": "2026-12-03T20:36:53Z"
+  },
+  {
+   "mint": "CuUGzmMfS22AyaL9DESBq2ejeqywDqDBKSJsPk2Qpump",
+   "name": "GLOVA",
+   "symbol": "GLV",
+   "image_url": "https://assets.geckoterminal.com/6xbtei2w9ja44n0hufg6wqwr741p",
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "EK6CxpbMWZTpgQJEMMqsZ9CeF9YNzU7P9eoRJMAxKmz9",
+   "first_pool_created_at": "2026-12-03T04:53:04Z",
+   "first_dex": "pump-fun",
+   "first_seen_at": "2026-12-03T20:36:51Z"
+  },
+  {
+   "mint": "5F4REVSDZZejUPCKsDVB4dzMRhsmFfdz2vUqAzFhpump",
+   "name": "GLOVA",
+   "symbol": "GLV",
+   "image_url": "https://assets.geckoterminal.com/62h2n0ch4fpt3l4p7hxcyqjbw1ag",
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "3CPS1famCaxhy4j2emkhp4Str3vnKWFu33dMA31LcxCu",
+   "first_pool_created_at": "2026-12-03T04:54:13Z",
+   "first_dex": "pump-fun",
+   "first_seen_at": "2026-12-03T20:36:50Z"
+  },
+  {
+   "mint": "39XbKjpB95kJ8WnMgoU9xevjBy25xCHmLtxraeWdpump",
+   "name": "GLOVA",
+   "symbol": "GLV",
+   "image_url": "https://assets.geckoterminal.com/4b3fxc56hqgsgxwrzbtxaz1y3who",
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "3YrA2zPsmRLZvkseUWSbhGBx9TPynfmkkBniCs7DyRQe",
+   "first_pool_created_at": "2026-12-03T04:55:06Z",
+   "first_dex": "pump-fun",
+   "first_seen_at": "2026-12-03T20:36:49Z"
+  },
+  {
+   "mint": "3ZpGQ6JW3Qbgv6Tg1zwRki76Hb2oswVKzg1ZB7EYpump",
+   "name": "dogbaton",
+   "symbol": "dogbaton",
+   "image_url": "https://assets.geckoterminal.com/5dwuw2qalpeg16tbt8dhpwudiypm",
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "2CzDYq9xprbFtov1v8oPoCUAT8Vix6JWFBXjzrx1W6gE",
+   "first_pool_created_at": "2026-12-03T00:05:54Z",
+   "first_dex": "pump-fun",
+   "first_seen_at": "2026-12-03T20:47:10Z"
+  },
+  {
+   "mint": "5zvCPBXL8Mg8GyRh7qZ5qbCWvYf4NvFinwy1zC8Qpump",
+   "name": "dogbaton",
+   "symbol": "dogbaton",
+   "image_url": "https://assets.geckoterminal.com/jbadma8j6lecf82bvy8kw4fa3z36",
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "H4593MYAYQTiLmJnfFFXk9w8LUuoHEPTeLKTft7fnXTv",
+   "first_pool_created_at": "2026-12-03T00:11:38Z",
+   "first_dex": "pump-fun",
+   "first_seen_at": "2026-12-03T20:46:57Z"
+  },
+  {
+   "mint": "EABseVLvUGqgyEvzW6sCaMPxp93gvkUyhvLV531Kpump",
+   "name": "dogbaton",
+   "symbol": "dogbaton",
+   "image_url": "https://assets.geckoterminal.com/e4touzpl5jimzz1l9w9owdy9spny",
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "Ay7nLgNoDr7uZQVwJG8BSJJUwXUj4FSPEvp4TUfKEQkE",
+   "first_pool_created_at": "2026-12-03T00:51:28Z",
+   "first_dex": "pump-fun",
+   "first_seen_at": "2026-12-03T20:44:46Z"
+  },
+  {
+   "mint": "4Lyip6pJtdPdyDS3ieFEdzWHVeNPXjQv5qJHR3Gxpump",
+   "name": "dogbaton",
+   "symbol": "dogbaton",
+   "image_url": "https://assets.geckoterminal.com/qdxiyfn7dxkgwbx45mbt0en621es",
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "3tdT34TYw2Nx5oZLSinj6Y9tXh4i8Wv2q6WJh9DYuHCN",
+   "first_pool_created_at": "2026-12-03T00:56:34Z",
+   "first_dex": "pump-fun",
+   "first_seen_at": "2026-12-03T20:44:37Z"
+  },
+  {
+   "mint": "FhR4ja6ps8c9ScyHmERcosAnAkvK6vnQLuy4AxVKpump",
+   "name": "dogbaton",
+   "symbol": "dogbaton",
+   "image_url": "https://assets.geckoterminal.com/pqtk40q0nxsrof1tm0m6o1mz28n6",
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "sx2np5gF1zB9f7qyU8ivRtECTfEs882BSYZa4aSAk9Y",
+   "first_pool_created_at": "2026-12-03T01:24:54Z",
+   "first_dex": "pump-fun",
+   "first_seen_at": "2026-12-03T20:43:42Z"
+  },
+  {
+   "mint": "6g9jTLvjv4AaokHwof18v6f7MM17iVRD5J51ZJoKpump",
+   "name": "dogbaton",
+   "symbol": "dogbaton",
+   "image_url": "https://assets.geckoterminal.com/1a1qs2pyo7w6jjcvj7k611j44mpm",
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "AeE7p6oG3JDbCSij6Y1jZ9871D8ZEK2eJePUgxHD8CK",
+   "first_pool_created_at": "2026-12-03T02:37:53Z",
+   "first_dex": "pump-fun",
+   "first_seen_at": "2026-12-03T20:41:01Z"
+  },
+  {
+   "mint": "EA4rbNByK8rkjNeNQNuVHiok6MHJgch8qw9seRDBpump",
+   "name": "WRAPPED GTA",
+   "symbol": "WRAPPED",
+   "image_url": "https://assets.geckoterminal.com/3flmgg5gqkj0vw8idi4p479r8qm1",
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "H8wQk7VafSa3Lw25BV34sMiQ41URHjXj86eU7mo8jJA7",
+   "first_pool_created_at": "2026-12-03T01:09:37Z",
+   "first_dex": "pump-fun",
+   "first_seen_at": "2026-12-03T20:44:15Z"
+  },
+  {
+   "mint": "CgDzmH5pCgY7crGzCHzQCvzPtcCcjA1p5mg1eyh9pump",
+   "name": "WRAPPED GTA",
+   "symbol": "WRAPPED",
+   "image_url": "https://assets.geckoterminal.com/9rr359hk1iehw370d29xv7h7axzu",
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "BTKuuoXPUm6HeAQeYi1Yu1AEy1YbpugVSa52ncUgL5W6",
+   "first_pool_created_at": "2026-12-03T01:10:37Z",
+   "first_dex": "pump-fun",
+   "first_seen_at": "2026-12-03T20:44:13Z"
+  },
+  {
+   "mint": "BtTXbVBgLPEYi55DY6nyChdrPGKoXJkHNxbvk2b2pump",
+   "name": "WRAPPED GTA",
+   "symbol": "WRAPPED",
+   "image_url": "https://assets.geckoterminal.com/1uncgmk6werus67qolrcjjjiiw1q",
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "4vpxjYBqVBqVL8wqNWvPokJfUGV8UGyeU22ZLupL37RB",
+   "first_pool_created_at": "2026-12-03T01:17:25Z",
+   "first_dex": "pump-fun",
+   "first_seen_at": "2026-12-03T20:44:00Z"
+  },
+  {
+   "mint": "5j1RgRmE8FPccz8WPwscMrBu4AwC4Gf3Mhqj4CJbpump",
+   "name": "WRAPPED GTA",
+   "symbol": "WRAPPED",
+   "image_url": "https://assets.geckoterminal.com/ip35jp0hkzhiy7szgq0t2q0kh994",
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "5pzY752LM946jriskLWphvWJ1jfRBUjaeffJAi8kdhr7",
+   "first_pool_created_at": "2026-12-03T01:19:44Z",
+   "first_dex": "pump-fun",
+   "first_seen_at": "2026-12-03T20:43:53Z"
+  },
+  {
+   "mint": "7dH1qVZT24xMMEa6nZ8XgQU27smCpatVyk1NgVfkpump",
+   "name": "WRAPPED GTA",
+   "symbol": "WRAPPED",
+   "image_url": "https://assets.geckoterminal.com/y5tg9ny3ttjbto6xzaiifjkn8uds",
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "4icFW6mcBsLFZaSSXsAsm9BSYgRMdk2VxeP1f8JcUaoV",
+   "first_pool_created_at": "2026-12-03T01:22:12Z",
+   "first_dex": "pump-fun",
+   "first_seen_at": "2026-12-03T20:43:47Z"
+  },
+  {
+   "mint": "CEmuAV54m8aWgRziGUnPY7Q2n72NoS6pLfF6YUpnpump",
+   "name": "Quantum Inu",
+   "symbol": "QI",
+   "image_url": "https://assets.geckoterminal.com/k8vyvqgt5j2m829zsty61vyzxgfy",
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "E1hNJHVzMtmiTkEv7xUDSAGSrPfYgRSq3SvUiU2j6mAC",
+   "first_pool_created_at": "2026-12-03T03:11:24Z",
+   "first_dex": "pump-fun",
+   "first_seen_at": "2026-12-03T20:39:45Z"
+  },
+  {
+   "mint": "2TUZ7v18hDGa8ijXvAQh3q655pvytFYejv3apAsbRurX",
+   "name": "Quantum Inu",
+   "symbol": "QI",
+   "image_url": "https://assets.geckoterminal.com/kzf8og4psc9n2u5jipj5csz9sk3v",
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "DUj7RbzauoaUCwfwAbYyXDXcQrvtLPy7mSXCboDuYPMc",
+   "first_pool_created_at": "2026-12-03T03:11:28Z",
+   "first_dex": "stonkfun",
+   "first_seen_at": "2026-12-03T20:39:44Z"
+  },
+  {
+   "mint": "DVuYYUhyVa79Fm1KRu7drAHggZSSz4tK6JDh7Rawpump",
+   "name": "Quantum Inu",
+   "symbol": "QINU",
+   "image_url": "https://assets.geckoterminal.com/12uiq1q6nsef2dejiughfddno66v",
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "CLVW8vaKGSFXMzPm8TgHKkpyNHyW7NWsMTCn7bX2KrTv",
+   "first_pool_created_at": "2026-12-03T03:28:09Z",
+   "first_dex": "pump-fun",
+   "first_seen_at": "2026-12-03T20:39:08Z"
+  },
+  {
+   "mint": "3JsyxTyioeXeRU9HVAzjdnoNuM9Q5ungGDctnH5v3SzF",
+   "name": "Quantum Inu",
+   "symbol": "QI",
+   "image_url": "https://assets.geckoterminal.com/k5jqj29wf8njzmcdhnfh2ax80a2x",
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "5Nds9eWmYCAmUPaALPRzgSU7QQGEhVmCeHCSdJiQDFMZ",
+   "first_pool_created_at": "2026-12-03T03:36:51Z",
+   "first_dex": "stonkfun",
+   "first_seen_at": "2026-12-03T20:38:51Z"
+  },
+  {
+   "mint": "Gigo9kRMAkGiF5dDNCfi4PUGwaLTEc9t91aKKa6xxaJC",
+   "name": "Quantus Inu",
+   "symbol": "QI",
+   "image_url": "https://assets.geckoterminal.com/6n9mb7bfbcz8ez9td7voowi3fgox",
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "6RwSuNGBWSHy27YzkomhM4PG4beKFb6awQ8CP3UXnFCZ",
+   "first_pool_created_at": "2026-12-03T06:15:33Z",
+   "first_dex": "stonkfun",
+   "first_seen_at": "2026-12-03T20:35:03Z"
+  },
+  {
+   "mint": "AN3SUjviS6yLvy8AVNMrFqGDPGPMScCeLeKnRPQgpump",
+   "name": "QUANTOM inu",
+   "symbol": "$QUANTOM",
+   "image_url": "https://assets.geckoterminal.com/l5ow6vz47a8gywqsb7za3ckq3rov",
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "9ooqjrf2ELi917V9Xj61uAi8bp7Yg1M48A3rpQyLCmLH",
+   "first_pool_created_at": "2026-12-03T17:34:04Z",
+   "first_dex": "pump-fun",
+   "first_seen_at": "2026-12-03T20:15:06Z"
+  },
+  {
+   "mint": "45J2pAT9CP4kesQYNLMSZNU2ZQhqFPPNxx7GNmxepump",
+   "name": "MONEYY",
+   "symbol": "MONY",
+   "image_url": "https://assets.geckoterminal.com/h98hqt3x9xw8u5mj1ribu8tgfoxe",
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "DqHwtmVrEPCVs4yX9pNUyUyeuuLA52RfEwi3pariJEpW",
+   "first_pool_created_at": "2026-12-03T00:07:13Z",
+   "first_dex": "pump-fun",
+   "first_seen_at": "2026-12-03T20:47:08Z"
+  },
+  {
+   "mint": "B6K6Lb13nXoQpDPheZhkfWrGNbGqVdXHpf3N684pump",
+   "name": "MONEYY",
+   "symbol": "MONY",
+   "image_url": "https://assets.geckoterminal.com/g84h5hqd5xab24ignf1di0dotyu7",
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "GRxdoPtXPr3JUgdxUh5Jgj3jsA4qAaydLQi4xrZZaUBD",
+   "first_pool_created_at": "2026-12-03T00:08:43Z",
+   "first_dex": "pump-fun",
+   "first_seen_at": "2026-12-03T20:47:05Z"
+  },
+  {
+   "mint": "FqUznrXoCXUsMG89hXhGe2Ggwitzn8faw7gpgKWbpump",
+   "name": "MONEYY",
+   "symbol": "MONY",
+   "image_url": "https://assets.geckoterminal.com/7cifefp0q5kwlynefdiogby5cj50",
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "9xntc2hQ412inBknj5292SnBPTUTmHpkTdQD3P6RMUfg",
+   "first_pool_created_at": "2026-12-03T00:10:28Z",
+   "first_dex": "pump-fun",
+   "first_seen_at": "2026-12-03T20:47:01Z"
+  },
+  {
+   "mint": "EicwudfeZjLm82oo3uq8unHRrynQG2M7d3BmSTfLpump",
+   "name": "money",
+   "symbol": "MONEYYYY",
+   "image_url": "https://assets.geckoterminal.com/g307fkctu8lb60s72m5bak04uzli",
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "Fvtx8rtXKk8rx59i2siDTxVDA43T7Wqs5yu89rnHqBVi",
+   "first_pool_created_at": "2026-12-03T01:50:02Z",
+   "first_dex": "pump-fun",
+   "first_seen_at": "2026-12-03T20:42:47Z"
+  },
+  {
+   "mint": "CyYUeP2ufK4N137UWiK2EWt1bwgc9A3htSvSVuuTpump",
+   "name": "MONEY",
+   "symbol": "MONEYYY",
+   "image_url": "https://assets.geckoterminal.com/lud0i6cjxedeepp5542xkojyigll",
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "9NPaKVbz3sVokqG9cKZkJp8zvx1BxuTTTpuvsTMn8aoT",
+   "first_pool_created_at": "2026-12-03T01:57:27Z",
+   "first_dex": "pump-fun",
+   "first_seen_at": "2026-12-03T20:42:32Z"
+  },
+  {
+   "mint": "4wkf81Ei8miXp2Qm2zYfAcbrMjUDLPHss8Zba5pypump",
+   "name": "OP_CAT",
+   "symbol": "OP_CAT",
+   "image_url": "https://assets.geckoterminal.com/wdrube3uija32tvb93p0poc9rbam",
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "A1hHs8g3NKV2iaxMfgCGxVQr3DPTvwv4wEj9QaNZnr9A",
+   "first_pool_created_at": "2026-12-03T05:32:34Z",
+   "first_dex": "pump-fun",
+   "first_seen_at": "2026-12-03T20:36:00Z"
+  },
+  {
+   "mint": "BV19xouTkyra7DwA7oW96QBzQedpS7wBcjPXTBwqeJPZ",
+   "name": "OP_CAT",
+   "symbol": "OPCAT",
+   "image_url": "https://assets.geckoterminal.com/bye88dqp54wwtas9s6pezbau5i8n",
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "E62EAVnSfLcWZnRgX4zLEJbjtiet4zr5JTTX7FDt3akW",
+   "first_pool_created_at": "2026-12-03T06:42:17Z",
+   "first_dex": "pump-fun",
+   "first_seen_at": "2026-12-03T20:34:15Z"
+  },
+  {
+   "mint": "954t4zcLmyWeNotzLLdzYhDzWk2X3bYVf8ZARdbXpump",
+   "name": "OP_CAT",
+   "symbol": "OPCAT",
+   "image_url": "https://assets.geckoterminal.com/rtrbhzmejblmftjdp20ywjtrqoc9",
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "5mQiQcKLFSDtoaqr39mT8gcCwWp7g7KRxZy7ewckw6ge",
+   "first_pool_created_at": "2026-12-03T06:42:39Z",
+   "first_dex": "pump-fun",
+   "first_seen_at": "2026-12-03T20:34:14Z"
+  },
+  {
+   "mint": "7G1QjHebZEHu9nb3VuYLEfq7LzPLBfYg8o5qVZLopump",
+   "name": "OP_CAT",
+   "symbol": "OPCAT",
+   "image_url": "https://assets.geckoterminal.com/5rqo2ksoukoxx82vpst5378wo5fx",
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "7RBdHzXkcVKxBPgm4crYK8K5jjMis6Yvs7SVjU3ecELn",
+   "first_pool_created_at": "2026-12-03T06:43:08Z",
+   "first_dex": "pump-fun",
+   "first_seen_at": "2026-12-03T20:34:13Z"
+  },
+  {
+   "mint": "BdFYEF3e6KT3R9UD88QGZN8rssWCjJbsJ3Ku5EaDBojn",
+   "name": "OP_CAT",
+   "symbol": "OPCAT",
+   "image_url": "https://assets.geckoterminal.com/70ttnhjw03fy5ts5hu1ulkcknka6",
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "4g7YY5j1YCM7FGcCmQryzUwLwjkveQcaanxA8JrYdAEm",
+   "first_pool_created_at": "2026-12-03T06:43:38Z",
+   "first_dex": "stonkfun",
+   "first_seen_at": "2026-12-03T20:34:13Z"
+  },
+  {
+   "mint": "CzShymSFH1cq31hQ6PFyx7Q6SGPUEKcFUJHBSKa5pump",
+   "name": "POP_CAT",
+   "symbol": "POP_CAT",
+   "image_url": "https://assets.geckoterminal.com/o4eey98nyvnwo5j82no9ms5f6b3w",
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "FrvNRtuYd1T5kPxUZYy5ExZdKLwPbNz6L7vTvLiKFYaX",
+   "first_pool_created_at": "2026-12-03T22:16:27Z",
+   "first_dex": "pump-fun",
+   "first_seen_at": "2026-12-03T22:17:41Z"
+  },
+  {
+   "mint": "7azemYnW9McWpBYLfsBW1Q9JK9ULDqy14DHbLxVapump",
+   "name": "POP_CAT",
+   "symbol": "POP_CAT",
+   "image_url": "https://assets.geckoterminal.com/ab4ag2ecwqmfav50yfch9n9dlg5y",
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "DVHxqCdJbccRepCPhFDDzEgSk7fzsgph4MVAzTuGVoDv",
+   "first_pool_created_at": "2026-12-03T22:19:45Z",
+   "first_dex": "pump-fun",
+   "first_seen_at": "2026-12-03T22:20:50Z"
+  },
+  {
+   "mint": "7iooHCxkeW6wGpQqePQY41UE7kcBhA268BHGD9XSpump",
+   "name": "LMAO",
+   "symbol": "LMAO",
+   "image_url": "https://assets.geckoterminal.com/dtijnxwt7g1k8u1b3417escr1137",
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "DdU2xEAb52NTeFDZaAXMaURA3WQRcFg7vdmYdx2d4wMo",
+   "first_pool_created_at": "2026-12-03T00:04:11Z",
+   "first_dex": "pump-fun",
+   "first_seen_at": "2026-12-03T20:47:14Z"
+  },
+  {
+   "mint": "GYXXCsMfaojGZU1DASq2dGJFq5miGKg7LBJ83EATamYN",
+   "name": "lmao",
+   "symbol": "LMAO",
+   "image_url": "https://assets.geckoterminal.com/wicbca9col6v42auda5499ml9ek1",
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "FjnUmTX28beTdvWUcN5MGZjYqzVzQXoovdaCu4dYiNK8",
+   "first_pool_created_at": "2026-12-03T00:18:05Z",
+   "first_dex": "pump-fun",
+   "first_seen_at": "2026-12-03T20:46:19Z"
+  },
+  {
+   "mint": "FxX4GZHbQmm44ft5uCXD5bT2gU9tg3ap5wHCoNJbpump",
+   "name": "LMAO",
+   "symbol": "LMAO",
+   "image_url": "https://assets.geckoterminal.com/qh5z02uuls3fuyblo0xd8m0oia1c",
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "Ce7GKHTFvPya8FKZbAy1re3FiYPu7wo7PyESyqr1nFVE",
+   "first_pool_created_at": "2026-12-03T00:39:37Z",
+   "first_dex": "pump-fun",
+   "first_seen_at": "2026-12-03T20:45:10Z"
+  },
+  {
+   "mint": "G6CFgfekWVwFftTrEQvm8AfJBowSCWTbk4i9wwQQpump",
+   "name": "LMAO",
+   "symbol": "LMAO",
+   "image_url": "https://assets.geckoterminal.com/yjoti0r8zigdttvljwskg3nuq4p1",
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "HH1UtnLs6ZRcj4TL82FWUsQzkVqDeJKJDg3kyFY2if3w",
+   "first_pool_created_at": "2026-12-03T00:47:50Z",
+   "first_dex": "pump-fun",
+   "first_seen_at": "2026-12-03T20:44:52Z"
+  },
+  {
+   "mint": "eoFpZX6nVswSukBLPCMHv3Njx9LfhtX6C54x27opump",
+   "name": "2 FUCKING APES",
+   "symbol": "2FA",
+   "image_url": "https://assets.geckoterminal.com/nwkwtc1q002vgpxggmxky3hm3bgy",
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "FGxRmyGrN6fiGofMHzsdHJaskcBRVwtMrtQCrieTbPd1",
+   "first_pool_created_at": "2026-12-03T18:27:44Z",
+   "first_dex": "pump-fun",
+   "first_seen_at": "2026-12-03T20:12:54Z"
+  },
+  {
+   "mint": "Hqvn717SjNvrn76t4zWrVDJj28rmt2GkaVpY9gXTpump",
+   "name": "2 Fucking Apes",
+   "symbol": "2FA",
+   "image_url": "https://assets.geckoterminal.com/udwngccm8vjvtv78o9m2mmzdkp67",
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "aVa45kXKRnY49fbfxoVqRimqeyQPEUTpmp8fVAEWwue",
+   "first_pool_created_at": "2026-12-03T19:48:26Z",
+   "first_dex": "pump-fun",
+   "first_seen_at": "2026-12-03T20:10:22Z"
+  },
+  {
+   "mint": "Aog8CzqTiuyb48uN3uTqt4gJBqhfSLauAGHJjuQkpump",
+   "name": "Callout or he dies",
+   "symbol": "Jimmy",
+   "image_url": "https://assets.geckoterminal.com/qymww8685lydo90do4hw2lkowtca",
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "CUsksuRMAWoK25BTFjpAYDqPZRavYzcMAvhMhtBZa13A",
+   "first_pool_created_at": "2026-12-03T00:08:09Z",
+   "first_dex": "pump-fun",
+   "first_seen_at": "2026-12-03T20:47:06Z"
+  },
+  {
+   "mint": "3eihG3W4QftxuUmPaN2EbwwRxDMLwCfJQvcGXY2Lpump",
+   "name": "Callout or he dies",
+   "symbol": "Jimmy",
+   "image_url": "https://assets.geckoterminal.com/ckg1udvprj135pco27ks6e97e1wv",
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "2vd9qJnBL4oFagZa9y35UbKHCg1zhzbUyUdhBMBaKCvK",
+   "first_pool_created_at": "2026-12-03T00:08:55Z",
+   "first_dex": "pump-fun",
+   "first_seen_at": "2026-12-03T20:47:05Z"
+  },
+  {
+   "mint": "HVBnc51g1T2FTWgXUZja7ZKcg8yev8kvfmpwccFdpump",
+   "name": "Positive Approval Trend",
+   "symbol": "FUCK",
+   "image_url": "https://assets.geckoterminal.com/vo2xnawcfe8sjmrjtx0frwcuaub8",
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "2y1ccB6EUbfPTFKNnmx9zd6i5cqYkuifdQ6uKS38qG7W",
+   "first_pool_created_at": "2026-12-03T00:58:33Z",
+   "first_dex": "pump-fun",
+   "first_seen_at": "2026-12-03T20:44:34Z"
+  },
+  {
+   "mint": "a53773iJowR1TgbVGCu4HgrYBmyKQoGAWhwcVgspump",
+   "name": "Cockroach",
+   "symbol": "Cockroach",
+   "image_url": "https://assets.geckoterminal.com/5bdtl698sxzn84ekmra900htk2pe",
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "7SJfnc2KrCwqNVsEJ3F2282cP2vm5RZR2ECg1VATVhHp",
+   "first_pool_created_at": "2026-12-03T14:27:28Z",
+   "first_dex": "pump-fun",
+   "first_seen_at": "2026-12-03T20:21:47Z"
+  },
+  {
+   "mint": "C8KETMV3pcE6vx7Lv72DBM9GgntmcYerkdCqMwNEpump",
+   "name": "🚀",
+   "symbol": "🚀",
+   "image_url": "https://assets.geckoterminal.com/v517b1o6xy4swrveecemf6f6r2xk",
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "BM1wfGmaLbtqCRzyRWLeXYRWWhycisVjLU5wviYmdR7x",
+   "first_pool_created_at": "2026-12-03T04:17:13Z",
+   "first_dex": "pump-fun",
+   "first_seen_at": "2026-12-03T20:37:48Z"
+  },
+  {
+   "mint": "2MGVt5nGtEfX5R36YqDySEHSdMPGk2ungHhnRuzHpump",
+   "name": "🚀",
+   "symbol": "🚀",
+   "image_url": "https://assets.geckoterminal.com/6f08gxtu0b3zmb61h3ww8821s6wm",
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "BeqXLuWvud5uGHFSG7SZZDMYtiN5rUETRfXHvtUP9d1b",
+   "first_pool_created_at": "2026-12-03T06:54:12Z",
+   "first_dex": "pump-fun",
+   "first_seen_at": "2026-12-03T20:33:54Z"
+  },
+  {
+   "mint": "123sDV1gW538oZRrAVjmptTRq5Gq3M8nUMeW9CWk8iYx",
+   "name": "Bundle",
+   "symbol": "BNDL",
+   "image_url": null,
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "EEi2hJaDD4gq9tvdFjimz2fP64sHMGsq5L16z3bo2bGQ",
+   "first_pool_created_at": "2026-12-03T09:22:35Z",
+   "first_dex": "pump-fun",
+   "first_seen_at": "2026-12-03T20:29:22Z"
+  },
+  {
+   "mint": "12bcwxDDwbcTfeEnZVDc36zrGwhUtTV3FexHPW12pump",
+   "name": "Hypersonic Weapons",
+   "symbol": "HYPERSONIC",
+   "image_url": "https://assets.geckoterminal.com/b3fzeoi870arzyxpjvym2obeqw52",
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "FKZZDEzuoVMZkJ6pTGLFVoVLNmpF29kwu1b7BVseh3so",
+   "first_pool_created_at": "2026-12-03T21:02:06Z",
+   "first_dex": "pump-fun",
+   "first_seen_at": "2026-12-03T21:52:18Z"
+  },
+  {
+   "mint": "12fBRC8ixKz6DxzG5rG8UhPaTLKBWnuVVwtTt3GhhBP8",
+   "name": "The Monkey",
+   "symbol": "THE",
+   "image_url": "https://assets.geckoterminal.com/e74717wj9hwyr93iey1oryc1sll1",
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "59iMmeDRrxRjkZZnV2Jp1YnDZ18Zear9f9X1MMrBCPy6",
+   "first_pool_created_at": "2026-12-03T07:13:28Z",
+   "first_dex": "pump-fun",
+   "first_seen_at": "2026-12-03T20:33:32Z"
+  },
+  {
+   "mint": "12fKb8B2zKfiD15Lh743ShBNNziuMsi8Rq7fwkpKpump",
+   "name": "1200",
+   "symbol": "GIVE",
+   "image_url": "https://assets.geckoterminal.com/l5kr80zeirq5rdwvgguxljh69phg",
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "CZSvnLBMrzasLrGTrkbbjpkaVg5X61a3tzgGKuu5CEKS",
+   "first_pool_created_at": "2026-12-03T09:00:20Z",
+   "first_dex": "pump-fun",
+   "first_seen_at": "2026-12-03T20:29:53Z"
+  },
+  {
+   "mint": "12nedacHa3gGb8fXvJTkA3YauF1LeCVjhLFuDCtipump",
+   "name": "SoFi",
+   "symbol": "SOFI",
+   "image_url": "https://assets.geckoterminal.com/q0adwyjy5vvh0xqs0gkxtlz7tr6b",
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "6NcgGR9ZkSMp6Ui9ww4SwrVLxiewCa6fdLuu6rgkUjtD",
+   "first_pool_created_at": "2026-12-03T17:20:24Z",
+   "first_dex": "pump-fun",
+   "first_seen_at": "2026-12-03T20:15:48Z"
+  },
+  {
+   "mint": "133WzJMCM3wkRQTTihH3VNgD81fDqdp9FvSqG5Gopump",
+   "name": "BAIMONLET",
+   "symbol": "BMNLT",
+   "image_url": null,
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "EDdsuyEvzZdLUYpXHnqk9qPKWGs4sJDqQQEujgHFgBfm",
+   "first_pool_created_at": "2026-12-03T16:44:00Z",
+   "first_dex": "pump-fun",
+   "first_seen_at": "2026-12-03T20:17:16Z"
+  },
+  {
+   "mint": "13B93RhKuiq9xocpaeMWKE2oESfX5hQKse8DjTiypump",
+   "name": "Adobe",
+   "symbol": "ADBE",
+   "image_url": "https://assets.geckoterminal.com/z8t3xv8ap7kx8sd23ayl6c3ooeo1",
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "37sTiRDKhTXkdWBGUkDuyrnZkAAPznexV8AwG2gWc6iK",
+   "first_pool_created_at": "2026-12-03T17:46:03Z",
+   "first_dex": "pump-fun",
+   "first_seen_at": "2026-12-03T20:14:36Z"
+  },
+  {
+   "mint": "13Cr3PY9Gaii7qmFsLSyyH6QNDSsRrrV2KcVDWoMpump",
+   "name": "CrowdStrike",
+   "symbol": "CRWD",
+   "image_url": "https://assets.geckoterminal.com/kd2f9lfui7qt42vjw2e0nxg45xu1",
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "6Xab34M9rpJY74SiNwf55xzog5FPFWyWQeW33uf5v9F4",
+   "first_pool_created_at": "2026-12-03T17:53:06Z",
+   "first_dex": "pump-fun",
+   "first_seen_at": "2026-12-03T20:14:20Z"
+  },
+  {
+   "mint": "13DkmRiBpqyDwWhBkYeEgAxoYMSJFKWQoRy9SHX6GEio",
+   "name": "Cloudy Sparrow",
+   "symbol": "SPARROW",
+   "image_url": "https://assets.geckoterminal.com/tpvk2zgpyl36gi43x8m1tzvea1d4",
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "69Cy9DwbvxuBG7LmpNhpaBDxZHdabNQoAG7Lbbu5kxDF",
+   "first_pool_created_at": "2026-12-03T16:16:21Z",
+   "first_dex": "pump-fun",
+   "first_seen_at": "2026-12-03T20:18:27Z"
+  },
+  {
+   "mint": "13FWgnfVQjVcFBXH87wrPHHgmw7unZnp4X4wok1F7LY4",
+   "name": "PolarCrystal",
+   "symbol": "POLAR",
+   "image_url": null,
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "8adDL4aVRVur52i8ngFB9kAjtrPiASPsX2zpMdgisiYc",
+   "first_pool_created_at": "2026-12-03T17:25:46Z",
+   "first_dex": "pump-fun",
+   "first_seen_at": "2026-12-03T20:15:28Z"
+  },
+  {
+   "mint": "AJqobbp1fQgAzshDy2kYsioMGPcvPCa9UoS1pC33pump",
+   "name": "So done with this shit",
+   "symbol": "DONE",
+   "image_url": "https://assets.geckoterminal.com/n4oc458d3xlc35694vl1yoapsljr",
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "Ec3cLV9mJjuXJk1nqJU8xniCe7WGsZiJmcX4FqGZytKq",
+   "first_pool_created_at": "2026-12-02T23:59:59Z",
+   "first_dex": "pump-fun",
+   "first_seen_at": "2026-12-03T20:47:23Z"
+  },
+  {
+   "mint": "GvYRuzUiWHaC4yGaC8XeC6G557SHWVAgVNWC2nJqpump",
+   "name": "The Toad Cat",
+   "symbol": "TOAD",
+   "image_url": "https://assets.geckoterminal.com/prncvh1vh8x5maqc1yj2tq3pz543",
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "ATMdkpQ2UHBrW7fpgbSiLVpoVVWGsx2cUuptpzyC6SLx",
+   "first_pool_created_at": "2026-12-04T00:00:00Z",
+   "first_dex": "pump-fun",
+   "first_seen_at": "2026-12-04T00:01:07Z"
+  }
+ ],
+ "polls": [
+  {
+   "started_at": "2026-12-03T20:09:47Z",
+   "kind": "backfill",
+   "pages": 5266,
+   "new_pools": 100975,
+   "new_tokens": 93534,
+   "calls": 5266,
+   "note": "reached cutoff at page 5266"
+  },
+  {
+   "started_at": "2026-12-03T21:50:55Z",
+   "kind": "poll",
+   "pages": 212,
+   "new_pools": 4070,
+   "new_tokens": 3764,
+   "calls": 212,
+   "note": ""
+  },
+  {
+   "started_at": "2026-12-04T00:31:05Z",
+   "kind": "poll",
+   "pages": 3,
+   "new_pools": 29,
+   "new_tokens": 28,
+   "calls": 3,
+   "note": ""
+  }
+ ]
+}

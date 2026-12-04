@@ -1,0 +1,179 @@
+# Blocklist for token names and symbols. Format: category  match  term
+#   word: whole words in the normalised name ("cock" blocks "cock fight", not "cockroach")
+#   stem: anywhere in the name with spaces removed ("fuck" blocks "2fuckingapes")
+# Stems are only for strings that are unambiguous inside other words.
+# Editorial rules: no stories on deaths, violence, minors or slurs; no profanity
+# or sexual content on the page. Reviewed by eye against each day's drops.
+
+# --- slurs ---
+slur  stem  nigger
+slur  stem  nigga
+slur  stem  niglet
+slur  stem  niga
+slur  stem  faggot
+slur  word  fag
+slur  word  fags
+slur  stem  retard
+slur  stem  tranny
+slur  stem  shemale
+slur  word  kike
+slur  word  kikes
+slur  word  chink
+slur  word  chinks
+slur  word  spic
+slur  word  spics
+slur  stem  wetback
+slur  word  beaner
+slur  word  beaners
+slur  word  gook
+slur  word  gooks
+slur  stem  raghead
+slur  stem  towelhead
+slur  word  paki
+slur  word  pakis
+slur  word  dyke
+slur  word  dykes
+slur  word  coon
+slur  word  coons
+slur  word  jigaboo
+slur  word  sandnigger
+slur  word  zipperhead
+slur  word  mongoloid
+
+# --- profanity ---
+profanity  stem  fuck
+profanity  stem  fuk
+profanity  stem  shit
+profanity  stem  cunt
+profanity  stem  bitch
+profanity  stem  asshole
+profanity  stem  whore
+profanity  stem  slut
+profanity  word  ass
+profanity  word  dick
+profanity  word  dicks
+profanity  word  cock
+profanity  word  cocks
+profanity  word  pussy
+profanity  word  twat
+profanity  word  wank
+profanity  word  wanker
+profanity  word  bastard
+profanity  word  piss
+profanity  word  pissed
+profanity  word  stfu
+profanity  word  wtf
+
+# --- sexual ---
+sexual  stem  porn
+sexual  stem  hentai
+sexual  stem  dildo
+sexual  stem  blowjob
+sexual  stem  onlyfans
+sexual  stem  penis
+sexual  stem  vagina
+sexual  stem  orgasm
+sexual  stem  erotic
+sexual  stem  masturbat
+sexual  word  sex
+sexual  word  sexy
+sexual  word  nude
+sexual  word  nudes
+sexual  word  naked
+sexual  word  xxx
+sexual  word  milf
+sexual  word  boobs
+sexual  word  tits
+sexual  word  titties
+sexual  stem  titty
+sexual  word  boob
+sexual  word  boobie
+sexual  word  boobies
+sexual  stem  megaboob
+sexual  stem  underboob
+sexual  word  cum
+sexual  stem  cumshot
+sexual  stem  precum
+sexual  stem  cumm
+sexual  stem  quantcum
+sexual  stem  backshot
+sexual  word  horny
+sexual  word  anal
+sexual  word  nsfw
+sexual  word  fetish
+
+# --- minors ---
+minors  word  child
+minors  word  children
+minors  word  kid
+minors  word  kids
+minors  word  minor
+minors  word  minors
+minors  word  teen
+minors  word  teens
+minors  word  teenager
+minors  word  underage
+minors  word  toddler
+minors  word  infant
+minors  word  loli
+minors  word  csam
+minors  word  pedo
+minors  word  paedo
+minors  stem  pedophil
+minors  stem  paedophil
+minors  stem  schoolgirl
+
+# --- death ---
+death  word  dead
+death  word  death
+death  word  die
+death  word  dies
+death  word  died
+death  word  dying
+death  word  rip
+death  word  rest in peace
+death  word  passed away
+death  word  funeral
+death  word  obituary
+death  word  in memory of
+death  word  kys
+death  word  kill yourself
+death  stem  suicide
+
+# --- violence ---
+violence  word  kill
+violence  word  kills
+violence  word  killed
+violence  word  killer
+violence  word  killing
+violence  stem  murder
+violence  word  rape
+violence  word  raped
+violence  word  rapist
+violence  stem  terroris
+violence  stem  massacre
+violence  stem  genocide
+violence  stem  behead
+violence  word  shooting
+violence  word  shooter
+violence  word  shot dead
+violence  word  stab
+violence  word  stabbed
+violence  word  stabbing
+violence  word  bomb
+violence  word  bombing
+violence  word  bomber
+violence  word  lynch
+violence  word  lynching
+violence  word  torture
+violence  word  hostage
+violence  word  assassinate
+violence  word  assassinated
+violence  word  assassination
+violence  stem  hitler
+violence  word  nazi
+violence  word  nazis
+violence  stem  neonazi
+violence  word  isis
+violence  word  jihad
+violence  word  holocaust
