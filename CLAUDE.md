@@ -20,44 +20,57 @@ sell depth, wallet).
 - The editorial rules are requirements, not style notes:
   - Headlines state counts, themes and times only. No causes, quotes or
     predictions. Template: "N tokens named for THEME launched in WINDOW."
+  - A story may show news headlines about its theme from the saved `/news`
+    feed: the outlet's own headline, linked and credited, with its posting time
+    and the time between it and the tokens. Our own text never says the news
+    caused the tokens, and never paraphrases the article.
   - The validator rebuilds the edition from a fresh database read and compares
     every field, then re-checks the visible numbers with independent SQL. A
     failing edition is not written. Until a model-restyle gate exists, a
     headline must equal the template exactly.
   - The blocklist runs before anything is shown. `is_nsfw` is checked for every
     displayed token before publishing.
-  - No prices, charts or buy links. No token logos in P0.
+  - No prices, price charts or buy links. No token logos in P0.
   - A real public figure appears only as "tokens named after"; private
-    individuals never. No stories on deaths, violence, minors or slurs.
+    individuals never. A public figure's death may be covered, with the news
+    beside it. No stories on violence, minors or slurs, or on a private
+    individual's death.
   - Published editions are immutable; mistakes go on the corrections page.
 - Every number must trace to a query on the database. Never invent data.
 - "Data by Coingecko API" appears on every page.
-- `collector.py` is running unattended and writing `launches.db`. Do not
-  rewrite, stop or restart it, and do not change the database's schema or
-  journal mode. Propose collector changes to Jason first.
-- Keep database reads short: go through `builder/db.py`, where every read is
-  one statement fetched in full and interrupted after 2 s. The DB is in
-  rollback-journal mode: a reader holding a lock for more than 5 s makes the
-  collector's commit fail and kills it.
+- The collector Worker (`long-tail-times-collector`) runs unattended and writes
+  to D1 `long-tail-times`: new pools every 2 minutes, the news feed at :15 and
+  :45. Propose collector changes and schema changes to Jason first. Never write
+  to `polls` from anything but the pools poll: the builder reads its latest
+  `started_at` to decide that a day is complete.
+- `collector.py` and `launches.db` are the original Mac collector and its
+  database, stopped on 4 Dec 03:25 UTC after D1 matched it. They are history:
+  the D1 import came from them.
 
 ## Layout
 
-- `collector.py`: polls Solana `new_pools`, writes `launches.db` (tables
-  `pools`, `tokens`, `polls`). Standard library only.
-- `builder/`: `python3 -m builder` turns one UTC day into an edition JSON.
-  Standard library only. `blocklist.txt` lives here.
-- `tests/`: `unittest`, with a fixture extracted from the real database.
+- `src/collector/`: the collector Worker (`wrangler.collector.jsonc`).
+- `src/builder/`: the edition builder and validator, the builder of record. Runs
+  in Node 22 by type stripping (erasable TypeScript only, `.ts` imports).
+- `src/site/`: the Hono site Worker (`wrangler.site.jsonc`), rendered only from
+  published editions: body JSON in R2 `long-tail-times-editions`, index row in
+  D1 `editions`.
+- `migrations/`: D1 schema. `editions` rows are immutable by trigger.
+- `builder/`: the original Python builder, kept as the reference the Unicode
+  tables are generated from (`tools/unicode_tables.py`). It has no themes.
+  `blocklist.txt` lives here and both builders read it.
+- `test/` (vitest) for TypeScript; `tests/` (unittest) for the Python builder.
 - `out/` (gitignored): draft editions and review reports.
-- `site/`: Next.js, rendered from stored edition JSON only (later slice).
 
 ## Commands
 
 ```sh
-python3 collector.py --status                       # what the database holds
-python3 -m builder --date 2026-12-03                # build one edition (covered UTC day)
-python3 -m builder --date 2026-12-03 --review 20    # also print/write the grouping review
-python3 -m unittest discover -s tests -v            # tests
-python3 tests/fixtures/make_fixture.py              # regenerate the fixture from launches.db
+npm test && npm run typecheck                               # TypeScript tests and types
+python3 -m unittest discover -s tests                       # Python reference builder tests
+npm run edition -- --date 2026-12-03 --db <sqlite> --review 20   # build one edition (covered UTC day)
+npm run deploy:collector                                    # deploy the collector Worker
+npx wrangler deploy -c wrangler.site.jsonc                  # deploy the site
+npx wrangler d1 execute long-tail-times --remote -c wrangler.collector.jsonc --command "SELECT ..."
 ```
 
 The builder refuses a day that is not complete (the latest poll must start

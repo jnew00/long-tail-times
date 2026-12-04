@@ -2,9 +2,10 @@ import { describe, expect, it } from "vitest";
 import { localDb } from "../src/db/local.ts";
 import { api, parsePage } from "../src/collector/feed.ts";
 import { acquire, poll, release, store } from "../src/collector/poll.ts";
+import { parseNews, pollNews } from "../src/collector/news.ts";
 import { readFileSync } from "node:fs";
 
-const SCHEMA = readFileSync(new URL("../migrations/0001_schema.sql", import.meta.url), "utf8");
+const SCHEMA = ["0001_schema.sql", "0003_news.sql"].map((f) => readFileSync(new URL(`../migrations/${f}`, import.meta.url), "utf8")).join("\n");
 
 function db() {
   const d = localDb();
@@ -125,5 +126,34 @@ describe("lease", () => {
     expect(await acquire(d, "b", new Date(t.getTime() + 15 * 60_000))).toBe(true); // expired
     await release(d, "b");
     expect(await acquire(d, "c", t)).toBe(true);
+  });
+});
+
+describe("news", () => {
+  const item = (n: number, posted = `2026-12-03T${String(10 + n).padStart(2, "0")}:00:00.000Z`) =>
+    ({ title: `Headline ${n}`, url: `https://example.com/${n}`, author: "A", source_name: "S", posted_at: posted, type: "news", related_coin_ids: ["bitcoin"] });
+
+  it("keeps items with a url, a title and a time, and writes times in one format", () => {
+    expect(parseNews([item(1), { ...item(2), url: "" }, { ...item(3), posted_at: "soon" }])).toEqual([{
+      url: "https://example.com/1", title: "Headline 1", source_name: "S", author: "A",
+      posted_at: "2026-12-03T11:00:00Z", related_coin_ids: ["bitcoin"],
+    }]);
+  });
+
+  it("reads pages until one holds a saved headline, and logs each poll", async () => {
+    const d = db();
+    const f = feed([[item(1), item(2)], [item(3), item(4)], [item(5)]]);
+    expect(await pollNews(d, KEY, { ...f.opts, maxPages: 5 })).toEqual({ pages: 4, newItems: 5, note: "" });
+    const again = feed([[item(6), item(1)], [item(2)]]);
+    expect(await pollNews(d, KEY, again.opts)).toMatchObject({ pages: 1, newItems: 1 });
+    expect(again.calls).toEqual([1]);
+    expect((await d.prepare("SELECT COUNT(*) n FROM news").first())?.n).toBe(6);
+    expect((await d.prepare("SELECT COUNT(*) n FROM news_polls").first())?.n).toBe(2);
+  });
+
+  it("records a failed page instead of throwing", async () => {
+    const d = db();
+    const f = feed([[item(1)]], [401]);
+    expect((await pollNews(d, KEY, f.opts)).note).toMatch(/^HTTP 401 on page 1/);
   });
 });

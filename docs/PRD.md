@@ -126,7 +126,8 @@ The whole paper is built from one feed: Solana's new pools, with the base token'
 
 ### Mint lag (P1)
 
-- For each top story, search news sources for the theme's key term over the previous 72 hours and take the earliest timestamp.
+- The collector Worker saves CoinGecko's `/news` feed every 30 minutes (the feed itself keeps only its latest 400 headlines, about 8 hours). Saving started 4 Dec 2026; earlier editions have no news.
+- For each top story, search the saved headlines for the theme's key term over the previous 72 hours and take the earliest timestamp.
 - Lag is the first token's launch time minus that timestamp. Show both times and the sources.
 - If no news item is found, say "no earlier news found". Do not guess.
 
@@ -236,8 +237,9 @@ The feed covers what the paper needs. These figures come from the run at 19:48 U
 ### Editorial rules
 
 - Headlines state counts, themes and times. No causes, no quotes, no predictions.
+- A story may show news headlines about its theme from the saved CoinGecko `/news` feed: the outlet's own headline, linked and credited, with its posting time and the time between it and the tokens. Our own text never says the news caused the tokens and never paraphrases the article. A model may choose which saved headlines belong to a story; it writes nothing that is shown.
 - A real public figure appears only as "tokens named after". Private individuals do not appear at all.
-- No stories built on deaths, violence, minors or slurs. The builder drops these groups; during the first week, a human reviews the lead story before each edition publishes.
+- A public figure's death may be covered: tokens named after them, with the news beside it. No stories built on violence, minors, slurs or a private individual's death. The builder drops these groups; during the first week, a human reviews the lead story before each edition publishes.
 - No prices and no buy links on the front page.
 - Token logos stay off until an image filter exists.
 - Mistakes are logged on the corrections page. Published editions are never edited, because the hash would stop matching.
