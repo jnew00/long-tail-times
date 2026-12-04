@@ -12,7 +12,7 @@ a letter is allowed there.
 import math
 from collections import Counter, defaultdict
 
-from .normalise import display
+from .normalise import display, printable_theme
 
 MIN_STORY = 5
 NEAR_STRETCH_MIN = 4  # a doubled or undoubled letter (moneyy/moneyyy): shorter key length
@@ -114,11 +114,18 @@ def _span80(times):
     return int((hi - lo).total_seconds())
 
 
-def _theme(names):
+def _example(names):
     """Most common display form; ties go to the earliest (names are time-ordered)."""
     counts = Counter(display(n) for n in names)
     counts.pop("", None)
     return counts.most_common(1)[0][0] if counts else ""
+
+
+def _theme(names):
+    """Most common name that prints as a headline theme, or None if none does."""
+    counts = Counter(printable_theme(n) for n in names)
+    counts.pop(None, None)
+    return counts.most_common(1)[0][0] if counts else None
 
 
 def build_stories(tokens):
@@ -133,30 +140,31 @@ def build_stories(tokens):
         if len(group) < MIN_STORY:
             continue
         variants = sorted(
-            ({"key": k, "count": len(by_key[k]), "example": _theme(t["name"] for t in by_key[k])}
+            ({"key": k, "count": len(by_key[k]), "example": _example(t["name"] for t in by_key[k])}
              for k in keys),
             key=lambda v: (-v["count"], v["key"]),
         )
         stories.append({
             "root_key": root,
-            "theme": _theme(t["name"] for t in group) or root,
+            "theme": _theme(t["name"] for t in group),
             "count": len(group),
             "span80_seconds": _span80([t["launched"] for t in group]),
             "variants": variants,
             "tokens": group,
         })
-    stories.sort(key=lambda s: (-s["count"], s["span80_seconds"], s["theme"]))
+    stories.sort(key=lambda s: (-s["count"], s["span80_seconds"], s["theme"] or "", s["root_key"]))
     for rank, s in enumerate(stories, 1):
         s["rank"] = rank
     return stories
 
 
 def most_copied(tokens):
-    """The largest exact-key group: (display name, count). Ties go to the key."""
+    """The largest exact-key group with a printable name: (name, count). Ties go to the key."""
     by_key = defaultdict(list)
     for t in sorted(tokens, key=lambda t: (t["launched"], t["mint"])):
         by_key[t["key"]].append(t)
-    if not by_key:
-        return None, 0
-    k = min(by_key, key=lambda k: (-len(by_key[k]), k))
-    return _theme(t["name"] for t in by_key[k]) or k, len(by_key[k])
+    for k in sorted(by_key, key=lambda k: (-len(by_key[k]), k)):
+        theme = _theme(t["name"] for t in by_key[k])
+        if theme:
+            return theme, len(by_key[k])
+    return None, 0

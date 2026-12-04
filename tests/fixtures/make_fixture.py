@@ -6,13 +6,12 @@ Reads only. Writes tests/fixtures/tokens_2026-12-03.json.
 
 import json
 import os
-import sqlite3
 import sys
-import urllib.parse
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, ROOT)
 
+from builder import db  # noqa: E402
 from builder.blocklist import Blocklist  # noqa: E402
 from builder.normalise import key, normalise  # noqa: E402
 
@@ -48,37 +47,37 @@ COLUMNS = ["mint", "name", "symbol", "image_url", "decimals", "coingecko_coin_id
 
 
 def main():
-    path = os.path.join(ROOT, "launches.db")
-    conn = sqlite3.connect("file:" + urllib.parse.quote(path) + "?mode=ro", uri=True, timeout=10)
+    # Every read goes through builder.db, so it is bounded like the builder's own.
+    conn = db.connect(os.path.join(ROOT, "launches.db"))
     cols = ", ".join(COLUMNS)
+    skip = ",".join("?" * len(EXTRA_MINTS))
     tokens = []
     for name, n, _ in PICKS:
-        rows = conn.execute(
+        rows = db._run(
+            conn,
             f"SELECT {cols} FROM tokens WHERE lower(trim(name)) = ? "
             "AND first_pool_created_at >= ? AND first_pool_created_at < ? "
-            "ORDER BY first_pool_created_at, mint",
-            (name, DAY_START, DAY_END),
-        ).fetchall()
-        rows = [r for r in rows if r[0] not in EXTRA_MINTS][:n]
+            f"AND mint NOT IN ({skip}) ORDER BY first_pool_created_at, mint LIMIT ?",
+            (name, DAY_START, DAY_END, *EXTRA_MINTS, n),
+        )
         if len(rows) != n:
             sys.exit(f"wanted {n} of {name!r}, found {len(rows)}")
         tokens += rows
 
-    tokens += conn.execute(
-        f"SELECT {cols} FROM tokens WHERE mint IN ({','.join('?' * len(EXTRA_MINTS))})", EXTRA_MINTS
-    ).fetchall()
+    tokens += db._run(conn, f"SELECT {cols} FROM tokens WHERE mint IN ({skip})", EXTRA_MINTS)
 
     # Ten names seen once that day, clean, and unrelated to the picks above.
     blocklist = Blocklist.load()
     taken = {key(normalise(p[0])) for p in PICKS}
-    singles = conn.execute(
+    singles = db._run(
+        conn,
         f"SELECT {cols} FROM tokens WHERE first_pool_created_at >= ? AND first_pool_created_at < ? "
         "AND lower(trim(name)) IN (SELECT lower(trim(name)) FROM tokens "
         "  WHERE first_pool_created_at >= ? AND first_pool_created_at < ? "
         "  GROUP BY 1 HAVING COUNT(*) = 1) "
         "ORDER BY mint LIMIT 200",
         (DAY_START, DAY_END, DAY_START, DAY_END),
-    ).fetchall()
+    )
     picked = 0
     for r in singles:
         k = key(normalise(r[1]))
@@ -90,20 +89,19 @@ def main():
                 break
 
     # One token either side of the day, to test the boundaries.
-    before = conn.execute(
-        f"SELECT {cols} FROM tokens WHERE first_pool_created_at < ? "
-        "ORDER BY first_pool_created_at DESC, mint LIMIT 1", (DAY_START,)).fetchone()
-    after = conn.execute(
-        f"SELECT {cols} FROM tokens WHERE first_pool_created_at >= ? "
-        "ORDER BY first_pool_created_at, mint LIMIT 1", (DAY_END,)).fetchone()
+    before = db._run(conn, f"SELECT {cols} FROM tokens WHERE first_pool_created_at < ? "
+                     "ORDER BY first_pool_created_at DESC, mint LIMIT 1", (DAY_START,), one=True)
+    after = db._run(conn, f"SELECT {cols} FROM tokens WHERE first_pool_created_at >= ? "
+                    "ORDER BY first_pool_created_at, mint LIMIT 1", (DAY_END,), one=True)
     tokens += [before, after]
 
-    polls = conn.execute(
+    polls = db._run(
+        conn,
         "SELECT * FROM polls WHERE kind = 'backfill' "
         "UNION ALL SELECT * FROM (SELECT * FROM polls WHERE kind = 'poll' ORDER BY started_at LIMIT 1) "
         "UNION ALL SELECT * FROM (SELECT * FROM polls WHERE started_at >= ? ORDER BY started_at LIMIT 1)",
         ("2026-12-04T00:30:00Z",),
-    ).fetchall()
+    )
     conn.close()
 
     data = {

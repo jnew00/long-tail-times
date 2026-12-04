@@ -29,7 +29,7 @@ def main(argv=None):
     conn = db.connect(args.db)
     try:
         edition, analysis = build(conn, args.date, blocklist, keep=args.stories)
-        problems = validate(conn, edition, blocklist)
+        problems = validate(conn, edition, blocklist, keep=args.stories)
     except NotReady as e:
         print(f"not ready: {e}", file=sys.stderr)
         return 2

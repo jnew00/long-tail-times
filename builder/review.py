@@ -24,7 +24,9 @@ def render(edition, analysis, top):
     for s in analysis["stories"][:top]:
         first, last = s["tokens"][0]["launched"], s["tokens"][-1]["launched"]
         minutes = headline.window_minutes(first, last)
-        out.append(f"{s['rank']}. **{s['count']:,}** · {headline.write(s['count'], s['theme'], minutes)}")
+        line = (headline.write(s["count"], s["theme"], minutes) if s["theme"] else
+                f"no printable theme, kept off the front page (most common name: {s['variants'][0]['example']})")
+        out.append(f"{s['rank']}. **{s['count']:,}** · {line}")
         out.append(f"   first {db.iso(first)[11:16]}, last {db.iso(last)[11:16]}, "
                    f"middle 80% within {s['span80_seconds'] // 60} min")
         shown = s["variants"][:12]

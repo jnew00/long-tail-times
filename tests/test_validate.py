@@ -1,5 +1,6 @@
 import copy
 import unittest
+from unittest import mock
 
 import support
 from builder.blocklist import Blocklist
@@ -27,8 +28,20 @@ class CheckHeadlineTest(unittest.TestCase):
         ):
             self.assertTrue(check_headline(bad, 294, "GLOVA", 875), bad)
 
+    def test_printed_numbers_are_checked_without_the_writer(self):
+        def buggy(count, theme, minutes, write=__import__("builder.headline").headline.write):
+            return write(count + 1 if count >= 1000 else count, theme, minutes)
+        with mock.patch("builder.headline.write", buggy):
+            problems = check_headline(buggy(1294, "GLOVA", 875), 1294, "GLOVA", 875)
+        self.assertIn("printed count 1,295 is not 1294", problems)
+
+    def test_rejects_a_theme_that_reads_as_prose(self):
+        theme = "GLOVA. Prices will double. More GLOVA"
+        text = f"6 tokens named for {theme} launched in 7 minutes."
+        self.assertIn("theme does not print as a single name", check_headline(text, 6, theme, 7))
+
     def test_rejects_quotation_marks_even_inside_the_theme(self):
-        for theme in ('"GLOVA"', "＂GLOVA＂", "「GLOVA」", "“GLOVA”", "'GLOVA'"):
+        for theme in ('"GLOVA"', "＂GLOVA＂", "「GLOVA」", "“GLOVA”", "'GLOVA'", "❝GLOVA❞"):
             text = GOOD.replace("GLOVA", theme)
             self.assertIn("contains a quotation mark", check_headline(text, 294, theme, 875), theme)
         self.assertEqual(check_headline(GOOD.replace("GLOVA", "It's GLOVA"), 294, "It's GLOVA", 875), [])
@@ -79,6 +92,8 @@ class ValidateEditionTest(unittest.TestCase):
             "attribution": lambda e: e.pop("attribution"),
             "added field": lambda e: e["numbers"].update(rugs=12),
             "story dropped": lambda e: e["stories"].pop(),
+            "story limit lowered": lambda e: (e["method"].update(stories_kept=1), e.update(stories=e["stories"][:1])),
+            "generated_at": lambda e: e.update(generated_at="1999-01-01T00:00:00Z"),
         }
         for name, mutate in mutations.items():
             self.assertTrue(self.problems(mutate), name)

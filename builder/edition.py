@@ -60,11 +60,11 @@ def analyse(rows, blocklist):
     }
 
 
-def story_json(s):
+def story_json(s, rank):
     first, last = s["tokens"][0]["launched"], s["tokens"][-1]["launched"]
     minutes = headline.window_minutes(first, last)
     return {
-        "rank": s["rank"],
+        "rank": rank,
         "theme": s["theme"],
         "count": s["count"],
         "first_launch": db.iso(first),
@@ -110,6 +110,8 @@ def build(conn, day, blocklist, keep=FRONT_PAGE_STORIES, now=None):
             "with_coingecko_coin_id": db.with_coin_id(conn, day),
             "stories_kept": keep,
         },
-        "stories": [story_json(s) for s in a["stories"][:keep]],
+        # Front page: the top stories whose name prints as a theme. Every story still counts in numbers.
+        "stories": [story_json(s, rank) for rank, s in
+                    enumerate([s for s in a["stories"] if s["theme"]][:keep], 1)],
     }
     return edition, a

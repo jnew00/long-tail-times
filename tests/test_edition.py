@@ -52,6 +52,20 @@ class EditionTest(unittest.TestCase):
         self.assertFalse(blocked & shown)
         self.assertFalse({"2 Fucking Apes", "Warren Buffet"} & {s["theme"] for s in self.edition["stories"]})
 
+    def test_a_story_without_a_printable_theme_stays_off_the_front_page(self):
+        conn = support.memory_db()
+        for i in range(7):
+            conn.execute("INSERT INTO tokens (mint, name, symbol, first_pool_created_at, first_dex) "
+                         "VALUES (?, 'Buy now. Moon soon', 'BNMS', ?, 'pump-fun')",
+                         (f"prose{i}", f"2026-12-03T12:0{i}:00Z"))
+        edition, analysis = build(conn, support.DAY, Blocklist.load())
+        conn.close()
+        self.assertEqual(analysis["stories"][0]["count"], 7)
+        self.assertIsNone(analysis["stories"][0]["theme"])
+        self.assertEqual(edition["numbers"]["stories"], 7)
+        self.assertEqual([s["rank"] for s in edition["stories"]], list(range(1, 7)))
+        self.assertNotIn("prose0", {t["mint"] for s in edition["stories"] for t in s["tokens"]})
+
     def test_end_edits_do_not_merge(self):
         self.assertNotIn("POP_CAT", {t["name"] for s in self.edition["stories"] for t in s["tokens"]})
 
@@ -86,7 +100,14 @@ class CliTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             db = support.file_db(os.path.join(tmp, "launches.db"))
             out = os.path.join(tmp, "out")
-            with mock.patch.object(cli, "validate", return_value=["forced problem"]), \
+            real_build = cli.build
+
+            def corrupted(*args, **kwargs):   # the real validator must catch the candidate itself
+                edition, analysis = real_build(*args, **kwargs)
+                edition["stories"][0]["count"] += 1
+                return edition, analysis
+
+            with mock.patch.object(cli, "build", corrupted), \
                     contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
                 code = cli.main(["--date", "2026-12-03", "--db", db, "--out", out, "--review", "5"])
             self.assertEqual(code, 1)

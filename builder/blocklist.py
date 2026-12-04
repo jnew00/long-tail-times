@@ -8,7 +8,7 @@ blocklist.txt lines are `category  match  term`:
 import hashlib
 import os
 
-from .normalise import key, normalise
+from .normalise import display, key, normalise
 
 PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "blocklist.txt")
 
@@ -42,19 +42,20 @@ class Blocklist:
         return cls(entries, sha256=file_sha256(path))
 
     def hit(self, *texts):
-        """Return (category, term) for the first match in any text, or None."""
+        """Return (category, term) for the first match in any text, or None.
+        Each text is checked three ways: quotation marks as spaces (Moon“Death”),
+        quotation marks deleted (as"sassination), and as display() shows it."""
         for text in texts:
-            norm = normalise(text)
-            if not norm:
-                continue
-            padded = f" {norm} "
-            for category, term in self.words:
-                if f" {term} " in padded:
-                    return category, term
-            compact = key(norm)
-            for category, stem in self.stems:
-                if stem in compact:
-                    return category, stem
+            forms = {normalise(text), normalise(text, drop_quotes=True), normalise(display(text))}
+            for norm in filter(None, forms):
+                padded = f" {norm} "
+                for category, term in self.words:
+                    if f" {term} " in padded:
+                        return category, term
+                compact = key(norm)
+                for category, stem in self.stems:
+                    if stem in compact:
+                        return category, stem
         return None
 
 

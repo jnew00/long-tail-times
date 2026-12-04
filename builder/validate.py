@@ -9,14 +9,22 @@ Two layers:
    template, no quotation marks, nothing that fails the blocklist.
 
 P0 has no model restyle, so a headline must equal the template filled with the
-SQL count, theme and window. A restyle will need its own gate.
+SQL count, theme and window. A restyle will need its own gate. The printed
+numbers are also parsed back independently of headline.write(), so a bug in the
+writer cannot make both sides wrong in the same way.
 """
 
-from datetime import date, timedelta
+import re
+from datetime import date, datetime, timedelta, timezone
 
 from . import db, headline
 from .edition import ATTRIBUTION, FIRST_EDITION_DAY, FRONT_PAGE_STORIES, build
-from .normalise import has_quotation
+from .normalise import has_quotation, printable_theme
+
+PRINTED = re.compile(
+    r"(?P<count>[1-9]\d{0,2}(?:,\d{3})*) tokens named for (?P<theme>.+) launched in "
+    r"(?:(?P<hours>[1-9]\d*) hours?)?(?: (?=\d))?(?:(?P<minutes>[1-9]\d*) minutes?)?\."
+)
 
 
 def check_headline(text, count, theme, minutes):
@@ -25,6 +33,18 @@ def check_headline(text, count, theme, minutes):
     expected = headline.write(count, theme, minutes)
     if text != expected:
         problems.append(f"differs from the template {expected!r}")
+    m = PRINTED.fullmatch(text)
+    if not m or not (m["hours"] or m["minutes"]):
+        problems.append("does not parse as count, theme and window")
+    else:
+        if int(m["count"].replace(",", "")) != count:
+            problems.append(f"printed count {m['count']} is not {count}")
+        if m["theme"] != theme:
+            problems.append("printed theme differs from the story theme")
+        if (int(m["hours"] or 0), int(m["minutes"] or 0)) != divmod(minutes, 60):
+            problems.append(f"printed window is not {minutes} minutes")
+    if printable_theme(theme) != theme:
+        problems.append("theme does not print as a single name")
     if has_quotation(text):
         problems.append("contains a quotation mark")
     return problems
@@ -50,16 +70,20 @@ def _diff(want, got, path="edition"):
     return [f"{path} {got!r} != recomputed {want!r}"]
 
 
-def validate(conn, edition, blocklist):
-    """Return a list of problems; empty means the edition may be written."""
+def validate(conn, edition, blocklist, keep=FRONT_PAGE_STORIES):
+    """Return a list of problems; empty means the edition may be written.
+    keep is the builder's setting, never read from the edition itself."""
+    p = []
     day = date.fromisoformat(edition["covers"])
-    keep = (edition.get("method") or {}).get("stories_kept", FRONT_PAGE_STORIES)
     try:
         generated = db.parse(edition.get("generated_at"))
     except (TypeError, ValueError):
         generated = None
+    day_end = db.parse(db.day_bounds(day)[1])
+    if generated is None or not day_end <= generated <= datetime.now(timezone.utc) + timedelta(minutes=1):
+        p.append(f"generated_at {edition.get('generated_at')!r} is not between the end of the day and now")
     expected, _ = build(conn, day, blocklist, keep=keep, now=generated)
-    p = _diff(expected, {k: v for k, v in edition.items() if k != "validation"})
+    p += _diff(expected, {k: v for k, v in edition.items() if k != "validation"})
 
     if edition.get("attribution") != ATTRIBUTION:
         p.append("attribution missing or altered")
