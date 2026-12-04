@@ -1,0 +1,17 @@
+{
+  "name": "long-tail-times",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "deploy:collector": "wrangler deploy -c wrangler.collector.jsonc"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261202.1",
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.171.0"
+  }
+}

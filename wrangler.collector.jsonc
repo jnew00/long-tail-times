@@ -1,0 +1,15 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "long-tail-times-collector",
+  "main": "src/collector/worker.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "triggers": { "crons": ["*/2 * * * *"] },
+  "limits": { "cpu_ms": 60000 },
+  "observability": { "enabled": true },
+  "vars": { "CG_API_PLAN": "pro" },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "long-tail-times", "database_id": "df34c480-bd5b-407f-b28d-8747d469c278", "migrations_dir": "migrations" }
+  ]
+}

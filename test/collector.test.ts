@@ -1,0 +1,129 @@
+import { describe, expect, it } from "vitest";
+import { localDb } from "../src/db/local.ts";
+import { api, parsePage } from "../src/collector/feed.ts";
+import { acquire, poll, release, store } from "../src/collector/poll.ts";
+import { readFileSync } from "node:fs";
+
+const SCHEMA = readFileSync(new URL("../migrations/0001_schema.sql", import.meta.url), "utf8");
+
+function db() {
+  const d = localDb();
+  d.exec(SCHEMA);
+  return d;
+}
+
+function pool(addr: string, mint: string, created: string, dex = "pump-fun") {
+  return {
+    id: `solana_${addr}`, type: "pool",
+    attributes: { address: addr, name: `${mint} / SOL`, pool_created_at: created, reserve_in_usd: "1234.5", fdv_usd: "" },
+    relationships: {
+      base_token: { data: { id: `solana_${mint}`, type: "token" } },
+      quote_token: { data: { id: "solana_So11111111111111111111111111111111111111112", type: "token" } },
+      dex: { data: { id: dex, type: "dex" } },
+    },
+  };
+}
+
+function page(...pools: ReturnType<typeof pool>[]) {
+  const mints = [...new Set(pools.map((p) => p.relationships.base_token.data.id))];
+  return {
+    data: pools,
+    included: [
+      ...mints.map((id) => ({ id, type: "token", attributes: { address: id.slice(7), name: `Name ${id.slice(7)}`, symbol: "SYM", decimals: 6, coingecko_coin_id: null } })),
+      { id: "pump-fun", type: "dex", attributes: { name: "Pump.fun" } },
+    ],
+  };
+}
+
+/** A fake feed: pages[n - 1] for page n, an empty page after the last. */
+function feed(pages: object[], statuses: number[] = []) {
+  const calls: number[] = [];
+  const fetch = (async (url: string) => {
+    const n = Number(new URL(url).searchParams.get("page"));
+    calls.push(n);
+    const status = statuses[n - 1] ?? 200;
+    if (status !== 200) return new Response("bad key", { status });
+    return Response.json(pages[n - 1] ?? { data: [], included: [] });
+  }) as typeof globalThis.fetch;
+  return { calls, opts: { fetch, sleep: async () => {} } };
+}
+
+const KEY = api("test-key");
+
+describe("parsePage", () => {
+  it("reads pools and their base tokens", () => {
+    const { pools, tokens } = parsePage(page(pool("P1", "M1", "2026-12-03T10:00:00Z")));
+    expect(pools).toEqual([{
+      pool_address: "P1", base_mint: "M1", quote_mint: "So11111111111111111111111111111111111111112",
+      dex: "pump-fun", pool_name: "M1 / SOL", pool_created_at: "2026-12-03T10:00:00Z",
+      reserve_in_usd: 1234.5, fdv_usd: null,
+    }]);
+    expect(tokens.get("M1")?.name).toBe("Name M1");
+  });
+});
+
+describe("store", () => {
+  it("counts only what is new and keeps each token's earliest pool", async () => {
+    const d = db();
+    const later = parsePage(page(pool("P2", "M1", "2026-12-03T11:00:00Z")));
+    expect(await store(d, later.pools, later.tokens, "t")).toEqual([1, 1]);
+    expect(await store(d, later.pools, later.tokens, "t")).toEqual([0, 0]);
+    const earlier = parsePage(page(pool("P1", "M1", "2026-12-03T10:00:00Z", "pumpswap")));
+    expect(await store(d, earlier.pools, earlier.tokens, "t")).toEqual([1, 0]);
+    const even_later = parsePage(page(pool("P3", "M1", "2026-12-03T12:00:00Z")));
+    await store(d, even_later.pools, even_later.tokens, "t");
+    expect(await d.prepare("SELECT first_pool_address, first_pool_created_at, first_dex FROM tokens").first())
+      .toEqual({ first_pool_address: "P1", first_pool_created_at: "2026-12-03T10:00:00Z", first_dex: "pumpswap" });
+  });
+});
+
+describe("poll", () => {
+  it("reads until a full page holds nothing new, and logs the poll", async () => {
+    const d = db();
+    const seen = page(pool("P1", "M1", "2026-12-03T10:00:00Z"));
+    const first = parsePage(seen);
+    await store(d, first.pools, first.tokens, "t");
+    const f = feed([page(pool("P3", "M3", "2026-12-03T10:02:00Z")), page(pool("P2", "M2", "2026-12-03T10:01:00Z")), seen, page(pool("P0", "M0", "2026-12-03T09:00:00Z"))]);
+    const r = await poll(d, KEY, f.opts);
+    expect(f.calls).toEqual([1, 2, 3]);
+    expect(r).toMatchObject({ pages: 3, newPools: 2, newTokens: 2, note: "" });
+    expect(await d.prepare("SELECT kind, pages, new_pools, new_tokens, calls, note FROM polls").first())
+      .toEqual({ kind: "poll", pages: 3, new_pools: 2, new_tokens: 2, calls: 3, note: "" });
+  });
+
+  it("stops and notes a failed page", async () => {
+    const d = db();
+    const f = feed([page(pool("P1", "M1", "2026-12-03T10:00:00Z"))], [200, 401]);
+    const r = await poll(d, KEY, f.opts);
+    expect(r).toMatchObject({ pages: 1, newPools: 1, note: "page 2 status 401: bad key" });
+  });
+
+  it("warns when it never reaches a page it has seen", async () => {
+    const f = feed([page(pool("P2", "M2", "2026-12-03T10:01:00Z")), page(pool("P1", "M1", "2026-12-03T10:00:00Z"))]);
+    const r = await poll(db(), KEY, { ...f.opts, maxPages: 2 });
+    expect(r.note).toMatch(/^WARNING: no overlap after 2 pages/);
+  });
+
+  it("sends the key in the header for the plan", async () => {
+    let headers: Headers | undefined;
+    const fetch = (async (url: string, init: RequestInit) => {
+      headers = new Headers(init.headers);
+      expect(url.startsWith("https://api.coingecko.com/api/v3/onchain/networks/solana/new_pools?")).toBe(true);
+      return Response.json({ data: [] });
+    }) as typeof globalThis.fetch;
+    await poll(db(), api("demo-key", "demo"), { fetch, sleep: async () => {} });
+    expect(headers?.get("x-cg-demo-api-key")).toBe("demo-key");
+  });
+});
+
+describe("lease", () => {
+  it("lets one poll run at a time", async () => {
+    const d = db();
+    const t = new Date("2026-12-04T00:00:00Z");
+    expect(await acquire(d, "a", t)).toBe(true);
+    expect(await acquire(d, "b", t)).toBe(false);
+    expect(await acquire(d, "b", new Date(t.getTime() + 15 * 60_000))).toBe(true); // expired
+    await release(d, "b");
+    expect(await acquire(d, "c", t)).toBe(true);
+  });
+});
