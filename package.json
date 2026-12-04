@@ -5,6 +5,7 @@
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
+    "edition": "node src/builder/cli.ts",
     "deploy:collector": "wrangler deploy -c wrangler.collector.jsonc"
   },
   "devDependencies": {
@@ -13,5 +14,8 @@
     "typescript": "^7.0.2",
     "vitest": "^5.1.2",
     "wrangler": "^4.171.0"
+  },
+  "dependencies": {
+    "hono": "^4.13.23"
   }
 }

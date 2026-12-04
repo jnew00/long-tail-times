@@ -1,0 +1,170 @@
+/** Reads for the builder, through the D1-shaped Db interface (D1 in a Worker, node:sqlite
+ * locally). Each read is one statement fetched in full. */
+import type { Db, Value } from "../db/types.ts";
+import { ValueError, int } from "./py.ts";
+import { RE_DECIMAL, cmp } from "./unicode.ts";
+
+/** D1 binds at most 100 parameters per statement; story_stats adds the two day bounds. */
+export const CHUNK = 98;
+
+const TOKEN_COLUMNS =
+  "mint, name, symbol, first_pool_created_at AS launched_at, first_dex AS dex, " +
+  "first_pool_address AS pool, coingecko_coin_id";
+
+export interface TokenRow {
+  mint: string;
+  name: string | null;
+  symbol: string | null;
+  launched_at: string;
+  dex: string | null;
+  pool: string | null;
+  coingecko_coin_id: string | null;
+}
+
+/** A covered UTC day, as YYYY-MM-DD. */
+export type Day = string;
+
+/** strftime("%Y-%m-%dT%H:%M:%SZ") in UTC. */
+export function iso(d: Date): string {
+  const p = (n: number, w = 2) => String(n).padStart(w, "0");
+  return `${p(d.getUTCFullYear(), 4)}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())}` +
+    `T${p(d.getUTCHours())}:${p(d.getUTCMinutes())}:${p(d.getUTCSeconds())}Z`;
+}
+
+function utc(y: number, m: number, d: number, hh = 0, mm = 0, ss = 0): Date {
+  if (y < 1 || y > 9999) throw new ValueError(`year ${y} is out of range`);
+  if (hh > 23 || mm > 59 || ss > 59) throw new ValueError("time out of range");
+  const t = new Date(0);
+  t.setUTCFullYear(y, m - 1, d);
+  t.setUTCHours(hh, mm, ss, 0);
+  if (t.getUTCMonth() !== m - 1 || t.getUTCDate() !== d) throw new ValueError("day is out of range for month");
+  return t;
+}
+
+// datetime.strptime(ts, "%Y-%m-%dT%H:%M:%SZ"): _strptime's patterns, case-insensitive,
+// with re's Unicode \d.
+const D = RE_DECIMAL;
+const STRPTIME = new RegExp(
+  `^(${D}${D}${D}${D})-(1[0-2]|0[1-9]|[1-9])-(3[0-1]|[1-2]${D}|0[1-9]|[1-9]| [1-9])` +
+    `T(2[0-3]|[0-1]${D}|${D}| ${D}):([0-5]${D}|${D}):(6[0-1]|[0-5]${D}|${D})Z`,
+  "iu",
+);
+
+/** datetime.strptime(ts, "%Y-%m-%dT%H:%M:%SZ") as UTC. Throws ValueError or TypeError. */
+export function parse(ts: unknown): Date {
+  if (typeof ts !== "string") throw new TypeError(`strptime() argument 1 must be str, not ${ts === null ? "None" : typeof ts}`);
+  const m = STRPTIME.exec(ts);
+  if (!m) throw new ValueError(`time data '${ts}' does not match format '%Y-%m-%dT%H:%M:%SZ'`);
+  if (m[0].length !== ts.length) throw new ValueError(`unconverted data remains: ${ts.slice(m[0].length)}`);
+  const [y, mo, d, hh, mm, ss] = m.slice(1).map(int);
+  return utc(y, mo, d, hh, mm, ss);
+}
+
+/** date.fromisoformat for the YYYY-MM-DD and YYYYMMDD forms. Returns YYYY-MM-DD. */
+export function parseDay(s: string): Day {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s) ?? /^(\d{4})(\d{2})(\d{2})$/.exec(s);
+  if (!m) throw new ValueError(`Invalid isoformat string: '${s}'`);
+  return iso(utc(Number(m[1]), Number(m[2]), Number(m[3]))).slice(0, 10);
+}
+
+export const dayStart = (day: Day) => parse(`${day}T00:00:00Z`);
+
+export function addDays(day: Day, n: number): Day {
+  return iso(new Date(dayStart(day).getTime() + n * 86_400_000)).slice(0, 10);
+}
+
+export const daysBetween = (a: Day, b: Day) => Math.round((dayStart(a).getTime() - dayStart(b).getTime()) / 86_400_000);
+
+export function dayBounds(day: Day): [string, string] {
+  const start = dayStart(day);
+  return [iso(start), iso(new Date(start.getTime() + 86_400_000))];
+}
+
+async function all<T>(db: Db, sql: string, ...args: Value[]): Promise<T[]> {
+  return (await db.prepare(sql).bind(...args).all<T>()).results;
+}
+
+async function first<T>(db: Db, sql: string, ...args: Value[]): Promise<T | null> {
+  return db.prepare(sql).bind(...args).first<T>();
+}
+
+const marks = (n: number) => Array(n).fill("?").join(",");
+
+export function tokensForDay(db: Db, day: Day): Promise<TokenRow[]> {
+  return all<TokenRow>(db,
+    `SELECT ${TOKEN_COLUMNS} FROM tokens ` +
+    "WHERE first_pool_created_at >= ? AND first_pool_created_at < ? " +
+    "ORDER BY first_pool_created_at, mint",
+    ...dayBounds(day));
+}
+
+export async function tokensByMint(db: Db, mints: string[]): Promise<Map<string, TokenRow>> {
+  const out = new Map<string, TokenRow>();
+  for (let i = 0; i < mints.length; i += CHUNK) {
+    const chunk = mints.slice(i, i + CHUNK);
+    const rows = await all<TokenRow>(db, `SELECT ${TOKEN_COLUMNS} FROM tokens WHERE mint IN (${marks(chunk.length)})`, ...chunk);
+    for (const r of rows) out.set(r.mint, r);
+  }
+  return out;
+}
+
+/** [count, first, last] for these mints within the day, straight from SQL. */
+export async function storyStats(db: Db, day: Day, mints: string[]): Promise<[number, string | null, string | null]> {
+  let count = 0;
+  let lo: string | null = null;
+  let hi: string | null = null;
+  for (let i = 0; i < mints.length; i += CHUNK) {
+    const chunk = mints.slice(i, i + CHUNK);
+    const r = (await first<{ c: number; lo: string | null; hi: string | null }>(db,
+      "SELECT COUNT(*) AS c, MIN(first_pool_created_at) AS lo, MAX(first_pool_created_at) AS hi FROM tokens " +
+      "WHERE first_pool_created_at >= ? AND first_pool_created_at < ? " +
+      `AND mint IN (${marks(chunk.length)})`,
+      ...dayBounds(day), ...chunk))!;
+    count += r.c;
+    if (r.lo && (lo === null || cmp(r.lo, lo) < 0)) lo = r.lo;
+    if (r.hi && (hi === null || cmp(r.hi, hi) > 0)) hi = r.hi;
+  }
+  return [count, lo, hi];
+}
+
+export async function countForDay(db: Db, day: Day): Promise<number> {
+  const r = await first<{ c: number }>(db,
+    "SELECT COUNT(*) AS c FROM tokens WHERE first_pool_created_at >= ? AND first_pool_created_at < ?",
+    ...dayBounds(day));
+  return r!.c;
+}
+
+/** [hour "HH", tokens] with the most first pools; ties go to the earlier hour. */
+export async function busiestHour(db: Db, day: Day): Promise<[string, number] | null> {
+  const r = await first<{ h: string; c: number }>(db,
+    "SELECT substr(first_pool_created_at, 12, 2) h, COUNT(*) c FROM tokens " +
+    "WHERE first_pool_created_at >= ? AND first_pool_created_at < ? " +
+    "GROUP BY h ORDER BY c DESC, h LIMIT 1",
+    ...dayBounds(day));
+  return r ? [r.h, r.c] : null;
+}
+
+export async function firstDexCounts(db: Db, day: Day): Promise<Record<string, number>> {
+  const rows = await all<{ dex: string; c: number }>(db,
+    "SELECT COALESCE(first_dex, 'unknown') AS dex, COUNT(*) c FROM tokens " +
+    "WHERE first_pool_created_at >= ? AND first_pool_created_at < ? " +
+    "GROUP BY 1 ORDER BY c DESC, 1",
+    ...dayBounds(day));
+  return Object.fromEntries(rows.map((r) => [r.dex, r.c]));
+}
+
+export async function withCoinId(db: Db, day: Day): Promise<number> {
+  const r = await first<{ c: number }>(db,
+    "SELECT COUNT(*) AS c FROM tokens WHERE first_pool_created_at >= ? AND first_pool_created_at < ? " +
+    "AND coingecko_coin_id IS NOT NULL AND coingecko_coin_id <> ''",
+    ...dayBounds(day));
+  return r!.c;
+}
+
+/** [earliest first pool in tokens, first live poll start, latest poll start]. */
+export async function coverage(db: Db): Promise<[string | null, string | null, string | null]> {
+  const e = await first<{ earliest: string | null }>(db, "SELECT MIN(first_pool_created_at) AS earliest FROM tokens");
+  const p = await first<{ first_live: string | null; latest: string | null }>(db,
+    "SELECT MIN(CASE WHEN kind = 'poll' THEN started_at END) AS first_live, MAX(started_at) AS latest FROM polls");
+  return [e!.earliest, p!.first_live, p!.latest];
+}

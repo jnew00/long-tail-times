@@ -1,0 +1,137 @@
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import type { Blocklist } from "../../src/builder/blocklist.ts";
+import { type Analysis, type Edition, NotReady, build } from "../../src/builder/edition.ts";
+import { DAY, type TestDb, fileDb, loadBlocklist, memoryDb } from "./support.ts";
+
+let conn: TestDb;
+let bl: Blocklist;
+let edition: Edition;
+let analysis: Analysis;
+
+beforeAll(async () => {
+  conn = await memoryDb();
+  bl = await loadBlocklist();
+  [edition, analysis] = await build(conn, DAY, bl);
+});
+afterAll(() => conn.close());
+
+const sql = async (q: string, ...args: string[]) =>
+  Object.values((await conn.prepare(q).bind(...args).first())!)[0];
+
+describe("edition", () => {
+  it("numbers match SQL", async () => {
+    const n = edition.numbers;
+    const dayCount = await sql("SELECT COUNT(*) FROM tokens WHERE first_pool_created_at >= '2026-12-03' " +
+      "AND first_pool_created_at < '2026-12-04'");
+    expect(n.tokens_seen).toBe(dayCount);
+    expect(n.tokens_seen).toBe(65); // 67 in the fixture, 2 outside the day
+    expect(edition.filtered).toEqual({ blocklisted: 9, unnamed: 2 });
+  });
+
+  it("stories from the fixture", () => {
+    const got = Object.fromEntries(edition.stories.map((s) => [s.theme, s.count]));
+    expect(got).toEqual({ GLOVA: 6, dogbaton: 6, "Quantum Inu": 6, "WRAPPED GTA": 5, MONEYY: 5, OP_CAT: 5 });
+    expect(edition.numbers.stories).toBe(6);
+    expect(edition.numbers.tokens_in_stories).toBe(33);
+    const counts = edition.stories.map((s) => s.count);
+    expect(counts).toEqual([...counts].sort((a, b) => b - a));
+  });
+
+  it("blocked tokens never appear", () => {
+    // Unfiltered, the five 2 Fucking Apes and the five Warren Buffets (one blocked by its
+    // symbol, WARREN RIP) would each make a story.
+    const blocked = new Set(analysis.blocked.map((t) => t.mint));
+    const shown = edition.stories.flatMap((s) => s.tokens.map((t) => t.mint));
+    expect(blocked.size).toBe(9);
+    expect(shown.filter((m) => blocked.has(m))).toEqual([]);
+    expect(edition.stories.map((s) => s.theme)).not.toContain("2 Fucking Apes");
+    expect(edition.stories.map((s) => s.theme)).not.toContain("Warren Buffet");
+  });
+
+  it("a story without a printable theme stays off the front page", async () => {
+    const d = await memoryDb();
+    for (let i = 0; i < 7; i++) {
+      await d.prepare("INSERT INTO tokens (mint, name, symbol, first_pool_created_at, first_dex) " +
+        "VALUES (?, 'Buy now. Moon soon', 'BNMS', ?, 'pump-fun')").bind(`prose${i}`, `2026-12-03T12:0${i}:00Z`).run();
+    }
+    const [e, a] = await build(d, DAY, bl);
+    d.close();
+    expect(a.stories[0].count).toBe(7);
+    expect(a.stories[0].theme).toBeNull();
+    expect(e.numbers.stories).toBe(7);
+    expect(e.stories.map((s) => s.rank)).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(e.stories.flatMap((s) => s.tokens.map((t) => t.mint))).not.toContain("prose0");
+  });
+
+  it("end edits do not merge", () => {
+    expect(edition.stories.flatMap((s) => s.tokens.map((t) => t.name))).not.toContain("POP_CAT");
+  });
+
+  it("edition metadata", () => {
+    expect([edition.covers, edition.edition_date, edition.edition_number]).toEqual(["2026-12-03", "2026-12-04", 2]);
+    expect(edition.backfilled).toBe(true);
+    expect(edition.attribution).toBe("Data by Coingecko API");
+  });
+
+  it("refuses incomplete or early days", async () => {
+    for (const day of ["2026-12-04", "2026-12-01"]) {
+      await expect(build(conn, day, bl)).rejects.toThrow(NotReady);
+    }
+  });
+});
+
+describe("cli", () => {
+  let tmp: string;
+  beforeAll(() => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+  afterAll(() => vi.restoreAllMocks());
+  afterEach(() => {
+    rmSync(tmp, { recursive: true, force: true });
+    vi.doUnmock("../../src/builder/edition.ts");
+    vi.resetModules();
+  });
+
+  it("writes a validated edition and refuses an incomplete day", async () => {
+    tmp = mkdtempSync(join(tmpdir(), "ltt-"));
+    const db = await fileDb(join(tmp, "launches.db"));
+    const out = join(tmp, "out");
+    const { main } = await import("../../src/builder/cli.ts");
+    const ok = await main(["--date", "2026-12-03", "--db", db, "--out", out, "--review", "5"]);
+    const notReady = await main(["--date", "2026-12-04", "--db", db, "--out", out]);
+    expect([ok, notReady]).toEqual([0, 2]);
+    const written = JSON.parse(readFileSync(join(out, "editions", "2026-12-03.json"), "utf8"));
+    expect(written.validation.passed).toBe(true);
+    expect(existsSync(join(out, "review", "2026-12-03.md"))).toBe(true);
+    expect(existsSync(join(out, "editions", "2026-12-04.json"))).toBe(false);
+  });
+
+  it("a failed validation writes nothing", async () => {
+    tmp = mkdtempSync(join(tmpdir(), "ltt-"));
+    const db = await fileDb(join(tmp, "launches.db"));
+    const out = join(tmp, "out");
+    // Corrupt the CLI's build only; the validator's own rebuild (the second call) is real,
+    // so the real validator must catch the candidate itself.
+    vi.resetModules();
+    vi.doMock("../../src/builder/edition.ts", async (importOriginal) => {
+      const real = await importOriginal<typeof import("../../src/builder/edition.ts")>();
+      let calls = 0;
+      return {
+        ...real,
+        build: async (...args: Parameters<typeof real.build>) => {
+          const [e, a] = await real.build(...args);
+          if (calls++ === 0) e.stories[0].count += 1;
+          return [e, a] as const;
+        },
+      };
+    });
+    const { main } = await import("../../src/builder/cli.ts");
+    const code = await main(["--date", "2026-12-03", "--db", db, "--out", out, "--review", "5"]);
+    expect(code).toBe(1);
+    expect(existsSync(out)).toBe(false);
+  });
+});
