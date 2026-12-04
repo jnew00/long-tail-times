@@ -5,6 +5,7 @@ import os
 import tempfile
 import unittest
 from datetime import date
+from unittest import mock
 
 import support
 from builder import __main__ as cli
@@ -18,6 +19,10 @@ class EditionTest(unittest.TestCase):
         cls.conn = support.memory_db()
         cls.edition, cls.analysis = build(cls.conn, support.DAY, Blocklist.load())
 
+    @classmethod
+    def tearDownClass(cls):
+        cls.conn.close()
+
     def sql(self, q, *args):
         return self.conn.execute(q, args).fetchone()[0]
 
@@ -26,8 +31,8 @@ class EditionTest(unittest.TestCase):
         day_count = self.sql("SELECT COUNT(*) FROM tokens WHERE first_pool_created_at >= '2026-12-03' "
                              "AND first_pool_created_at < '2026-12-04'")
         self.assertEqual(n["tokens_seen"], day_count)
-        self.assertEqual(n["tokens_seen"], 57)   # 59 in the fixture, 2 outside the day
-        self.assertEqual(self.edition["filtered"], {"blocklisted": 5, "unnamed": 2})
+        self.assertEqual(n["tokens_seen"], 65)   # 67 in the fixture, 2 outside the day
+        self.assertEqual(self.edition["filtered"], {"blocklisted": 9, "unnamed": 2})
 
     def test_stories_from_the_fixture(self):
         got = {s["theme"]: s["count"] for s in self.edition["stories"]}
@@ -38,9 +43,16 @@ class EditionTest(unittest.TestCase):
         counts = [s["count"] for s in self.edition["stories"]]
         self.assertEqual(counts, sorted(counts, reverse=True))
 
-    def test_blocked_names_never_appear(self):
-        names = {t["name"].lower() for s in self.edition["stories"] for t in s["tokens"]}
-        self.assertFalse({"2 fucking apes", "callout or he dies", "positive approval trend"} & names)
+    def test_blocked_tokens_never_appear(self):
+        # Unfiltered, the five 2 Fucking Apes and the five Warren Buffets (one blocked by
+        # its symbol, WARREN RIP) would each make a story.
+        blocked = {t["mint"] for t in self.analysis["blocked"]}
+        shown = {t["mint"] for s in self.edition["stories"] for t in s["tokens"]}
+        self.assertEqual(len(blocked), 9)
+        self.assertFalse(blocked & shown)
+        self.assertFalse({"2 Fucking Apes", "Warren Buffet"} & {s["theme"] for s in self.edition["stories"]})
+
+    def test_end_edits_do_not_merge(self):
         self.assertNotIn("POP_CAT", {t["name"] for s in self.edition["stories"] for t in s["tokens"]})
 
     def test_edition_metadata(self):
@@ -69,6 +81,16 @@ class CliTest(unittest.TestCase):
             self.assertTrue(edition["validation"]["passed"])
             self.assertTrue(os.path.exists(os.path.join(out, "review", "2026-12-03.md")))
             self.assertFalse(os.path.exists(os.path.join(out, "editions", "2026-12-04.json")))
+
+    def test_a_failed_validation_writes_nothing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            db = support.file_db(os.path.join(tmp, "launches.db"))
+            out = os.path.join(tmp, "out")
+            with mock.patch.object(cli, "validate", return_value=["forced problem"]), \
+                    contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                code = cli.main(["--date", "2026-12-03", "--db", db, "--out", out, "--review", "5"])
+            self.assertEqual(code, 1)
+            self.assertFalse(os.path.exists(out))
 
 
 if __name__ == "__main__":

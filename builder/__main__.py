@@ -3,6 +3,7 @@
 import argparse
 import json
 import os
+import sqlite3
 import sys
 from datetime import date, datetime, timezone
 
@@ -32,6 +33,9 @@ def main(argv=None):
     except NotReady as e:
         print(f"not ready: {e}", file=sys.stderr)
         return 2
+    except sqlite3.OperationalError as e:
+        print(f"database read failed (busy, slow or over the {db.QUERY_BUDGET:g} s budget): {e}", file=sys.stderr)
+        return 3
     finally:
         conn.close()
     if problems:

@@ -108,6 +108,7 @@ def build(conn, day, blocklist, keep=FRONT_PAGE_STORIES, now=None):
             "first_live_poll": first_live,
             "first_dex": db.first_dex_counts(conn, day),
             "with_coingecko_coin_id": db.with_coin_id(conn, day),
+            "stories_kept": keep,
         },
         "stories": [story_json(s) for s in a["stories"][:keep]],
     }

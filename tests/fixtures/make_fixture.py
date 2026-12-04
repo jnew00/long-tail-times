@@ -32,12 +32,16 @@ PICKS = [
     ("op_cat", 5, "exact group"),
     ("pop_cat", 2, "edit at the start: must not join op_cat"),
     ("lmao", 4, "four tokens: below the minimum"),
-    ("2 fucking apes", 2, "blocklist stem"),
+    ("2 fucking apes", 5, "blocklist stem; five copies would make a story if not filtered"),
     ("callout or he dies", 2, "blocklist word"),
     ("positive approval trend", 1, "blocklist hit on the symbol only"),
     ("cockroach", 1, "must not trip the cock word"),
+    ("warren buffet", 4, "four clean tokens; the symbol-blocked fifth would make a story if not filtered"),
     ("🚀", 2, "empty after normalising"),
 ]
+
+# A clean name whose symbol ("WARREN RIP") is blocked: it shares the warren buffet key.
+EXTRA_MINTS = ["8TsPXr3QMQoPb9T3MrGFJnPehufDCdvxBmyqtPFPpump"]
 
 COLUMNS = ["mint", "name", "symbol", "image_url", "decimals", "coingecko_coin_id",
            "first_pool_address", "first_pool_created_at", "first_dex", "first_seen_at"]
@@ -52,12 +56,17 @@ def main():
         rows = conn.execute(
             f"SELECT {cols} FROM tokens WHERE lower(trim(name)) = ? "
             "AND first_pool_created_at >= ? AND first_pool_created_at < ? "
-            "ORDER BY first_pool_created_at, mint LIMIT ?",
-            (name, DAY_START, DAY_END, n),
+            "ORDER BY first_pool_created_at, mint",
+            (name, DAY_START, DAY_END),
         ).fetchall()
+        rows = [r for r in rows if r[0] not in EXTRA_MINTS][:n]
         if len(rows) != n:
             sys.exit(f"wanted {n} of {name!r}, found {len(rows)}")
         tokens += rows
+
+    tokens += conn.execute(
+        f"SELECT {cols} FROM tokens WHERE mint IN ({','.join('?' * len(EXTRA_MINTS))})", EXTRA_MINTS
+    ).fetchall()
 
     # Ten names seen once that day, clean, and unrelated to the picks above.
     blocklist = Blocklist.load()

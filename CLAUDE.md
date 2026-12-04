@@ -20,8 +20,10 @@ sell depth, wallet).
 - The editorial rules are requirements, not style notes:
   - Headlines state counts, themes and times only. No causes, quotes or
     predictions. Template: "N tokens named for THEME launched in WINDOW."
-  - The validator checks every number in an edition against the database. A
-    failing edition is not written.
+  - The validator rebuilds the edition from a fresh database read and compares
+    every field, then re-checks the visible numbers with independent SQL. A
+    failing edition is not written. Until a model-restyle gate exists, a
+    headline must equal the template exactly.
   - The blocklist runs before anything is shown. `is_nsfw` is checked for every
     displayed token before publishing.
   - No prices, charts or buy links. No token logos in P0.
@@ -33,7 +35,8 @@ sell depth, wallet).
 - `collector.py` is running unattended and writing `launches.db`. Do not
   rewrite, stop or restart it, and do not change the database's schema or
   journal mode. Propose collector changes to Jason first.
-- Keep database reads short (one query, `fetchall`, close). The DB is in
+- Keep database reads short: go through `builder/db.py`, where every read is
+  one statement fetched in full and interrupted after 2 s. The DB is in
   rollback-journal mode: a reader holding a lock for more than 5 s makes the
   collector's commit fail and kills it.
 

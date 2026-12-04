@@ -1,96 +1,93 @@
-"""Validator: every number in an edition is checked against a fresh database read.
+"""Validator: an edition is written only if every field matches a fresh database read.
 
-check_headline() is also the gate for any later model restyle (R4): the theme
-must appear verbatim once, and once it is masked the only numbers allowed are
-the token count, the hours and the minutes, each in its own place.
+Two layers:
+1. The whole edition is rebuilt from a fresh read and compared field by field,
+   so no value can be altered or added without detection.
+2. Independent SQL checks re-derive the numbers a reader sees (tokens seen,
+   busiest hour, each story's count, first and last launch, every token row)
+   without the grouping code, plus the editorial checks: exact headline
+   template, no quotation marks, nothing that fails the blocklist.
+
+P0 has no model restyle, so a headline must equal the template filled with the
+SQL count, theme and window. A restyle will need its own gate.
 """
 
-import re
-from collections import Counter
-from datetime import date
+from datetime import date, timedelta
 
 from . import db, headline
-from .edition import ATTRIBUTION, analyse
-
-QUOTES = re.compile(r'["“”„‟«»‹›]')
-LOOSE_APOSTROPHE = re.compile(r"(?<!\w)['‘’`]|['‘’`](?!\w)")
-NUMBER = re.compile(r"\d[\d,]*")
-NUMBER_WORDS = re.compile(
-    r"\b(zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|"
-    r"fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|"
-    r"sixty|seventy|eighty|ninety|hundreds?|thousands?|millions?|billions?|dozens?|"
-    r"half|quarter|single|double|triple)\b",
-    re.IGNORECASE,
-)
-
-
-def _num(s):
-    return int(s.replace(",", ""))
-
-
-def _labelled(text, unit):
-    return [_num(n) for n in re.findall(r"(\d[\d,]*)(?:\s+[^\W\d]+){0,2}?\s+" + unit + r"\b", text)]
+from .edition import ATTRIBUTION, FIRST_EDITION_DAY, FRONT_PAGE_STORIES, build
+from .normalise import has_quotation
 
 
 def check_headline(text, count, theme, minutes):
     """Return a list of problems; empty means the headline passes."""
     problems = []
-    if not theme:
-        return ["empty theme"]
-    if text.count(theme) != 1:
-        problems.append("theme does not appear verbatim exactly once")
-    rest = text.replace(theme, " ", 1)
-    if QUOTES.search(text) or LOOSE_APOSTROPHE.search(text):
+    expected = headline.write(count, theme, minutes)
+    if text != expected:
+        problems.append(f"differs from the template {expected!r}")
+    if has_quotation(text):
         problems.append("contains a quotation mark")
-    if NUMBER_WORDS.search(rest):
-        problems.append("contains a number written as a word")
-    hours, mins = divmod(minutes, 60)
-    if _labelled(rest, "tokens?") != [count]:
-        problems.append(f"token count is not {count:,}")
-    if _labelled(rest, "hours?") != ([hours] if hours else []):
-        problems.append(f"hours are not {hours}")
-    if _labelled(rest, "minutes?") != ([mins] if mins else []):
-        problems.append(f"minutes are not {mins}")
-    expected = Counter([count] + ([hours] if hours else []) + ([mins] if mins else []))
-    if Counter(_num(n) for n in NUMBER.findall(rest)) != expected:
-        problems.append("contains a number other than the count, hours and minutes")
     return problems
+
+
+def _diff(want, got, path="edition"):
+    if isinstance(want, dict) and isinstance(got, dict):
+        out = []
+        for k in sorted(want.keys() | got.keys()):
+            if k not in got:
+                out.append(f"{path}.{k} missing")
+            elif k not in want:
+                out.append(f"{path}.{k} is not part of an edition")
+            else:
+                out += _diff(want[k], got[k], f"{path}.{k}")
+        return out
+    if isinstance(want, list) and isinstance(got, list):
+        if len(want) != len(got):
+            return [f"{path} has {len(got)} items, recomputed {len(want)}"]
+        return [x for i, (a, b) in enumerate(zip(want, got)) for x in _diff(a, b, f"{path}[{i}]")]
+    if want == got and type(want) is type(got):
+        return []
+    return [f"{path} {got!r} != recomputed {want!r}"]
 
 
 def validate(conn, edition, blocklist):
     """Return a list of problems; empty means the edition may be written."""
-    p = []
     day = date.fromisoformat(edition["covers"])
-    n = edition["numbers"]
+    keep = (edition.get("method") or {}).get("stories_kept", FRONT_PAGE_STORIES)
+    try:
+        generated = db.parse(edition.get("generated_at"))
+    except (TypeError, ValueError):
+        generated = None
+    expected, _ = build(conn, day, blocklist, keep=keep, now=generated)
+    p = _diff(expected, {k: v for k, v in edition.items() if k != "validation"})
 
     if edition.get("attribution") != ATTRIBUTION:
         p.append("attribution missing or altered")
+    if edition.get("edition_date") != (day + timedelta(days=1)).isoformat():
+        p.append("edition_date is not the day after the covered day")
+    if edition.get("edition_number") != (day - FIRST_EDITION_DAY).days + 1:
+        p.append("edition_number does not follow from the covered day")
 
+    n = edition.get("numbers", {})
     seen = db.count_for_day(conn, day)
-    if n["tokens_seen"] != seen:
-        p.append(f"tokens_seen {n['tokens_seen']} != SQL count {seen}")
+    if n.get("tokens_seen") != seen:
+        p.append(f"tokens_seen {n.get('tokens_seen')} != SQL count {seen}")
     hour, hour_tokens = db.busiest_hour(conn, day) or ("00", 0)
-    if n["busiest_hour_utc"] != {"hour": int(hour), "tokens": hour_tokens}:
-        p.append(f"busiest_hour_utc {n['busiest_hour_utc']} != SQL {hour}:00 ({hour_tokens})")
-    if edition["method"]["first_dex"] != db.first_dex_counts(conn, day):
-        p.append("first_dex breakdown differs from SQL")
-    if edition["method"]["with_coingecko_coin_id"] != db.with_coin_id(conn, day):
-        p.append("with_coingecko_coin_id differs from SQL")
+    if n.get("busiest_hour_utc") != {"hour": int(hour), "tokens": hour_tokens}:
+        p.append(f"busiest_hour_utc {n.get('busiest_hour_utc')} != SQL {hour}:00 ({hour_tokens})")
+    try:
+        p += _check_stories(conn, day, edition["stories"], blocklist)
+    except (KeyError, TypeError, IndexError) as e:
+        p.append(f"malformed story: {e!r}")
+    return p
 
-    # Recompute the grouping from a fresh read of the day.
-    fresh = analyse(db.tokens_for_day(conn, day), blocklist)
-    for field, value in fresh["numbers"].items():
-        if n.get(field) != value:
-            p.append(f"numbers.{field} {n.get(field)!r} != recomputed {value!r}")
-    if edition["filtered"] != fresh["filtered"]:
-        p.append(f"filtered {edition['filtered']} != recomputed {fresh['filtered']}")
-    if len(edition["stories"]) > len(fresh["stories"]):
-        p.append("more stories than the recomputation found")
 
+def _check_stories(conn, day, stories, blocklist):
+    p = []
     used = set()
     previous = None
-    for i, s in enumerate(edition["stories"], 1):
-        label = f"story {i} ({s.get('theme')!r})"
+    for i, s in enumerate(stories, 1):
+        label = f"story {i} ({s['theme']!r})"
         mints = [t["mint"] for t in s["tokens"]]
         if s["rank"] != i:
             p.append(f"{label}: rank {s['rank']} out of order")
@@ -108,10 +105,10 @@ def validate(conn, edition, blocklist):
             p.append(f"{label}: count {s['count']} with {len(mints)} tokens != SQL count {count}")
         if (s["first_launch"], s["last_launch"]) != (first, last):
             p.append(f"{label}: first/last {s['first_launch']}/{s['last_launch']} != SQL {first}/{last}")
-        minutes = headline.window_minutes(db.parse(first), db.parse(last)) if first and last else None
-        if s["window_minutes"] != minutes:
-            p.append(f"{label}: window_minutes {s['window_minutes']} != {minutes} from SQL")
-        if minutes is not None:
+        if first and last:
+            minutes = headline.window_minutes(db.parse(first), db.parse(last))
+            if s["window_minutes"] != minutes:
+                p.append(f"{label}: window_minutes {s['window_minutes']} != {minutes} from SQL")
             p += [f"{label}: headline {x}" for x in check_headline(s["headline"], count, s["theme"], minutes)]
 
         stored = db.tokens_by_mint(conn, mints)
@@ -121,9 +118,6 @@ def validate(conn, edition, blocklist):
                 p.append(f"{label}: token {t['mint']} differs from the database")
             if blocklist.hit(t["name"], t["symbol"]):
                 p.append(f"{label}: token {t['mint']} fails the blocklist")
-        if blocklist.hit(s["theme"]):
-            p.append(f"{label}: theme fails the blocklist")
-        if i <= len(fresh["stories"]):
-            if sorted(mints) != sorted(t["mint"] for t in fresh["stories"][i - 1]["tokens"]):
-                p.append(f"{label}: tokens differ from the recomputed story {i}")
+        if blocklist.hit(s["theme"], *(v["example"] for v in s["variants"])):
+            p.append(f"{label}: theme or a variant name fails the blocklist")
     return p

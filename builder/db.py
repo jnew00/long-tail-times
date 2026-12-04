@@ -1,17 +1,19 @@
 """Read-only access to launches.db.
 
-The collector writes this file in rollback-journal mode with a 5 s busy timeout,
-so every function here runs one query, fetches everything and returns. Never
-hold a cursor open across other work.
+The collector writes this file in rollback-journal mode and gives up on a lock
+after 5 s, so every read here is one statement, fetched in full, and aborted if
+it runs past QUERY_BUDGET seconds. Never hold a cursor open across other work.
 """
 
 import os
 import sqlite3
+import time
 import urllib.parse
 from datetime import datetime, timedelta, timezone
 
 DEFAULT_DB = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "launches.db")
 CHUNK = 500
+QUERY_BUDGET = 2.0   # seconds a single read may hold its lock
 
 TOKEN_COLUMNS = "mint, name, symbol, first_pool_created_at, first_dex, first_pool_address, coingecko_coin_id"
 
@@ -21,6 +23,17 @@ def connect(path=DEFAULT_DB):
         raise FileNotFoundError(path)
     uri = "file:" + urllib.parse.quote(os.path.abspath(path)) + "?mode=ro"
     return sqlite3.connect(uri, uri=True, timeout=10, isolation_level=None)
+
+
+def _run(conn, sql, args=(), one=False):
+    """Run one read and fetch it all; SQLite interrupts it past QUERY_BUDGET."""
+    deadline = time.monotonic() + QUERY_BUDGET
+    conn.set_progress_handler(lambda: time.monotonic() > deadline, 10_000)
+    try:
+        cur = conn.execute(sql, args)
+        return cur.fetchone() if one else cur.fetchall()
+    finally:
+        conn.set_progress_handler(None, 0)
 
 
 def iso(dt):
@@ -44,13 +57,11 @@ def _row(r):
 
 
 def tokens_for_day(conn, day):
-    start, end = day_bounds(day)
-    rows = conn.execute(
-        f"SELECT {TOKEN_COLUMNS} FROM tokens "
-        "WHERE first_pool_created_at >= ? AND first_pool_created_at < ? "
-        "ORDER BY first_pool_created_at, mint",
-        (start, end),
-    ).fetchall()
+    rows = _run(conn,
+                f"SELECT {TOKEN_COLUMNS} FROM tokens "
+                "WHERE first_pool_created_at >= ? AND first_pool_created_at < ? "
+                "ORDER BY first_pool_created_at, mint",
+                day_bounds(day))
     return [_row(r) for r in rows]
 
 
@@ -59,27 +70,22 @@ def tokens_by_mint(conn, mints):
     mints = list(mints)
     for i in range(0, len(mints), CHUNK):
         chunk = mints[i:i + CHUNK]
-        rows = conn.execute(
-            f"SELECT {TOKEN_COLUMNS} FROM tokens WHERE mint IN ({','.join('?' * len(chunk))})",
-            chunk,
-        ).fetchall()
+        rows = _run(conn, f"SELECT {TOKEN_COLUMNS} FROM tokens WHERE mint IN ({','.join('?' * len(chunk))})", chunk)
         out.update((r[0], _row(r)) for r in rows)
     return out
 
 
 def story_stats(conn, day, mints):
     """(count, first, last) for these mints within the day, straight from SQL."""
-    start, end = day_bounds(day)
     count, first, last = 0, None, None
     mints = list(mints)
     for i in range(0, len(mints), CHUNK):
         chunk = mints[i:i + CHUNK]
-        c, lo, hi = conn.execute(
-            "SELECT COUNT(*), MIN(first_pool_created_at), MAX(first_pool_created_at) FROM tokens "
-            f"WHERE first_pool_created_at >= ? AND first_pool_created_at < ? "
-            f"AND mint IN ({','.join('?' * len(chunk))})",
-            (start, end, *chunk),
-        ).fetchone()
+        c, lo, hi = _run(conn,
+                         "SELECT COUNT(*), MIN(first_pool_created_at), MAX(first_pool_created_at) FROM tokens "
+                         "WHERE first_pool_created_at >= ? AND first_pool_created_at < ? "
+                         f"AND mint IN ({','.join('?' * len(chunk))})",
+                         (*day_bounds(day), *chunk), one=True)
         count += c
         if lo and (first is None or lo < first):
             first = lo
@@ -89,48 +95,40 @@ def story_stats(conn, day, mints):
 
 
 def count_for_day(conn, day):
-    start, end = day_bounds(day)
-    return conn.execute(
-        "SELECT COUNT(*) FROM tokens WHERE first_pool_created_at >= ? AND first_pool_created_at < ?",
-        (start, end),
-    ).fetchone()[0]
+    return _run(conn,
+                "SELECT COUNT(*) FROM tokens WHERE first_pool_created_at >= ? AND first_pool_created_at < ?",
+                day_bounds(day), one=True)[0]
 
 
 def busiest_hour(conn, day):
     """(hour 'HH', tokens) with the most first pools; ties go to the earlier hour."""
-    start, end = day_bounds(day)
-    return conn.execute(
-        "SELECT substr(first_pool_created_at, 12, 2) h, COUNT(*) c FROM tokens "
-        "WHERE first_pool_created_at >= ? AND first_pool_created_at < ? "
-        "GROUP BY h ORDER BY c DESC, h LIMIT 1",
-        (start, end),
-    ).fetchone()
+    return _run(conn,
+                "SELECT substr(first_pool_created_at, 12, 2) h, COUNT(*) c FROM tokens "
+                "WHERE first_pool_created_at >= ? AND first_pool_created_at < ? "
+                "GROUP BY h ORDER BY c DESC, h LIMIT 1",
+                day_bounds(day), one=True)
 
 
 def first_dex_counts(conn, day):
-    start, end = day_bounds(day)
-    rows = conn.execute(
-        "SELECT COALESCE(first_dex, 'unknown'), COUNT(*) c FROM tokens "
-        "WHERE first_pool_created_at >= ? AND first_pool_created_at < ? "
-        "GROUP BY 1 ORDER BY c DESC, 1",
-        (start, end),
-    ).fetchall()
+    rows = _run(conn,
+                "SELECT COALESCE(first_dex, 'unknown'), COUNT(*) c FROM tokens "
+                "WHERE first_pool_created_at >= ? AND first_pool_created_at < ? "
+                "GROUP BY 1 ORDER BY c DESC, 1",
+                day_bounds(day))
     return dict(rows)
 
 
 def with_coin_id(conn, day):
-    start, end = day_bounds(day)
-    return conn.execute(
-        "SELECT COUNT(*) FROM tokens WHERE first_pool_created_at >= ? AND first_pool_created_at < ? "
-        "AND coingecko_coin_id IS NOT NULL AND coingecko_coin_id <> ''",
-        (start, end),
-    ).fetchone()[0]
+    return _run(conn,
+                "SELECT COUNT(*) FROM tokens WHERE first_pool_created_at >= ? AND first_pool_created_at < ? "
+                "AND coingecko_coin_id IS NOT NULL AND coingecko_coin_id <> ''",
+                day_bounds(day), one=True)[0]
 
 
 def coverage(conn):
     """(earliest first pool in tokens, first live poll start, latest poll start)."""
-    earliest = conn.execute("SELECT MIN(first_pool_created_at) FROM tokens").fetchone()[0]
-    first_live, latest = conn.execute(
-        "SELECT MIN(CASE WHEN kind = 'poll' THEN started_at END), MAX(started_at) FROM polls"
-    ).fetchone()
+    earliest = _run(conn, "SELECT MIN(first_pool_created_at) FROM tokens", one=True)[0]
+    first_live, latest = _run(conn,
+                              "SELECT MIN(CASE WHEN kind = 'poll' THEN started_at END), MAX(started_at) FROM polls",
+                              one=True)
     return earliest, first_live, latest

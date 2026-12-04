@@ -59,8 +59,8 @@
   },
   {
    "name": "2 fucking apes",
-   "count": 2,
-   "why": "blocklist stem"
+   "count": 5,
+   "why": "blocklist stem; five copies would make a story if not filtered"
   },
   {
    "name": "callout or he dies",
@@ -76,6 +76,11 @@
    "name": "cockroach",
    "count": 1,
    "why": "must not trip the cock word"
+  },
+  {
+   "name": "warren buffet",
+   "count": 4,
+   "why": "four clean tokens; the symbol-blocked fifth would make a story if not filtered"
   },
   {
    "name": "🚀",
@@ -577,6 +582,42 @@
    "first_seen_at": "2026-12-03T20:10:22Z"
   },
   {
+   "mint": "9SoDmaZMniLi9ch75weJTLo69T4u6p9pfRkHKGRBh4DW",
+   "name": "2 Fucking Apes",
+   "symbol": "2FA",
+   "image_url": null,
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "HEYGHc5si119NWmsZhpNhLFkJL81AWoBEpc4nYmM7go7",
+   "first_pool_created_at": "2026-12-03T19:49:04Z",
+   "first_dex": "meteora-damm-v2",
+   "first_seen_at": "2026-12-03T20:10:21Z"
+  },
+  {
+   "mint": "Fd4GRNQz21gmvSXJEkcdFPtBPBU151scoDXQbd95hUpn",
+   "name": "2 Fucking Apes",
+   "symbol": "2FA",
+   "image_url": null,
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "DXdELgYepEB7smZLVGn7SSMQNJMs62L1iewyPDod7StP",
+   "first_pool_created_at": "2026-12-03T19:50:31Z",
+   "first_dex": "pumpswap",
+   "first_seen_at": "2026-12-03T20:10:20Z"
+  },
+  {
+   "mint": "F9UBvy6cufk34BFiQ9yj1pbp3DcuGje3TbRzKZahDZpJ",
+   "name": "2 Fucking Apes",
+   "symbol": "2FA",
+   "image_url": null,
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "CKhvXjdQMMKqAmFWLRkGtjQZFb834g7n6T9K1J15DELz",
+   "first_pool_created_at": "2026-12-03T19:50:42Z",
+   "first_dex": "pumpswap",
+   "first_seen_at": "2026-12-03T20:10:19Z"
+  },
+  {
    "mint": "Aog8CzqTiuyb48uN3uTqt4gJBqhfSLauAGHJjuQkpump",
    "name": "Callout or he dies",
    "symbol": "Jimmy",
@@ -625,6 +666,54 @@
    "first_seen_at": "2026-12-03T20:21:47Z"
   },
   {
+   "mint": "7kCHUGEY9DGRxeAqR1cmoLiYQ5NL4ECDiHa3aqvWpump",
+   "name": "Warren Buffet",
+   "symbol": "SAGE",
+   "image_url": "https://assets.geckoterminal.com/bkky1ko8jiy9pdwmj0aozh921w1r",
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "HwXqVSZkzkB56BTn9QLaGw5PM5RE76Bv7jU28CMdJaQX",
+   "first_pool_created_at": "2026-12-03T10:17:17Z",
+   "first_dex": "pump-fun",
+   "first_seen_at": "2026-12-03T20:28:09Z"
+  },
+  {
+   "mint": "44ZygwgfPYHA9NDYYS2w881cKMPaTYBeYHAnoZSmpump",
+   "name": "Warren Buffet",
+   "symbol": "BUFFET",
+   "image_url": "https://assets.geckoterminal.com/rmh1zp94a592u5x16c74qptvz76a",
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "83YkbK1EeYC4R62nT3imkLxwu1NuhNz6VL68W5eD1aw5",
+   "first_pool_created_at": "2026-12-03T11:17:55Z",
+   "first_dex": "pump-fun",
+   "first_seen_at": "2026-12-03T20:26:47Z"
+  },
+  {
+   "mint": "9mb8554xKWC2KjJGpND9s8veEjZS5p8FvSQtN7SEpump",
+   "name": "Warren Buffet",
+   "symbol": "Warren",
+   "image_url": "https://assets.geckoterminal.com/n9mkylm49zigw3aigfl7rtu2e8s0",
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "DzXNS3xPfL4ak2st4o5PaBxoKicdVkH8z26VLqkt97o9",
+   "first_pool_created_at": "2026-12-03T12:31:13Z",
+   "first_dex": "pump-fun",
+   "first_seen_at": "2026-12-03T20:25:09Z"
+  },
+  {
+   "mint": "Cy8jcJ9HoqpxBnmqCxYvGKHU4HKSYKDukZKYDRV3pump",
+   "name": "Warren Buffet",
+   "symbol": "WARREN",
+   "image_url": "https://assets.geckoterminal.com/uzbh2xh66i7h4zijg1xjya5nfkaw",
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "3FKz2RaYEiUyGR3gisgLYJW8YtXd2EfXMwXDprU48MzW",
+   "first_pool_created_at": "2026-12-03T22:35:50Z",
+   "first_dex": "pump-fun",
+   "first_seen_at": "2026-12-03T22:36:28Z"
+  },
+  {
    "mint": "C8KETMV3pcE6vx7Lv72DBM9GgntmcYerkdCqMwNEpump",
    "name": "🚀",
    "symbol": "🚀",
@@ -647,6 +736,18 @@
    "first_pool_created_at": "2026-12-03T06:54:12Z",
    "first_dex": "pump-fun",
    "first_seen_at": "2026-12-03T20:33:54Z"
+  },
+  {
+   "mint": "8TsPXr3QMQoPb9T3MrGFJnPehufDCdvxBmyqtPFPpump",
+   "name": "WARREN BUFFET",
+   "symbol": "WARREN RIP",
+   "image_url": "https://assets.geckoterminal.com/wvveysvo7e9e0c50s0st7jjbq3s4",
+   "decimals": 6,
+   "coingecko_coin_id": null,
+   "first_pool_address": "Ap9kxQtxaipypcvrFMgauRNQfvRKV6zwTMzTrYAYSP9A",
+   "first_pool_created_at": "2026-12-03T21:47:37Z",
+   "first_dex": "pump-fun",
+   "first_seen_at": "2026-12-03T21:50:58Z"
   },
   {
    "mint": "123sDV1gW538oZRrAVjmptTRq5Gq3M8nUMeW9CWk8iYx",

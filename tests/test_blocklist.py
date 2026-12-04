@@ -15,6 +15,9 @@ class BlocklistTest(unittest.TestCase):
     def test_word_matches_whole_words(self):
         self.assertEqual(self.bl.hit("Callout or he dies", "Jimmy"), ("death", "dies"))
 
+    def test_quote_inside_a_word_does_not_hide_a_blocked_word(self):
+        self.assertEqual(self.bl.hit('as"sassination'), ("violence", "assassination"))
+
     def test_symbol_is_checked(self):
         self.assertEqual(self.bl.hit("Positive Approval Trend", "FUCK"), ("profanity", "fuck"))
 
