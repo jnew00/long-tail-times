@@ -10,6 +10,16 @@ import { display, key, normalise } from "./normalise.ts";
 import { split, strip } from "./unicode.ts";
 
 export type Entry = [category: string, match: string, term: string];
+
+/** Self-harm terms stay blocked everywhere. */
+export const SELF_HARM = ["kys", "kill yourself", "suicide"];
+
+/** As token names and news headlines use it: everything except death words, which may
+ * describe a public figure's death (RIP Buffett). */
+export const namesBlocklist = (b: Blocklist) => b.except("death", SELF_HARM);
+
+/** Death words alone, without the self-harm terms namesBlocklist still blocks. */
+export const deathWords = (b: Blocklist) => b.only("death", SELF_HARM);
 export type Hit = [category: string, term: string];
 
 export class Blocklist {
@@ -40,6 +50,16 @@ export class Blocklist {
     const stems = new Set(keep.map((t) => key(normalise(t))));
     b.words = this.words.filter(([c, t]) => c !== category || words.has(t));
     b.stems = this.stems.filter(([c, t]) => c !== category || stems.has(t));
+    return b;
+  }
+
+  /** A copy with only one category's entries, less the terms in drop. */
+  only(category: string, drop: string[] = []): Blocklist {
+    const b = new Blocklist([], this.sha256);
+    const words = new Set(drop.map((t) => normalise(t)));
+    const stems = new Set(drop.map((t) => key(normalise(t))));
+    b.words = this.words.filter(([c, t]) => c === category && !words.has(t));
+    b.stems = this.stems.filter(([c, t]) => c === category && !stems.has(t));
     return b;
   }
 

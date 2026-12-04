@@ -1,25 +1,24 @@
 /** Which saved headlines may stand beside a story: the deterministic half of news matching.
  * A model then chooses among these candidates (pick.ts); it never adds one. */
-import type { Blocklist } from "../builder/blocklist.ts";
+import { deathWords, namesBlocklist, type Blocklist } from "../builder/blocklist.ts";
 import { normalise, key } from "../builder/normalise.ts";
 
 export const NEWS_PER_STORY = 3;
 export const CANDIDATES_PER_STORY = 60;
 
-/** Self-harm terms stay blocked in headlines; other death words may appear (a public
- * figure's death may be covered). */
-const SELF_HARM = ["kys", "kill yourself", "suicide"];
-
-/** The blocklist as headlines use it. */
-export const newsBlocklist = (b: Blocklist) => b.except("death", SELF_HARM);
+/** Headlines use the same blocklist as token names: death words allowed, self-harm not. */
+export const newsBlocklist = namesBlocklist;
 
 /** A price or a percentage: the front page shows no prices. */
 const PRICE = /[$€£¥₿]\s?\d|\d\s?(%|percent\b|usd\b|dollars?\b)/i;
 
 /** The words a headline must contain for a story: its theme word, or its theme's words in
- * order. Null when the theme is too short to match safely. */
-export function newsTerm(story: { word?: string | null; theme: string | null }): string[] | null {
-  const words = (story.word ?? normalise(story.theme)).split(" ").filter(Boolean);
+ * order, less any death words (RIP Buffett -> buffett). Null when what is left is too short
+ * to match safely. */
+export function newsTerm(story: { word?: string | null; theme: string | null }, blocklist: Blocklist): string[] | null {
+  let text = ` ${story.word ?? normalise(story.theme)} `;
+  for (const [, term] of deathWords(blocklist).words) text = text.split(` ${term} `).join(" ");
+  const words = text.split(" ").filter(Boolean);
   return words.length && key(words.join(" ")).length >= 4 ? words : null;
 }
 

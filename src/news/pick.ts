@@ -3,7 +3,7 @@
 import type { Db } from "../db/types.ts";
 import type { Blocklist } from "../builder/blocklist.ts";
 import * as db from "../builder/db.ts";
-import { FRONT_PAGE_STORIES, analyse } from "../builder/edition.ts";
+import { FRONT_PAGE_STORIES, analyse, frontPageCandidates } from "../builder/edition.ts";
 import { candidates, newsTerm, NEWS_PER_STORY } from "./match.ts";
 
 export interface Candidate extends db.NewsRow {
@@ -22,14 +22,18 @@ export interface StoryForPick {
 }
 
 /** Given the stories, return the chosen candidate ids per story rank and the model that chose. */
-export type Ask = (stories: StoryForPick[]) => Promise<{ model: string; picks: { rank: number; ids: number[] }[] }>;
+export type Ask = (stories: StoryForPick[]) => Promise<{
+  model: string;
+  picks: { rank: number; ids: number[] }[];
+  usage?: { input_tokens: number; output_tokens: number };
+}>;
 
 /** The front-page stories, as the builder ranks them, each with its candidate headlines. */
 export async function storiesForPick(conn: Db, day: db.Day, blocklist: Blocklist, keep = FRONT_PAGE_STORIES): Promise<StoryForPick[]> {
   const a = analyse(await db.tokensForDay(conn, day), blocklist);
   const news = await db.newsForDay(conn, day);
   let id = 0;
-  return a.stories.filter((s) => s.theme).slice(0, keep).map((s, i) => ({
+  return frontPageCandidates(a.stories, keep, blocklist).map((s, i) => ({
     rank: i + 1,
     root_key: s.root_key,
     theme: s.theme!,
@@ -37,7 +41,7 @@ export async function storiesForPick(conn: Db, day: db.Day, blocklist: Blocklist
     names: s.variants.slice(0, 10).map((v) => [v.example, v.count] as [string, number]),
     first_launch: db.iso(s.tokens[0].launched),
     last_launch: db.iso(s.tokens[s.tokens.length - 1].launched),
-    candidates: candidates(news, newsTerm(s), blocklist).map((n) => ({ ...n, id: ++id })),
+    candidates: candidates(news, newsTerm(s, blocklist), blocklist).map((n) => ({ ...n, id: ++id })),
   }));
 }
 

@@ -2,7 +2,10 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type { Ask, StoryForPick } from "./pick.ts";
 
-export const NEWS_MODEL = "claude-opus-5-5";
+// Sonnet 5.5 at high effort matched Opus 5.5 on the 3 Dec stories and on Warren Buffett vs
+// Elizabeth Warren, Jensen Huang and OP_CAT test cases; at medium effort it missed OP_CAT.
+export const NEWS_MODEL = "claude-sonnet-5-5";
+export const NEWS_EFFORT = "high";
 
 const SYSTEM = `You match news headlines to groups of newly launched Solana tokens, for a newspaper that reports which names people gave their tokens each day.
 
@@ -43,15 +46,15 @@ export function render(stories: StoryForPick[]): string {
   ].join("\n")).join("\n\n");
 }
 
-export function claudeAsk(apiKey?: string): Ask {
+export function claudeAsk(apiKey?: string, model = NEWS_MODEL, effort: "low" | "medium" | "high" = NEWS_EFFORT): Ask {
   const client = new Anthropic(apiKey ? { apiKey } : {});
   return async (stories) => {
     const response = await client.beta.messages.create({
-      model: NEWS_MODEL,
+      model,
       max_tokens: 16000,
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
-      output_config: { effort: "medium", format: { type: "json_schema", schema: SCHEMA } },
+      output_config: { effort, format: { type: "json_schema", schema: SCHEMA } },
       system: SYSTEM,
       messages: [{ role: "user", content: render(stories) }],
     });
@@ -59,6 +62,6 @@ export function claudeAsk(apiKey?: string): Ask {
     if (response.stop_reason === "max_tokens") throw new Error("news choice ran out of tokens");
     const text = response.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
     const parsed = JSON.parse(text) as { stories: { rank: number; ids: number[] }[] };
-    return { model: response.model, picks: parsed.stories };
+    return { model: response.model, picks: parsed.stories, usage: response.usage };
   };
 }

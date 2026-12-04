@@ -207,6 +207,7 @@ export const Method: FC<{ p: Published | null }> = ({ p }) => {
               <dt>Counted</dt><dd>{m.unit}</dd>
               <dt>Near matches</dt><dd>{m.near_exact}</dd>
               {m.themes && <><dt>Themes</dt><dd>{m.themes}</dd></>}
+              {m.death_names && <><dt>Deaths</dt><dd>{m.death_names}.</dd></>}
               {m.news && <><dt>News</dt><dd>{m.news.rule}. Chosen by {m.news.chosen_by}.</dd></>}
               <dt>Ranking</dt><dd>{m.rank}</dd>
               <dt>Collection began</dt><dd>{m.collection_started.replace("T", " ").replace("Z", " UTC")}</dd>

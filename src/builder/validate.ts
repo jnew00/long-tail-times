@@ -13,7 +13,7 @@
  * parsed back independently of headline.write(), so a bug in the writer cannot make both
  * sides wrong in the same way. */
 import type { Db } from "../db/types.ts";
-import type { Blocklist } from "./blocklist.ts";
+import { deathWords, namesBlocklist, type Blocklist } from "./blocklist.ts";
 import * as db from "./db.ts";
 import { ATTRIBUTION, FIRST_EDITION_DAY, FRONT_PAGE_STORIES, build } from "./edition.ts";
 import * as headline from "./headline.ts";
@@ -142,8 +142,10 @@ export async function validate(conn: Db, edition: Record<string, any>, blocklist
   return p;
 }
 
-async function checkStories(conn: Db, day: db.Day, stories: unknown, blocklist: Blocklist): Promise<string[]> {
+async function checkStories(conn: Db, day: db.Day, stories: unknown, full: Blocklist): Promise<string[]> {
   const p: string[] = [];
+  const blocklist = namesBlocklist(full);
+  const death = deathWords(full);
   const used = new Set<unknown>();
   let previous: unknown = null;
   let i = 0;
@@ -200,7 +202,7 @@ async function checkStories(conn: Db, day: db.Day, stories: unknown, blocklist: 
     const news = list(at(s, "news"));
     if (news.length > NEWS_PER_STORY) p.push(`${label}: ${news.length} news headlines, more than ${NEWS_PER_STORY}`);
     const saved = await db.newsByUrl(conn, news.map((n) => at(n, "url")) as string[]);
-    const term = newsTerm({ word: at(s, "word"), theme: at(s, "theme") });
+    const term = newsTerm({ word: at(s, "word"), theme: at(s, "theme") }, full);
     const [, dayEndIso] = db.dayBounds(day);
     const dayEndMs = db.parse(dayEndIso).getTime();
     for (const n of news) {
@@ -211,13 +213,14 @@ async function checkStories(conn: Db, day: db.Day, stories: unknown, blocklist: 
         continue;
       }
       if (!term || !mentions(row.title, term)) p.push(`${what} does not name the theme`);
-      if (!printable(row.title, blocklist)) p.push(`${what} shows a price or fails the blocklist`);
+      if (!printable(row.title, full)) p.push(`${what} shows a price or fails the blocklist`);
       const posted = db.parse(row.posted_at).getTime();
       if (!(posted < dayEndMs && posted >= dayEndMs - db.NEWS_LOOKBACK_HOURS * 3_600_000)) p.push(`${what} is outside the lookback window`);
       if (first && !eq(at(n, "before_first_seconds"), Math.round((db.parse(first).getTime() - posted) / 1000))) {
         p.push(`${what} timing does not follow from SQL`);
       }
     }
+    if (death.hit(at(s, "theme")) && !news.length) p.push(`${label}: theme has a death word but no news headline`);
     if (blocklist.hit(at(s, "theme"), ...list(at(s, "variants")).map((v) => at(v, "example")))) {
       p.push(`${label}: theme or a variant name fails the blocklist`);
     }

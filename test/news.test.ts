@@ -11,8 +11,10 @@ describe("candidate headlines", () => {
   it("match the theme as whole words, in order", () => {
     expect(mentions("AZTEC: Accelerating Post-Quantum Aztec", ["quantum"])).toBe(true);
     expect(mentions("Quantumania returns", ["quantum"])).toBe(false);
-    expect(mentions("StarkWare CEO backs OP_CAT upgrade", newsTerm({ theme: "OP_CAT" })!)).toBe(true);
-    expect(newsTerm({ theme: "Cat" })).toBeNull(); // too short to match safely
+    expect(mentions("StarkWare CEO backs OP_CAT upgrade", newsTerm({ theme: "OP_CAT" }, bl)!)).toBe(true);
+    expect(newsTerm({ theme: "Cat" }, bl)).toBeNull(); // too short to match safely
+    expect(newsTerm({ theme: "RIP Warren Buffett" }, bl)).toEqual(["warren", "buffett"]);
+    expect(newsTerm({ theme: "Rest in peace Kevin" }, bl)).toEqual(["kevin"]);
   });
 
   it("show no prices and pass the blocklist, apart from death words", () => {

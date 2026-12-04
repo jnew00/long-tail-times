@@ -1,6 +1,6 @@
 /** Assemble one edition (one UTC day) as a JSON-ready object. */
 import type { Db } from "../db/types.ts";
-import type { Blocklist } from "./blocklist.ts";
+import { deathWords, namesBlocklist, type Blocklist } from "./blocklist.ts";
 import * as db from "./db.ts";
 import type { Day, TokenRow } from "./db.ts";
 import * as group from "./group.ts";
@@ -83,12 +83,40 @@ export async function checkReady(conn: Db, day: Day): Promise<[string | null, st
 }
 
 /** Blocklist, normalise and group one day's rows. Pure: no database access. */
+export const DEATH_RULE =
+  "token names with death words (RIP, died, funeral) are counted, since a public figure's death may be covered; " +
+  "a story whose name has one appears on the front page only beside a chosen news headline, the check that it is " +
+  "about a public figure. Self-harm terms stay blocked";
+
+/** The front page: the top stories whose name prints as a theme. A story whose name has a
+ * death word appears only if hasNews says it has a chosen headline. */
+export function frontPage<T extends { theme: string | null }>(stories: T[], keep: number, blocklist: Blocklist, hasNews: (s: T) => boolean): T[] {
+  const death = deathWords(blocklist);
+  return stories.filter((s) => s.theme && (death.hit(s.theme) === null || hasNews(s))).slice(0, keep);
+}
+
+/** The stories that could reach the front page, in rank order: enough that keep of them
+ * have no death word, so whatever the news choice, every front-page story was offered. */
+export function frontPageCandidates<T extends { theme: string | null }>(stories: T[], keep: number, blocklist: Blocklist): T[] {
+  const death = deathWords(blocklist);
+  const out: T[] = [];
+  let plain = 0;
+  for (const s of stories) {
+    if (plain >= keep) break;
+    if (!s.theme) continue;
+    out.push(s);
+    if (death.hit(s.theme) === null) plain++;
+  }
+  return out;
+}
+
 export function analyse(rows: TokenRow[], blocklist: Blocklist): Analysis {
+  const names = namesBlocklist(blocklist);
   const kept: Kept[] = [];
   const blocked: Blocked[] = [];
   const unnamed: TokenRow[] = [];
   for (const r of rows) {
-    const hit = blocklist.hit(r.name, r.symbol);
+    const hit = names.hit(r.name, r.symbol);
     if (hit) {
       blocked.push({ ...r, category: hit[0], term: hit[1] });
       continue;
@@ -173,10 +201,12 @@ function shape(
       first_dex: dex,
       with_coingecko_coin_id: coinIds,
       stories_kept: keep,
+      death_names: DEATH_RULE,
       news: news.pick ? { rule: NEWS_METHOD, chosen_by: news.pick.chosen_by, chosen_at: news.pick.chosen_at } : null,
     },
-    // Front page: the top stories whose name prints as a theme. Every story still counts in numbers.
-    stories: a.stories.filter((s) => s.theme).slice(0, keep).map((s, i) => storyJson(s, i + 1, news.links.get(s.root_key))),
+    // Front page (see frontPage). Every story still counts in numbers.
+    stories: frontPage(a.stories, keep, blocklist, (s) => news.links.has(s.root_key))
+      .map((s, i) => storyJson(s, i + 1, news.links.get(s.root_key))),
   };
 }
 

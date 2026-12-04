@@ -57,6 +57,7 @@ export interface Edition {
     themes?: string;
     rank: string;
     news?: { rule: string; chosen_by: string; chosen_at: string } | null;
+    death_names?: string;
     blocklist_sha256: string;
     collection_started: string;
     first_live_poll: string | null;
