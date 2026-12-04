@@ -126,12 +126,13 @@ export function merge(tokens: Iterable<{ key: string }>): Map<string, string[]> 
   for (const t of tokens) exact.set(t.key, (exact.get(t.key) ?? 0) + 1);
   const size = new Map<string, number>(); // root key -> tokens so far
   const members = new Map<string, string[]>(); // root key -> keys
-  const index = new Map<string, Set<string>>(); // deletion variant -> root keys
-  const cps = new Map<string, string[]>();
+  // deletion variant -> root keys, in the order they became roots. A variant is added once
+  // per root, so a list holds no repeats; lists (not Sets) keep a Worker's memory in bounds.
+  const index = new Map<string, string[]>();
+  const cps = new Map<string, string[]>(); // root key -> its characters
   const keys = sortedBy(exact.keys(), (k) => [-exact.get(k)!, k]);
-  for (const k of keys) cps.set(k, Array.from(k));
   for (const k of keys) {
-    const kc = cps.get(k)!;
+    const kc = Array.from(k);
     let best: string | null = null;
     if (kc.length >= NEAR_STRETCH_MIN) {
       const candidates = new Set<string>();
@@ -144,9 +145,11 @@ export function merge(tokens: Iterable<{ key: string }>): Map<string, string[]> 
     if (best === null) {
       members.set(k, [k]);
       size.set(k, exact.get(k)!);
+      cps.set(k, kc);
       for (const v of deletions(kc)) {
-        if (!index.has(v)) index.set(v, new Set());
-        index.get(v)!.add(k);
+        const roots = index.get(v);
+        if (roots) roots.push(k);
+        else index.set(v, [k]);
       }
     } else {
       members.get(best)!.push(k);

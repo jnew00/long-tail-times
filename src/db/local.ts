@@ -27,7 +27,17 @@ class LocalStatement implements Statement {
   }
 
   async all<T>() {
-    return { results: this.db.prepare(this.sql).all(...this.values) as T[] };
+    // Plain objects that share one shape, as D1 returns them: node:sqlite's own rows are
+    // dictionaries that take several times the memory.
+    const results: Record<string, unknown>[] = [];
+    let columns: string[] | null = null;
+    for (const row of this.db.prepare(this.sql).iterate(...this.values) as Iterable<Record<string, unknown>>) {
+      columns ??= Object.keys(row);
+      const o: Record<string, unknown> = {};
+      for (const c of columns) o[c] = row[c];
+      results.push(o);
+    }
+    return { results: results as T[] };
   }
 
   async first<T>() {

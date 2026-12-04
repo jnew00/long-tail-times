@@ -139,7 +139,7 @@ export function analyse(rows: TokenRow[], blocklist: Blocklist): Analysis {
       unnamed.push(r);
       continue;
     }
-    kept.push({ ...r, key: k, launched: db.parse(r.launched_at) });
+    kept.push(Object.assign(r, { key: k, launched: db.parse(r.launched_at) })); // no copy of 46k rows
   }
   const stories = group.buildStories(kept, (w) => names.hit(w) === null);
   const inStories = stories.reduce((n, s) => n + s.count, 0);
