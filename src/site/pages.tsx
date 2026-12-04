@@ -39,7 +39,7 @@ export const Front: FC<{ p: Published }> = ({ p }) => {
             {lead.news?.[0] && (
               <p class="in-news">
                 <span class="label">In the news</span> <a href={lead.news[0].url} rel="nofollow noopener">{lead.news[0].title}</a>
-                {" "}<span class="src">{lead.news[0].source ?? "unknown outlet"}, {posted(lead.news[0])}</span>
+                {" "}<span class="src">{lead.news[0].source}, {posted(lead.news[0])}. {lag(lead.news[0].before_first_seconds)}</span>
               </p>
             )}
             <dl class="bookends">
@@ -73,6 +73,12 @@ export const Front: FC<{ p: Published }> = ({ p }) => {
               <article class="story-card">
                 <p class="count">{n(s.count)}</p>
                 <h3><a href={storyHref(p, s)}>{s.headline}</a></h3>
+                {s.news?.[0] && (
+                  <p class="in-news card">
+                    <span class="label">In the news</span> <a href={s.news[0].url} rel="nofollow noopener">{s.news[0].title}</a>
+                    {" "}<span class="src">{s.news[0].source}, {posted(s.news[0])}. {lag(s.news[0].before_first_seconds)}</span>
+                  </p>
+                )}
                 <a class="more" href={storyHref(p, s)}>The list</a>
               </article>
             ))}
@@ -114,7 +120,7 @@ export const StoryPage: FC<{ p: Published; s: Story }> = ({ p, s }) => {
               {s.news.map((x) => (
                 <li>
                   <a href={x.url} rel="nofollow noopener">{x.title}</a>
-                  <span class="src">{x.source ?? "unknown outlet"}, {posted(x)}. {lag(x.before_first_seconds)}</span>
+                  <span class="src">{x.source}, {posted(x)}. {lag(x.before_first_seconds)}</span>
                 </li>
               ))}
             </ol>

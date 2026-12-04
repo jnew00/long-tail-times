@@ -18,6 +18,8 @@ slur  stem  tranny
 slur  stem  shemale
 slur  word  kike
 slur  word  kikes
+# A stem although it also blocks "jewel": whole words miss JEWCAT, jewgga, Jewsen, JEWPITER and
+# dozens more; 2 and 3 Dec have one jewel name.
 slur  stem  jew
 slur  word  gay
 slur  stem  fatstarving

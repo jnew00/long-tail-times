@@ -85,14 +85,27 @@ export async function checkReady(conn: Db, day: Day): Promise<[string | null, st
 /** Blocklist, normalise and group one day's rows. Pure: no database access. */
 export const DEATH_RULE =
   "token names with death words (RIP, died, funeral) are counted, since a public figure's death may be covered; " +
-  "a story whose name has one appears on the front page only beside a chosen news headline, the check that it is " +
-  "about a public figure. Self-harm terms stay blocked";
+  "a story whose name has one appears on the front page only beside a chosen news headline that reports a death, " +
+  "the check that it is about a public figure, and such names are left out of the most-copied name. Self-harm " +
+  "terms stay blocked";
 
 /** The front page: the top stories whose name prints as a theme. A story whose name has a
- * death word appears only if hasNews says it has a chosen headline. */
-export function frontPage<T extends { theme: string | null }>(stories: T[], keep: number, blocklist: Blocklist, hasNews: (s: T) => boolean): T[] {
+ * death word appears only beside a chosen headline that itself reports a death. */
+export function frontPage<T extends { theme: string | null; root_key: string }>(
+  stories: T[], keep: number, blocklist: Blocklist, links: Map<string, db.NewsRow[]>,
+): T[] {
   const death = deathWords(blocklist);
-  return stories.filter((s) => s.theme && (death.hit(s.theme) === null || hasNews(s))).slice(0, keep);
+  return stories.filter((s) => s.theme && (death.hit(s.theme) === null || reportsDeath(links.get(s.root_key) ?? [], blocklist)))
+    .slice(0, keep);
+}
+
+export const reportsDeath = (news: { title: string }[], blocklist: Blocklist) =>
+  news.some((n) => deathWords(blocklist).hit(n.title) !== null);
+
+/** keep must be a whole number of stories, at least 1. */
+export function checkKeep(keep: number): number {
+  if (!Number.isInteger(keep) || keep < 1 || keep > 100) throw new RangeError(`stories kept must be a whole number from 1 to 100, not ${keep}`);
+  return keep;
 }
 
 /** The stories that could reach the front page, in rank order: enough that keep of them
@@ -128,9 +141,11 @@ export function analyse(rows: TokenRow[], blocklist: Blocklist): Analysis {
     }
     kept.push({ ...r, key: k, launched: db.parse(r.launched_at) });
   }
-  const stories = group.buildStories(kept);
+  const stories = group.buildStories(kept, (w) => names.hit(w) === null);
   const inStories = stories.reduce((n, s) => n + s.count, 0);
-  const [mcName, mcCount] = group.mostCopied(kept);
+  // The numbers box prints a name without a story's news beside it, so no death names there.
+  const death = deathWords(blocklist);
+  const [mcName, mcCount] = group.mostCopied(kept.filter((t) => death.hit(t.name) === null));
   return {
     rows: rows.length,
     kept,
@@ -205,13 +220,13 @@ function shape(
       news: news.pick ? { rule: NEWS_METHOD, chosen_by: news.pick.chosen_by, chosen_at: news.pick.chosen_at } : null,
     },
     // Front page (see frontPage). Every story still counts in numbers.
-    stories: frontPage(a.stories, keep, blocklist, (s) => news.links.has(s.root_key))
+    stories: frontPage(a.stories, keep, blocklist, news.links)
       .map((s, i) => storyJson(s, i + 1, news.links.get(s.root_key))),
   };
 }
 
 interface NewsChoice {
-  pick: { chosen_by: string; chosen_at: string } | null;
+  pick: { chosen_by: string; chosen_at: string; stories_kept: number | null } | null;
   links: Map<string, db.NewsRow[]>;
 }
 
@@ -219,6 +234,7 @@ interface NewsChoice {
 export async function build(
   conn: Db, day: Day, blocklist: Blocklist, keep = FRONT_PAGE_STORIES, now: Date | null = null,
 ): Promise<[Edition, Analysis]> {
+  checkKeep(keep);
   const [earliest, firstLive] = await checkReady(conn, day);
   const rows = await db.tokensForDay(conn, day);
   const a = analyse(rows, blocklist);
@@ -230,7 +246,11 @@ export async function build(
     if (!links.has(l.story_key)) links.set(l.story_key, []);
     links.get(l.story_key)!.push({ url: l.url, title: l.title, source_name: l.source_name, posted_at: l.posted_at });
   }
-  const news = { pick: await db.newsPick(conn, day), links };
+  const pick = await db.newsPick(conn, day);
+  if (pick && pick.stories_kept !== keep) {
+    throw new RangeError(`news for ${day} was chosen for a front page of ${pick.stories_kept} stories, not ${keep}; choose again`);
+  }
+  const news = { pick, links };
   const edition = shape(day, now ?? new Date(), rows, a, hour, keep, blocklist, [earliest, firstLive], dex, coinIds, news);
   return [edition, a];
 }

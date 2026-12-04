@@ -195,8 +195,8 @@ export function newsLinks(db: Db, day: Day): Promise<(NewsRow & { story_key: str
     day);
 }
 
-export function newsPick(db: Db, day: Day): Promise<{ chosen_by: string; chosen_at: string } | null> {
-  return first(db, "SELECT chosen_by, chosen_at FROM news_picks WHERE covers = ?", day);
+export function newsPick(db: Db, day: Day): Promise<{ chosen_by: string; chosen_at: string; stories_kept: number | null } | null> {
+  return first(db, "SELECT chosen_by, chosen_at, stories_kept FROM news_picks WHERE covers = ?", day);
 }
 
 export async function newsByUrl(db: Db, urls: string[]): Promise<Map<string, NewsRow>> {

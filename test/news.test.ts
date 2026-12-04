@@ -18,10 +18,20 @@ describe("candidate headlines", () => {
   });
 
   it("show no prices and pass the blocklist, apart from death words", () => {
-    expect(printable("Bitcoin rebounds to $55,000 after brief plunge", bl)).toBe(false);
-    expect(printable("Quantum stocks up 12% on the day", bl)).toBe(false);
-    expect(printable("Warren Buffett dies at 96", bl)).toBe(true);
-    expect(printable("Trader tells critics to kill yourself", bl)).toBe(false);
+    const h = (title: string, more = {}) => ({ url: "https://a.example/x", title, source_name: "Outlet", ...more });
+    expect(printable(h("Bitcoin rebounds to $55,000 after brief plunge"), bl)).toBe(false);
+    expect(printable(h("Bitcoin crosses USD 100,000"), bl)).toBe(false);
+    expect(printable(h("Quantum stocks up 12% on the day"), bl)).toBe(false);
+    expect(printable(h("Warren Buffett dies at 96"), bl)).toBe(true);
+    expect(printable(h("Trader tells critics to kill yourself"), bl)).toBe(false);
+  });
+
+  it("link only to http(s) pages and credit a named outlet that passes the blocklist", () => {
+    const h = (more: object) => ({ url: "https://a.example/x", title: "Quantum news", source_name: "Outlet", ...more });
+    expect(printable(h({}), bl)).toBe(true);
+    expect(printable(h({ url: "javascript:alert(1)" }), bl)).toBe(false);
+    expect(printable(h({ source_name: null }), bl)).toBe(false);
+    expect(printable(h({ source_name: "Fuck News" }), bl)).toBe(false);
   });
 });
 
@@ -56,7 +66,7 @@ describe("choosing news", () => {
     };
     const r = await pickNews(d, DAY, bl, ask);
     expect(offered).toEqual(["https://a.example/1", "https://a.example/3"]);
-    expect(r.links).toEqual([{ story_key: "quantum", urls: ["https://a.example/1"] }]);
+    expect(r.links).toEqual([{ story_key: "theme:quantum", urls: ["https://a.example/1"] }]);
 
     const [e] = await build(d, DAY, bl);
     const q = e.stories.find((s) => s.word === "quantum")!;
@@ -79,6 +89,19 @@ describe("choosing news", () => {
     const d = await day();
     await d.prepare("INSERT INTO editions VALUES (?, '2026-12-04', 2, NULL, 'x', NULL, '2026-12-04T00:20:00Z')").bind(DAY).run();
     await expect(pickNews(d, DAY, bl, async () => ({ model: "m", picks: [] }))).rejects.toThrow(/fixed/);
+    // nor can a draft choice for another day be moved onto it
+    const other = "2026-12-02";
+    await d.prepare("INSERT INTO news_picks VALUES (?, 'm', '2026-12-03T00:10:00Z', 0, 0, 9)").bind(other).run();
+    await d.prepare("INSERT INTO news_links VALUES (?, 'theme:quantum', 1, 'https://a.example/1')").bind(other).run();
+    await expect(d.prepare("UPDATE news_links SET covers = ?").bind(DAY).run()).rejects.toThrow(/fixed/);
+    await expect(d.prepare("UPDATE news_picks SET covers = ? WHERE covers = ?").bind(DAY, other).run()).rejects.toThrow(/fixed/);
     d.close();
+
+    // and a headline it shows keeps its words
+    const e = await day();
+    await e.prepare("INSERT INTO news_links VALUES (?, 'theme:quantum', 1, 'https://a.example/1')").bind(DAY).run();
+    await e.prepare("INSERT INTO editions VALUES (?, '2026-12-04', 2, NULL, 'x', NULL, '2026-12-04T00:20:00Z')").bind(DAY).run();
+    await expect(e.prepare("UPDATE news SET title = 'changed' WHERE url = 'https://a.example/1'").run()).rejects.toThrow(/fixed/);
+    e.close();
   });
 });

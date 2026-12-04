@@ -65,10 +65,15 @@ describe("edition", () => {
     const [without] = await build(d, DAY, bl);
     expect(without.stories.map((s) => s.theme)).not.toContain("RIP Buffett");
     expect(without.stories).toHaveLength(7);
+    expect(without.numbers.most_copied.name).not.toBe("RIP Buffett");
 
+    // A headline that names him but reports no death does not open the gate.
+    await d.prepare("INSERT INTO news VALUES ('https://n.example/a', 'Buffett on the Berkshire letter', 'Outlet', NULL, '2026-12-03T13:00:00Z', '[]', '2026-12-03T13:10:00Z')").run();
     await d.prepare("INSERT INTO news VALUES ('https://n.example/b', 'Warren Buffett dies at 96', 'Outlet', NULL, '2026-12-03T14:00:00Z', '[]', '2026-12-03T14:10:00Z')").run();
-    await d.prepare("INSERT INTO news_picks VALUES (?, 'test-model', '2026-12-04T00:10:00Z', 1, 1)").bind(DAY).run();
-    await d.prepare("INSERT INTO news_links VALUES (?, 'ripbuffett', 1, 'https://n.example/b')").bind(DAY).run();
+    await d.prepare("INSERT INTO news_picks VALUES (?, 'test-model', '2026-12-04T00:10:00Z', 1, 1, 9)").bind(DAY).run();
+    await d.prepare("INSERT INTO news_links VALUES (?, 'ripbuffett', 1, 'https://n.example/a')").bind(DAY).run();
+    expect((await build(d, DAY, bl))[0].stories.map((s) => s.theme)).not.toContain("RIP Buffett");
+    await d.prepare("INSERT INTO news_links VALUES (?, 'ripbuffett', 2, 'https://n.example/b')").bind(DAY).run();
     const [withNews] = await build(d, DAY, bl);
     expect(withNews.stories[0]).toMatchObject({ theme: "RIP Buffett", count: 8 });
     expect(await validate(d, withNews, bl)).toEqual([]);
@@ -76,6 +81,7 @@ describe("edition", () => {
     const stripped = structuredClone(withNews);
     stripped.stories[0].news = [];
     expect((await validate(d, stripped, bl)).some((p) => p.includes("death word but no news"))).toBe(true);
+    await expect(build(d, DAY, bl, 5)).rejects.toThrow(/chosen for a front page of 9/);
     d.close();
   });
 

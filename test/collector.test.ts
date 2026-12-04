@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import worker, { NEWS_CRON } from "../src/collector/worker.ts";
 import { localDb } from "../src/db/local.ts";
 import { api, parsePage } from "../src/collector/feed.ts";
 import { acquire, poll, release, store } from "../src/collector/poll.ts";
@@ -140,15 +141,40 @@ describe("news", () => {
     }]);
   });
 
-  it("reads pages until one holds a saved headline, and logs each poll", async () => {
+  it("reads pages until a whole page is saved, and logs each poll", async () => {
     const d = db();
     const f = feed([[item(1), item(2)], [item(3), item(4)], [item(5)]]);
     expect(await pollNews(d, KEY, { ...f.opts, maxPages: 5 })).toEqual({ pages: 4, newItems: 5, note: "" });
-    const again = feed([[item(6), item(1)], [item(2)]]);
-    expect(await pollNews(d, KEY, again.opts)).toMatchObject({ pages: 1, newItems: 1 });
-    expect(again.calls).toEqual([1]);
+    const again = feed([[item(6), item(1)], [item(2), item(3)], [item(4)]]);
+    expect(await pollNews(d, KEY, again.opts)).toMatchObject({ pages: 2, newItems: 1 });
+    expect(again.calls).toEqual([1, 2]);
     expect((await d.prepare("SELECT COUNT(*) n FROM news").first())?.n).toBe(6);
     expect((await d.prepare("SELECT COUNT(*) n FROM news_polls").first())?.n).toBe(2);
+  });
+
+  it("after a poll that failed part-way, reads every page", async () => {
+    const d = db();
+    expect((await pollNews(d, KEY, feed([[item(1)], [item(2)]], [200, 500]).opts)).note).toMatch(/^HTTP 500 on page 2/);
+    const next = feed([[item(1)], [item(2)], [item(3)]]);
+    expect(await pollNews(d, KEY, next.opts)).toMatchObject({ newItems: 2 });
+    expect(next.calls).toEqual([1, 2, 3, 4]);
+  });
+
+  it("skips headlines without an http(s) link", () => {
+    expect(parseNews([{ ...item(1), url: "javascript:alert(1)" }, { ...item(2), url: "/relative" }])).toEqual([]);
+  });
+
+  it("runs on the news cron without touching polls", async () => {
+    const d = db();
+    const f = feed([[item(1)]]);
+    vi.stubGlobal("fetch", f.opts.fetch);
+    try {
+      await worker.scheduled({ cron: NEWS_CRON }, { DB: d, CG_API_KEY: "k", CG_API_PLAN: "pro" });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect((await d.prepare("SELECT COUNT(*) n FROM news").first())?.n).toBe(1);
+    expect((await d.prepare("SELECT COUNT(*) n FROM polls").first())?.n).toBe(0);
   });
 
   it("records a failed page instead of throwing", async () => {

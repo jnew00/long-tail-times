@@ -18,7 +18,7 @@ if (!values.date || !values.db) {
   process.exit(2);
 }
 const day = db.parseDay(values.date);
-const keep = values.stories ? Number(values.stories) : FRONT_PAGE_STORIES;
+const keep = values.stories ? Number(values.stories) : FRONT_PAGE_STORIES; // checkKeep rejects anything but 1..100
 const blocklist = await Blocklist.fromText(readFileSync(new URL("../../builder/blocklist.txt", import.meta.url), "utf8"));
 const conn = localDb(values.db);
 try {

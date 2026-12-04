@@ -1,9 +1,9 @@
 /** Choose which saved headlines go beside the day's front-page stories, and save the choice
  * in news_links before the edition is built. The model only chooses among candidates. */
 import type { Db } from "../db/types.ts";
-import type { Blocklist } from "../builder/blocklist.ts";
+import { deathWords, type Blocklist } from "../builder/blocklist.ts";
 import * as db from "../builder/db.ts";
-import { FRONT_PAGE_STORIES, analyse, frontPageCandidates } from "../builder/edition.ts";
+import { FRONT_PAGE_STORIES, analyse, checkKeep, checkReady, frontPageCandidates } from "../builder/edition.ts";
 import { candidates, newsTerm, NEWS_PER_STORY } from "./match.ts";
 
 export interface Candidate extends db.NewsRow {
@@ -15,6 +15,7 @@ export interface StoryForPick {
   root_key: string;
   theme: string;
   count: number;
+  death: boolean; // the name has a death word: only a headline reporting the death will do
   names: [name: string, count: number][];
   first_launch: string;
   last_launch: string;
@@ -30,6 +31,9 @@ export type Ask = (stories: StoryForPick[]) => Promise<{
 
 /** The front-page stories, as the builder ranks them, each with its candidate headlines. */
 export async function storiesForPick(conn: Db, day: db.Day, blocklist: Blocklist, keep = FRONT_PAGE_STORIES): Promise<StoryForPick[]> {
+  checkKeep(keep);
+  await checkReady(conn, day); // the same complete day the build will read
+  const death = deathWords(blocklist);
   const a = analyse(await db.tokensForDay(conn, day), blocklist);
   const news = await db.newsForDay(conn, day);
   let id = 0;
@@ -38,6 +42,7 @@ export async function storiesForPick(conn: Db, day: db.Day, blocklist: Blocklist
     root_key: s.root_key,
     theme: s.theme!,
     count: s.count,
+    death: death.hit(s.theme) !== null,
     names: s.variants.slice(0, 10).map((v) => [v.example, v.count] as [string, number]),
     first_launch: db.iso(s.tokens[0].launched),
     last_launch: db.iso(s.tokens[s.tokens.length - 1].launched),
@@ -64,7 +69,8 @@ export async function pickNews(conn: Db, day: db.Day, blocklist: Blocklist, ask:
   await conn.batch([
     conn.prepare("DELETE FROM news_links WHERE covers = ?").bind(day),
     conn.prepare("DELETE FROM news_picks WHERE covers = ?").bind(day),
-    conn.prepare("INSERT INTO news_picks VALUES (?,?,?,?,?)").bind(day, model, db.iso(now), stories.length, candidateCount),
+    conn.prepare("INSERT INTO news_picks (covers, chosen_by, chosen_at, stories, candidates, stories_kept) VALUES (?,?,?,?,?,?)")
+      .bind(day, model, db.iso(now), stories.length, candidateCount, keep),
     ...links.flatMap((l) => l.urls.map((url, i) =>
       conn.prepare("INSERT INTO news_links VALUES (?,?,?,?)").bind(day, l.story_key, i + 1, url))),
   ]);

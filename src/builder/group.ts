@@ -215,12 +215,14 @@ interface Group<T> {
   words: Set<string>;
 }
 
-/** Choose themes greedily, largest first. Returns [word, member group indexes] in that order. */
-export function chooseThemes(groups: { count: number; words: Set<string> }[]): [string, number[]][] {
+/** Choose themes greedily, largest first. Returns [word, member group indexes] in that order.
+ * allow screens a word before it can become a theme (the blocklist, since a word taken off a
+ * glued coin or token can read differently from any name). */
+export function chooseThemes(groups: { count: number; words: Set<string> }[], allow: (w: string) => boolean = () => true): [string, number[]][] {
   const index = new Map<string, number[]>();
   groups.forEach((g, i) => {
     if (g.count < MIN_STORY) return;
-    for (const w of g.words) if (candidate(w) && !index.has(w)) index.set(w, []);
+    for (const w of g.words) if (candidate(w) && !index.has(w) && allow(w)) index.set(w, []);
   });
   groups.forEach((g, i) => { for (const w of g.words) index.get(w)?.push(i); });
   const claimed = new Set<number>();
@@ -251,12 +253,14 @@ function themeLabel(word: string, names: (string | null)[]): string {
 
 /** tokens: key, name, launched, mint. Kept tokens only. Returns every story of MIN_STORY
  * or more, themes included, ranked, without headlines. */
-export function buildStories<T extends GroupToken>(tokens: T[]): Story<T>[] {
+export function buildStories<T extends GroupToken>(tokens: T[], allowWord: (w: string) => boolean = () => true): Story<T>[] {
   const keyed = byKey(tokens);
   const groups: Group<T>[] = [];
   for (const [root, keys] of merge(tokens)) {
     const group = byTime(keys.flatMap((k) => keyed.get(k) ?? []));
-    groups.push({ root, keys, tokens: group, words: themeWords(example(group.map((t) => t.name))) });
+    // A group is filed under its root key's words: every other key in it is one typo from the
+    // root, so every token of a theme is named with the word or one typo from a name that is.
+    groups.push({ root, keys, tokens: group, words: themeWords(example((keyed.get(root) ?? []).map((t) => t.name))) });
   }
   const variant = (k: string) => ({
     key: k,
@@ -265,17 +269,17 @@ export function buildStories<T extends GroupToken>(tokens: T[]): Story<T>[] {
   });
   const stories: Omit<Story<T>, "rank">[] = [];
   const themed = new Set<number>();
-  for (const [word, members] of chooseThemes(groups.map((g) => ({ count: g.tokens.length, words: g.words })))) {
+  for (const [word, members] of chooseThemes(groups.map((g) => ({ count: g.tokens.length, words: g.words })), allowWord)) {
     for (const i of members) themed.add(i);
     const group = byTime(members.flatMap((i) => groups[i].tokens));
     stories.push({
-      root_key: word,
+      root_key: `theme:${word}`, // keys are letters and digits only, so this never meets a name's key
       word,
       theme: themeLabel(word, group.map((t) => t.name)),
       count: group.length,
       span80_seconds: span80(group.map((t) => t.launched)),
-      // one entry per merged name: its root key, token count and most common spelling
-      variants: sortedBy(members.map((i) => ({ ...variant(groups[i].root), count: groups[i].tokens.length })), (v) => [-v.count, v.key]),
+      // one entry per exact key in the theme, with its own count and most common spelling
+      variants: sortedBy(members.flatMap((i) => groups[i].keys.map(variant)), (v) => [-v.count, v.key]),
       tokens: group,
     });
   }
