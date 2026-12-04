@@ -11,7 +11,7 @@
   "limits": { "cpu_ms": 120000 },
   "observability": { "enabled": true },
   // DRY_RUN is anything but "false": every step runs except writing the edition and its memo.
-  "vars": { "CG_API_PLAN": "pro", "SOLANA_RPC": "https://api.mainnet-beta.solana.com", "DRY_RUN": "true" },
+  "vars": { "CG_API_PLAN": "pro", "SOLANA_RPC": "https://api.mainnet-beta.solana.com", "DRY_RUN": "false" },
   // Secrets: CG_API_KEY, ANTHROPIC_API_KEY, SOLANA_SECRET_KEY.
   "r2_buckets": [{ "binding": "EDITIONS", "bucket_name": "long-tail-times-editions" }],
   "d1_databases": [
