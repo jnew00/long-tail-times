@@ -12,6 +12,7 @@ export interface Token {
 
 export interface Story {
   rank: number;
+  word?: string | null; // set when the story is a theme: names sharing this word
   theme: string;
   count: number;
   first_launch: string;

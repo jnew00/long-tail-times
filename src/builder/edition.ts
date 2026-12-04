@@ -36,6 +36,7 @@ export interface Analysis {
 
 export interface StoryJson {
   rank: number;
+  word: string | null;
   theme: string | null;
   count: number;
   first_launch: string;
@@ -107,6 +108,7 @@ export function storyJson(s: Story<Kept>, rank: number): StoryJson {
   const minutes = headline.windowMinutes(first, last);
   return {
     rank,
+    word: s.word,
     theme: s.theme,
     count: s.count,
     first_launch: db.iso(first),
@@ -128,7 +130,7 @@ function shape(
   const [earliest, firstLive] = coverage;
   const start = db.dayStart(day);
   return {
-    schema: 1,
+    schema: 2,
     covers: day,
     edition_date: db.addDays(day, 1),
     edition_number: db.daysBetween(day, FIRST_EDITION_DAY) + 1,

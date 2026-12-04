@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Blocklist } from "../../src/builder/blocklist.ts";
 import { type Analysis, type Edition, NotReady, build } from "../../src/builder/edition.ts";
+import { validate } from "../../src/builder/validate.ts";
 import { DAY, type TestDb, fileDb, loadBlocklist, memoryDb } from "./support.ts";
 
 let conn: TestDb;
@@ -64,6 +65,27 @@ describe("edition", () => {
     expect(e.numbers.stories).toBe(7);
     expect(e.stories.map((s) => s.rank)).toEqual([1, 2, 3, 4, 5, 6]);
     expect(e.stories.flatMap((s) => s.tokens.map((t) => t.mint))).not.toContain("prose0");
+  });
+
+  it("a theme passes the validator, and a name that does not use its word fails it", async () => {
+    const d = await memoryDb();
+    const names = ["Quantum Coin", "Quantum Inu", "Post-Quantum Cat"];
+    for (const [j, name] of names.entries()) {
+      for (let i = 0; i < 6; i++) {
+        await d.prepare("INSERT INTO tokens (mint, name, symbol, first_pool_created_at, first_dex) VALUES (?, ?, 'Q', ?, 'pump-fun')")
+          .bind(`q${j}-${i}`, name, `2026-12-03T1${j}:0${i}:00Z`).run();
+      }
+    }
+    const [e] = await build(d, DAY, bl);
+    expect(e.stories[0]).toMatchObject({ word: "quantum", theme: "Quantum", count: 24 }); // 18 here, 6 Quantum Inu in the fixture
+    expect(await validate(d, e, bl)).toEqual([]);
+    const bad = structuredClone(e);
+    bad.stories[0].word = "glova";
+    expect((await validate(d, bad, bl)).some((p) => p.includes("theme does not print its word"))).toBe(true);
+    const stray = structuredClone(e);
+    stray.stories[0].tokens.push(e.stories[1].tokens[0]);
+    expect((await validate(d, stray, bl)).some((p) => p.includes("names not named with 'quantum'"))).toBe(true);
+    d.close();
   });
 
   it("end edits do not merge", () => {

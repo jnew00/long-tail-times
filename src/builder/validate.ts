@@ -17,7 +17,8 @@ import type { Blocklist } from "./blocklist.ts";
 import * as db from "./db.ts";
 import { ATTRIBUTION, FIRST_EDITION_DAY, FRONT_PAGE_STORIES, build } from "./edition.ts";
 import * as headline from "./headline.ts";
-import { hasQuotation, printableTheme } from "./normalise.ts";
+import { near } from "./group.ts";
+import { hasQuotation, key, normalise, printableTheme } from "./normalise.ts";
 import { ValueError, eq, int, isDict, repr } from "./py.ts";
 import { RE_DECIMAL, cmp } from "./unicode.ts";
 
@@ -182,6 +183,16 @@ async function checkStories(conn: Db, day: db.Day, stories: unknown, blocklist: 
         p.push(`${label}: token ${at(t, "mint")} differs from the database`);
       }
       if (blocklist.hit(at(t, "name"), at(t, "symbol"))) p.push(`${label}: token ${at(t, "mint")} fails the blocklist`);
+    }
+    // A theme is named for its word: the theme prints as the word, and every token's key (its
+    // normalised name without spaces) contains the word or is one typo from a key that does.
+    const word = at(s, "word");
+    if (word !== null) {
+      if (typeof word !== "string" || normalise(at(s, "theme")) !== word) p.push(`${label}: theme does not print its word ${repr(word)}`);
+      const tokenKeys = [...new Set(tokens.map((t) => key(normalise(at(t, "name")))))];
+      const named = tokenKeys.filter((k) => k.includes(word as string));
+      const stray = tokenKeys.filter((k) => !k.includes(word as string) && !named.some((n) => near(k, n)));
+      if (stray.length) p.push(`${label}: names not named with ${repr(word)}: ${stray.slice(0, 5).map(repr).join(", ")}`);
     }
     if (blocklist.hit(at(s, "theme"), ...list(at(s, "variants")).map((v) => at(v, "example")))) {
       p.push(`${label}: theme or a variant name fails the blocklist`);

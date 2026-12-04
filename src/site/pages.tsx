@@ -4,6 +4,8 @@ import { Footer, Layout, Masthead } from "./layout.tsx";
 import { Timeline } from "./timeline.tsx";
 import { duration, hm, hms, longDate, n, pct, shortDate } from "./format.ts";
 
+const NAMES_SHOWN = 12;
+
 const storyHref = (p: Published, s: Story) => `/edition/${p.edition.edition_date}/story/${s.rank}`;
 
 /** Two sentences of times only, from the story's validated fields. */
@@ -86,7 +88,9 @@ export const StoryPage: FC<{ p: Published; s: Story }> = ({ p, s }) => {
         <p class="summary">{summary(s)}</p>
         {s.variants.length > 1 && (
           <p class="spellings">
-            Spellings: {s.variants.map((v, i) => <>{i > 0 && " · "}{v.example} <span class="num">{n(v.count)}</span></>)}
+            {s.word ? "Names in this story: " : "Spellings: "}
+            {s.variants.slice(0, NAMES_SHOWN).map((v, i) => <>{i > 0 && " · "}{v.example} <span class="num">{n(v.count)}</span></>)}
+            {s.variants.length > NAMES_SHOWN && ` · and ${n(s.variants.length - NAMES_SHOWN)} more`}
           </p>
         )}
         <Timeline times={s.tokens.map((t) => t.launched_at)} />

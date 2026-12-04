@@ -18,6 +18,9 @@ slur  stem  tranny
 slur  stem  shemale
 slur  word  kike
 slur  word  kikes
+slur  stem  jew
+slur  word  gay
+slur  stem  fatstarving
 slur  word  chink
 slur  word  chinks
 slur  word  spic
@@ -101,6 +104,7 @@ sexual  word  horny
 sexual  word  anal
 sexual  word  nsfw
 sexual  word  fetish
+sexual  stem  sexcoin
 
 # --- minors ---
 minors  word  child
@@ -110,6 +114,7 @@ minors  word  kids
 minors  word  minor
 minors  word  minors
 minors  word  teen
+minors  stem  epstein
 minors  word  teens
 minors  word  teenager
 minors  word  underage
