@@ -1,0 +1,143 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { beforeEach, describe, expect, it } from "vitest";
+import { localDb } from "../src/db/local.ts";
+import { app } from "../src/site/worker.tsx";
+
+const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), "utf8");
+const BODY = read("./fixtures/edition-2026-12-04.json");
+const sha = (s: string) => createHash("sha256").update(s).digest("hex");
+
+let db: ReturnType<typeof localDb>;
+let bodies: Map<string, string>;
+const store = { get: async (k: string) => (bodies.has(k) ? { text: async () => bodies.get(k)! } : null) };
+
+function publish(body: string) {
+  const e = JSON.parse(body);
+  db.prepare("INSERT INTO editions VALUES (?, ?, ?, ?, ?, NULL, '2026-12-04T00:20:00Z')")
+    .bind(e.covers, e.edition_date, e.edition_number, e.stories[0]?.headline ?? null, sha(body)).run();
+  bodies.set(`editions/${e.edition_date}.json`, body);
+}
+
+function fresh() {
+  db = localDb();
+  bodies = new Map();
+  db.exec(read("../migrations/0001_schema.sql"));
+  db.exec(read("../migrations/0002_editions.sql"));
+}
+
+const get = async (path: string) => {
+  const r = await app.request(path, {}, { DB: db, EDITIONS: store });
+  return { status: r.status, text: await r.text(), type: r.headers.get("content-type") };
+};
+
+beforeEach(() => {
+  fresh();
+  const earlier = JSON.parse(BODY);
+  Object.assign(earlier, { covers: "2026-12-02", edition_date: "2026-12-03", edition_number: 1 });
+  publish(JSON.stringify(earlier, null, 2));
+  publish(BODY);
+});
+
+const edition = JSON.parse(BODY);
+
+describe("front page", () => {
+  it("renders the latest edition from stored data", async () => {
+    const { status, text } = await get("/");
+    expect(status).toBe(200);
+    expect(text).toContain("The Long Tail Times");
+    expect(text).toContain("No. 2");
+    expect(text).toContain("Friday 4 December 2026");
+    for (const s of edition.stories) expect(text).toContain(s.headline);
+    expect(text).toContain(`>${edition.numbers.tokens_seen.toLocaleString("en-US")}<`);
+  });
+});
+
+describe("story page", () => {
+  it("lists every token, as many rows as the headline count", async () => {
+    for (const s of edition.stories) {
+      const { text } = await get(`/edition/2026-12-04/story/${s.rank}`);
+      const rows = text.split("<tbody>")[1].split("</tbody>")[0].match(/<tr>/g) ?? [];
+      expect(rows.length).toBe(s.count);
+      expect(text).toContain(s.headline);
+      expect(text).toContain(`https://solscan.io/token/${s.tokens[0].mint}`);
+    }
+  });
+
+  it("escapes token names", async () => {
+    fresh();
+    const e = JSON.parse(BODY);
+    e.stories[0].tokens[0].name = "<script>alert(1)</script>";
+    publish(JSON.stringify(e));
+    const { text } = await get("/edition/2026-12-04/story/1");
+    expect(text).not.toContain("<script>alert");
+    expect(text).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
+  });
+});
+
+describe("archive", () => {
+  it("lists every edition, newest first, each at a permanent URL that loads", async () => {
+    const { text } = await get("/archive");
+    const links = [...text.matchAll(/href="(\/edition\/\d{4}-\d{2}-\d{2})"/g)].map((m) => m[1]);
+    expect(links).toEqual(["/edition/2026-12-04", "/edition/2026-12-03"]);
+    for (const l of links) expect((await get(l)).status).toBe(200);
+  });
+});
+
+describe("every page", () => {
+  it("shows the attribution", async () => {
+    for (const path of ["/", "/edition/2026-12-03", "/edition/2026-12-04/story/1", "/archive", "/method", "/corrections", "/nope"]) {
+      expect((await get(path)).text, path).toContain("Data by Coingecko API");
+    }
+  });
+
+  it("returns 404 for an unknown edition or story", async () => {
+    for (const path of ["/edition/2026-11-01", "/edition/2026-12-04/story/99", "/edition/x.json"]) {
+      expect((await get(path)).status, path).toBe(404);
+    }
+  });
+});
+
+describe("edition data", () => {
+  it("serves the stored JSON byte for byte, so its hash can be checked", async () => {
+    const { status, text, type } = await get("/edition/2026-12-04.json");
+    expect(status).toBe(200);
+    expect(type).toContain("application/json");
+    expect(text).toBe(BODY);
+    expect((await get("/")).text).toContain(sha(BODY).slice(0, 8));
+  });
+});
+
+describe("integrity", () => {
+  it("refuses to show a body that does not match its published hash", async () => {
+    bodies.set("editions/2026-12-04.json", BODY.replace(String(edition.stories[0].count), "999999"));
+    const r = await app.request("/edition/2026-12-04", {}, { DB: db, EDITIONS: store });
+    expect(r.status).toBe(500);
+  });
+});
+
+describe("editions table", () => {
+  it("refuses to change or delete a published edition, and takes a signature once", () => {
+    expect(() => db.exec("UPDATE editions SET sha256 = 'x' WHERE edition_number = 2")).toThrow(/immutable/);
+    expect(() => db.exec("DELETE FROM editions WHERE edition_number = 2")).toThrow(/immutable/);
+    db.exec("UPDATE editions SET signature = 'sig1' WHERE edition_number = 2");
+    expect(() => db.exec("UPDATE editions SET signature = 'sig2' WHERE edition_number = 2")).toThrow(/immutable/);
+  });
+});
+
+describe("timeline", () => {
+  it("counts every launch once, in the bar for its time", async () => {
+    const { binLaunches } = await import("../src/site/timeline.tsx");
+    for (const s of edition.stories) {
+      const times = s.tokens.map((t: { launched_at: string }) => t.launched_at);
+      const { step, start, counts } = binLaunches(times);
+      expect(counts.reduce((a, b) => a + b, 0)).toBe(s.count);
+      expect(counts.length).toBeLessThanOrEqual(72);
+      const width = step * 60_000;
+      counts.forEach((c, i) => {
+        const inBar = times.filter((t: string) => Math.floor((Date.parse(t) - start) / width) === i).length;
+        expect(c).toBe(inBar);
+      });
+    }
+  });
+});

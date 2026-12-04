@@ -1,0 +1,12 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "long-tail-times",
+  "main": "src/site/worker.tsx",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "public" },
+  "observability": { "enabled": true },
+  "r2_buckets": [{ "binding": "EDITIONS", "bucket_name": "long-tail-times-editions" }],
+  "d1_databases": [
+    { "binding": "DB", "database_name": "long-tail-times", "database_id": "df34c480-bd5b-407f-b28d-8747d469c278", "migrations_dir": "migrations" }
+  ]
+}

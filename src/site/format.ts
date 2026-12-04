@@ -1,0 +1,37 @@
+/** Display formats. Every number shown comes from a published edition. */
+
+// Formatted by hand: Intl output differs between Node and workerd.
+const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/** "2026-12-03" -> "3 December 2026" */
+export function shortDate(day: string): string {
+  const d = new Date(`${day}T00:00:00Z`);
+  return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+}
+
+/** "2026-12-04" -> "Friday 4 December 2026" */
+export const longDate = (day: string) => `${DAYS[new Date(`${day}T00:00:00Z`).getUTCDay()]} ${shortDate(day)}`;
+
+/** "2026-12-03T02:47:40Z" -> "02:47" */
+export const hm = (iso: string) => iso.slice(11, 16);
+
+/** "2026-12-03T02:47:40Z" -> "02:47:40" */
+export const hms = (iso: string) => iso.slice(11, 19);
+
+export const n = (x: number) => x.toLocaleString("en-US");
+
+/** 0.6228 -> "62.3%" */
+export const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
+
+const plural = (x: number, word: string) => `${x} ${word}${x === 1 ? "" : "s"}`;
+
+/** Seconds -> "12 hours 10 minutes", rounded to the minute. */
+export function duration(seconds: number): string {
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 1) return "under a minute";
+  const [h, m] = [Math.floor(minutes / 60), minutes % 60];
+  return [h && plural(h, "hour"), m && plural(m, "minute")].filter(Boolean).join(" ");
+}
+
+export const shortHash = (hex: string) => `${hex.slice(0, 8)}…${hex.slice(-8)}`;

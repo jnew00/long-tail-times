@@ -1,0 +1,443 @@
+{
+  "schema": 1,
+  "covers": "2026-12-03",
+  "edition_date": "2026-12-04",
+  "edition_number": 2,
+  "backfilled": true,
+  "generated_at": "2026-12-04T00:15:00Z",
+  "attribution": "Data by Coingecko API",
+  "numbers": {
+    "tokens_seen": 65,
+    "stories": 6,
+    "tokens_in_stories": 33,
+    "share_in_stories": 0.5077,
+    "most_copied": {
+      "name": "dogbaton",
+      "count": 6
+    },
+    "busiest_hour_utc": {
+      "hour": 0,
+      "tokens": 14
+    }
+  },
+  "filtered": {
+    "blocklisted": 9,
+    "unnamed": 2
+  },
+  "method": {
+    "unit": "distinct base-token mint, dated by its first pool's pool_created_at",
+    "min_story_tokens": 5,
+    "near_exact": "one letter doubled or undoubled when the shorter key has >= 4 chars; one letter added or dropped, not at either end, when the shorter key has >= 7 chars; one substitution or adjacent swap, not at either end, when the keys have >= 8 chars; digits must be identical; no chaining",
+    "rank": "token count, then the 10th-90th percentile launch span (shorter first), then theme",
+    "blocklist_sha256": "669b1320c5771e01a5ecd182485e26f763c2c2cf01255c872bef51ea0f241a78",
+    "collection_started": "2026-12-02T23:59:59Z",
+    "first_live_poll": "2026-12-03T21:50:55Z",
+    "first_dex": {
+      "pump-fun": 58,
+      "stonkfun": 4,
+      "pumpswap": 2,
+      "meteora-damm-v2": 1
+    },
+    "with_coingecko_coin_id": 0,
+    "stories_kept": 9
+  },
+  "stories": [
+    {
+      "rank": 1,
+      "theme": "GLOVA",
+      "count": 6,
+      "first_launch": "2026-12-03T04:49:01Z",
+      "last_launch": "2026-12-03T04:55:06Z",
+      "window_minutes": 7,
+      "headline": "6 tokens named for GLOVA launched in 7 minutes.",
+      "span80_seconds": 365,
+      "variants": [
+        {
+          "key": "glova",
+          "count": 6,
+          "example": "GLOVA"
+        }
+      ],
+      "tokens": [
+        {
+          "mint": "84bPb46rdCHirQWR5X7vEzcrmtPUVHb2z3JAnzojpump",
+          "name": "GLOVA",
+          "symbol": "GLV",
+          "launched_at": "2026-12-03T04:49:01Z",
+          "dex": "pump-fun",
+          "pool": "9UdVxxqyhpKEY1SV9XsVV4VgfNutWwrCNvLhRrdyaSkQ"
+        },
+        {
+          "mint": "Eb6h9VnubbCAJ8PFGGYB7jnifNaxcTBJbBjhPpxpump",
+          "name": "GLOVA",
+          "symbol": "GLV",
+          "launched_at": "2026-12-03T04:51:39Z",
+          "dex": "pump-fun",
+          "pool": "9AViBA4sRJFgzG38BzwSDGe3uJBw5gPDcRwfRCZiqjzn"
+        },
+        {
+          "mint": "8PtHsrdTCpw2cuA4XqyUgJmn9jKCc6DYtCDD1K5cpump",
+          "name": "GLOVA",
+          "symbol": "GLV",
+          "launched_at": "2026-12-03T04:52:13Z",
+          "dex": "pump-fun",
+          "pool": "D2N58VNuUiLpZvrnmgoFXFKmb1usBEjfQrbjwPptkESA"
+        },
+        {
+          "mint": "CuUGzmMfS22AyaL9DESBq2ejeqywDqDBKSJsPk2Qpump",
+          "name": "GLOVA",
+          "symbol": "GLV",
+          "launched_at": "2026-12-03T04:53:04Z",
+          "dex": "pump-fun",
+          "pool": "EK6CxpbMWZTpgQJEMMqsZ9CeF9YNzU7P9eoRJMAxKmz9"
+        },
+        {
+          "mint": "5F4REVSDZZejUPCKsDVB4dzMRhsmFfdz2vUqAzFhpump",
+          "name": "GLOVA",
+          "symbol": "GLV",
+          "launched_at": "2026-12-03T04:54:13Z",
+          "dex": "pump-fun",
+          "pool": "3CPS1famCaxhy4j2emkhp4Str3vnKWFu33dMA31LcxCu"
+        },
+        {
+          "mint": "39XbKjpB95kJ8WnMgoU9xevjBy25xCHmLtxraeWdpump",
+          "name": "GLOVA",
+          "symbol": "GLV",
+          "launched_at": "2026-12-03T04:55:06Z",
+          "dex": "pump-fun",
+          "pool": "3YrA2zPsmRLZvkseUWSbhGBx9TPynfmkkBniCs7DyRQe"
+        }
+      ]
+    },
+    {
+      "rank": 2,
+      "theme": "dogbaton",
+      "count": 6,
+      "first_launch": "2026-12-03T00:05:54Z",
+      "last_launch": "2026-12-03T02:37:53Z",
+      "window_minutes": 152,
+      "headline": "6 tokens named for dogbaton launched in 2 hours 32 minutes.",
+      "span80_seconds": 9119,
+      "variants": [
+        {
+          "key": "dogbaton",
+          "count": 6,
+          "example": "dogbaton"
+        }
+      ],
+      "tokens": [
+        {
+          "mint": "3ZpGQ6JW3Qbgv6Tg1zwRki76Hb2oswVKzg1ZB7EYpump",
+          "name": "dogbaton",
+          "symbol": "dogbaton",
+          "launched_at": "2026-12-03T00:05:54Z",
+          "dex": "pump-fun",
+          "pool": "2CzDYq9xprbFtov1v8oPoCUAT8Vix6JWFBXjzrx1W6gE"
+        },
+        {
+          "mint": "5zvCPBXL8Mg8GyRh7qZ5qbCWvYf4NvFinwy1zC8Qpump",
+          "name": "dogbaton",
+          "symbol": "dogbaton",
+          "launched_at": "2026-12-03T00:11:38Z",
+          "dex": "pump-fun",
+          "pool": "H4593MYAYQTiLmJnfFFXk9w8LUuoHEPTeLKTft7fnXTv"
+        },
+        {
+          "mint": "EABseVLvUGqgyEvzW6sCaMPxp93gvkUyhvLV531Kpump",
+          "name": "dogbaton",
+          "symbol": "dogbaton",
+          "launched_at": "2026-12-03T00:51:28Z",
+          "dex": "pump-fun",
+          "pool": "Ay7nLgNoDr7uZQVwJG8BSJJUwXUj4FSPEvp4TUfKEQkE"
+        },
+        {
+          "mint": "4Lyip6pJtdPdyDS3ieFEdzWHVeNPXjQv5qJHR3Gxpump",
+          "name": "dogbaton",
+          "symbol": "dogbaton",
+          "launched_at": "2026-12-03T00:56:34Z",
+          "dex": "pump-fun",
+          "pool": "3tdT34TYw2Nx5oZLSinj6Y9tXh4i8Wv2q6WJh9DYuHCN"
+        },
+        {
+          "mint": "FhR4ja6ps8c9ScyHmERcosAnAkvK6vnQLuy4AxVKpump",
+          "name": "dogbaton",
+          "symbol": "dogbaton",
+          "launched_at": "2026-12-03T01:24:54Z",
+          "dex": "pump-fun",
+          "pool": "sx2np5gF1zB9f7qyU8ivRtECTfEs882BSYZa4aSAk9Y"
+        },
+        {
+          "mint": "6g9jTLvjv4AaokHwof18v6f7MM17iVRD5J51ZJoKpump",
+          "name": "dogbaton",
+          "symbol": "dogbaton",
+          "launched_at": "2026-12-03T02:37:53Z",
+          "dex": "pump-fun",
+          "pool": "AeE7p6oG3JDbCSij6Y1jZ9871D8ZEK2eJePUgxHD8CK"
+        }
+      ]
+    },
+    {
+      "rank": 3,
+      "theme": "Quantum Inu",
+      "count": 6,
+      "first_launch": "2026-12-03T03:11:24Z",
+      "last_launch": "2026-12-03T17:34:04Z",
+      "window_minutes": 863,
+      "headline": "6 tokens named for Quantum Inu launched in 14 hours 23 minutes.",
+      "span80_seconds": 51760,
+      "variants": [
+        {
+          "key": "quantuminu",
+          "count": 4,
+          "example": "Quantum Inu"
+        },
+        {
+          "key": "quantominu",
+          "count": 1,
+          "example": "QUANTOM inu"
+        },
+        {
+          "key": "quantusinu",
+          "count": 1,
+          "example": "Quantus Inu"
+        }
+      ],
+      "tokens": [
+        {
+          "mint": "CEmuAV54m8aWgRziGUnPY7Q2n72NoS6pLfF6YUpnpump",
+          "name": "Quantum Inu",
+          "symbol": "QI",
+          "launched_at": "2026-12-03T03:11:24Z",
+          "dex": "pump-fun",
+          "pool": "E1hNJHVzMtmiTkEv7xUDSAGSrPfYgRSq3SvUiU2j6mAC"
+        },
+        {
+          "mint": "2TUZ7v18hDGa8ijXvAQh3q655pvytFYejv3apAsbRurX",
+          "name": "Quantum Inu",
+          "symbol": "QI",
+          "launched_at": "2026-12-03T03:11:28Z",
+          "dex": "stonkfun",
+          "pool": "DUj7RbzauoaUCwfwAbYyXDXcQrvtLPy7mSXCboDuYPMc"
+        },
+        {
+          "mint": "DVuYYUhyVa79Fm1KRu7drAHggZSSz4tK6JDh7Rawpump",
+          "name": "Quantum Inu",
+          "symbol": "QINU",
+          "launched_at": "2026-12-03T03:28:09Z",
+          "dex": "pump-fun",
+          "pool": "CLVW8vaKGSFXMzPm8TgHKkpyNHyW7NWsMTCn7bX2KrTv"
+        },
+        {
+          "mint": "3JsyxTyioeXeRU9HVAzjdnoNuM9Q5ungGDctnH5v3SzF",
+          "name": "Quantum Inu",
+          "symbol": "QI",
+          "launched_at": "2026-12-03T03:36:51Z",
+          "dex": "stonkfun",
+          "pool": "5Nds9eWmYCAmUPaALPRzgSU7QQGEhVmCeHCSdJiQDFMZ"
+        },
+        {
+          "mint": "Gigo9kRMAkGiF5dDNCfi4PUGwaLTEc9t91aKKa6xxaJC",
+          "name": "Quantus Inu",
+          "symbol": "QI",
+          "launched_at": "2026-12-03T06:15:33Z",
+          "dex": "stonkfun",
+          "pool": "6RwSuNGBWSHy27YzkomhM4PG4beKFb6awQ8CP3UXnFCZ"
+        },
+        {
+          "mint": "AN3SUjviS6yLvy8AVNMrFqGDPGPMScCeLeKnRPQgpump",
+          "name": "QUANTOM inu",
+          "symbol": "$QUANTOM",
+          "launched_at": "2026-12-03T17:34:04Z",
+          "dex": "pump-fun",
+          "pool": "9ooqjrf2ELi917V9Xj61uAi8bp7Yg1M48A3rpQyLCmLH"
+        }
+      ]
+    },
+    {
+      "rank": 4,
+      "theme": "WRAPPED GTA",
+      "count": 5,
+      "first_launch": "2026-12-03T01:09:37Z",
+      "last_launch": "2026-12-03T01:22:12Z",
+      "window_minutes": 13,
+      "headline": "5 tokens named for WRAPPED GTA launched in 13 minutes.",
+      "span80_seconds": 755,
+      "variants": [
+        {
+          "key": "wrappedgta",
+          "count": 5,
+          "example": "WRAPPED GTA"
+        }
+      ],
+      "tokens": [
+        {
+          "mint": "EA4rbNByK8rkjNeNQNuVHiok6MHJgch8qw9seRDBpump",
+          "name": "WRAPPED GTA",
+          "symbol": "WRAPPED",
+          "launched_at": "2026-12-03T01:09:37Z",
+          "dex": "pump-fun",
+          "pool": "H8wQk7VafSa3Lw25BV34sMiQ41URHjXj86eU7mo8jJA7"
+        },
+        {
+          "mint": "CgDzmH5pCgY7crGzCHzQCvzPtcCcjA1p5mg1eyh9pump",
+          "name": "WRAPPED GTA",
+          "symbol": "WRAPPED",
+          "launched_at": "2026-12-03T01:10:37Z",
+          "dex": "pump-fun",
+          "pool": "BTKuuoXPUm6HeAQeYi1Yu1AEy1YbpugVSa52ncUgL5W6"
+        },
+        {
+          "mint": "BtTXbVBgLPEYi55DY6nyChdrPGKoXJkHNxbvk2b2pump",
+          "name": "WRAPPED GTA",
+          "symbol": "WRAPPED",
+          "launched_at": "2026-12-03T01:17:25Z",
+          "dex": "pump-fun",
+          "pool": "4vpxjYBqVBqVL8wqNWvPokJfUGV8UGyeU22ZLupL37RB"
+        },
+        {
+          "mint": "5j1RgRmE8FPccz8WPwscMrBu4AwC4Gf3Mhqj4CJbpump",
+          "name": "WRAPPED GTA",
+          "symbol": "WRAPPED",
+          "launched_at": "2026-12-03T01:19:44Z",
+          "dex": "pump-fun",
+          "pool": "5pzY752LM946jriskLWphvWJ1jfRBUjaeffJAi8kdhr7"
+        },
+        {
+          "mint": "7dH1qVZT24xMMEa6nZ8XgQU27smCpatVyk1NgVfkpump",
+          "name": "WRAPPED GTA",
+          "symbol": "WRAPPED",
+          "launched_at": "2026-12-03T01:22:12Z",
+          "dex": "pump-fun",
+          "pool": "4icFW6mcBsLFZaSSXsAsm9BSYgRMdk2VxeP1f8JcUaoV"
+        }
+      ]
+    },
+    {
+      "rank": 5,
+      "theme": "OP_CAT",
+      "count": 5,
+      "first_launch": "2026-12-03T05:32:34Z",
+      "last_launch": "2026-12-03T06:43:38Z",
+      "window_minutes": 72,
+      "headline": "5 tokens named for OP_CAT launched in 1 hour 12 minutes.",
+      "span80_seconds": 4264,
+      "variants": [
+        {
+          "key": "opcat",
+          "count": 5,
+          "example": "OP_CAT"
+        }
+      ],
+      "tokens": [
+        {
+          "mint": "4wkf81Ei8miXp2Qm2zYfAcbrMjUDLPHss8Zba5pypump",
+          "name": "OP_CAT",
+          "symbol": "OP_CAT",
+          "launched_at": "2026-12-03T05:32:34Z",
+          "dex": "pump-fun",
+          "pool": "A1hHs8g3NKV2iaxMfgCGxVQr3DPTvwv4wEj9QaNZnr9A"
+        },
+        {
+          "mint": "BV19xouTkyra7DwA7oW96QBzQedpS7wBcjPXTBwqeJPZ",
+          "name": "OP_CAT",
+          "symbol": "OPCAT",
+          "launched_at": "2026-12-03T06:42:17Z",
+          "dex": "pump-fun",
+          "pool": "E62EAVnSfLcWZnRgX4zLEJbjtiet4zr5JTTX7FDt3akW"
+        },
+        {
+          "mint": "954t4zcLmyWeNotzLLdzYhDzWk2X3bYVf8ZARdbXpump",
+          "name": "OP_CAT",
+          "symbol": "OPCAT",
+          "launched_at": "2026-12-03T06:42:39Z",
+          "dex": "pump-fun",
+          "pool": "5mQiQcKLFSDtoaqr39mT8gcCwWp7g7KRxZy7ewckw6ge"
+        },
+        {
+          "mint": "7G1QjHebZEHu9nb3VuYLEfq7LzPLBfYg8o5qVZLopump",
+          "name": "OP_CAT",
+          "symbol": "OPCAT",
+          "launched_at": "2026-12-03T06:43:08Z",
+          "dex": "pump-fun",
+          "pool": "7RBdHzXkcVKxBPgm4crYK8K5jjMis6Yvs7SVjU3ecELn"
+        },
+        {
+          "mint": "BdFYEF3e6KT3R9UD88QGZN8rssWCjJbsJ3Ku5EaDBojn",
+          "name": "OP_CAT",
+          "symbol": "OPCAT",
+          "launched_at": "2026-12-03T06:43:38Z",
+          "dex": "stonkfun",
+          "pool": "4g7YY5j1YCM7FGcCmQryzUwLwjkveQcaanxA8JrYdAEm"
+        }
+      ]
+    },
+    {
+      "rank": 6,
+      "theme": "MONEYY",
+      "count": 5,
+      "first_launch": "2026-12-03T00:07:13Z",
+      "last_launch": "2026-12-03T01:57:27Z",
+      "window_minutes": 111,
+      "headline": "5 tokens named for MONEYY launched in 1 hour 51 minutes.",
+      "span80_seconds": 6614,
+      "variants": [
+        {
+          "key": "moneyy",
+          "count": 3,
+          "example": "MONEYY"
+        },
+        {
+          "key": "money",
+          "count": 2,
+          "example": "money"
+        }
+      ],
+      "tokens": [
+        {
+          "mint": "45J2pAT9CP4kesQYNLMSZNU2ZQhqFPPNxx7GNmxepump",
+          "name": "MONEYY",
+          "symbol": "MONY",
+          "launched_at": "2026-12-03T00:07:13Z",
+          "dex": "pump-fun",
+          "pool": "DqHwtmVrEPCVs4yX9pNUyUyeuuLA52RfEwi3pariJEpW"
+        },
+        {
+          "mint": "B6K6Lb13nXoQpDPheZhkfWrGNbGqVdXHpf3N684pump",
+          "name": "MONEYY",
+          "symbol": "MONY",
+          "launched_at": "2026-12-03T00:08:43Z",
+          "dex": "pump-fun",
+          "pool": "GRxdoPtXPr3JUgdxUh5Jgj3jsA4qAaydLQi4xrZZaUBD"
+        },
+        {
+          "mint": "FqUznrXoCXUsMG89hXhGe2Ggwitzn8faw7gpgKWbpump",
+          "name": "MONEYY",
+          "symbol": "MONY",
+          "launched_at": "2026-12-03T00:10:28Z",
+          "dex": "pump-fun",
+          "pool": "9xntc2hQ412inBknj5292SnBPTUTmHpkTdQD3P6RMUfg"
+        },
+        {
+          "mint": "EicwudfeZjLm82oo3uq8unHRrynQG2M7d3BmSTfLpump",
+          "name": "money",
+          "symbol": "MONEYYYY",
+          "launched_at": "2026-12-03T01:50:02Z",
+          "dex": "pump-fun",
+          "pool": "Fvtx8rtXKk8rx59i2siDTxVDA43T7Wqs5yu89rnHqBVi"
+        },
+        {
+          "mint": "CyYUeP2ufK4N137UWiK2EWt1bwgc9A3htSvSVuuTpump",
+          "name": "MONEY",
+          "symbol": "MONEYYY",
+          "launched_at": "2026-12-03T01:57:27Z",
+          "dex": "pump-fun",
+          "pool": "9NPaKVbz3sVokqG9cKZkJp8zvx1BxuTTTpuvsTMn8aoT"
+        }
+      ]
+    }
+  ],
+  "validation": {
+    "passed": true,
+    "checked_at": "2026-12-04T00:15:01Z"
+  }
+}
