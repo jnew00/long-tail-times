@@ -106,6 +106,20 @@ table { border-collapse: collapse; width: 100%; }
 .timeline .xaxis { position: relative; height: 1.5rem; margin-left: 3rem; font-size: 0.75rem; color: var(--muted); }
 .timeline .xaxis span { position: absolute; top: 0.3rem; transform: translateX(-50%); }
 
+/* News beside a story */
+.in-news { font-size: 0.95rem; margin: 0 0 1.1rem; max-width: 42em; }
+.in-news .label, .news h3 { font-size: 0.75rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+.in-news .label { margin-right: 0.4rem; }
+.src { color: var(--muted); font-size: 0.9em; }
+.news { margin: 1.5rem 0 0; max-width: 46em; }
+.news h3 { font-family: var(--text); font-weight: 400; margin: 0 0 0.5rem; }
+.news ol { margin: 0; padding-left: 1.4rem; }
+.news li { margin: 0 0 0.6rem; }
+.news li .src { display: block; }
+.news .fine { margin: 0.4rem 0 0; }
+.timeline .mark { position: absolute; top: 0; bottom: 0; border-left: 1px dashed var(--accent); z-index: 1; }
+.timeline .mark span { position: absolute; top: -0.2rem; left: 0.25rem; white-space: nowrap; font-size: 0.7rem; color: var(--accent); font-weight: 600; }
+
 /* Text pages */
 .prose { max-width: 46em; }
 .prose h2 { font: 700 2rem/1.15 var(--display); margin: 0 0 1rem; }

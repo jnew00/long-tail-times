@@ -168,3 +168,45 @@ export async function coverage(db: Db): Promise<[string | null, string | null, s
     "SELECT MIN(CASE WHEN kind = 'poll' THEN started_at END) AS first_live, MAX(started_at) AS latest FROM polls");
   return [e!.earliest, p!.first_live, p!.latest];
 }
+
+export const NEWS_LOOKBACK_HOURS = 72;
+
+export interface NewsRow {
+  url: string;
+  title: string;
+  source_name: string | null;
+  posted_at: string;
+}
+
+/** Saved headlines posted in the NEWS_LOOKBACK_HOURS before the covered day ends. */
+export function newsForDay(db: Db, day: Day): Promise<NewsRow[]> {
+  const end = dayBounds(day)[1];
+  const from = iso(new Date(parse(end).getTime() - NEWS_LOOKBACK_HOURS * 3_600_000));
+  return all<NewsRow>(db,
+    "SELECT url, title, source_name, posted_at FROM news WHERE posted_at >= ? AND posted_at < ? ORDER BY posted_at, url",
+    from, end);
+}
+
+/** The headlines chosen for the day's stories, in story order. */
+export function newsLinks(db: Db, day: Day): Promise<(NewsRow & { story_key: string; position: number })[]> {
+  return all(db,
+    "SELECT l.story_key, l.position, n.url, n.title, n.source_name, n.posted_at " +
+    "FROM news_links l JOIN news n ON n.url = l.url WHERE l.covers = ? ORDER BY l.story_key, l.position",
+    day);
+}
+
+export function newsPick(db: Db, day: Day): Promise<{ chosen_by: string; chosen_at: string } | null> {
+  return first(db, "SELECT chosen_by, chosen_at FROM news_picks WHERE covers = ?", day);
+}
+
+export async function newsByUrl(db: Db, urls: string[]): Promise<Map<string, NewsRow>> {
+  const out = new Map<string, NewsRow>();
+  for (let i = 0; i < urls.length; i += CHUNK) {
+    const chunk = urls.slice(i, i + CHUNK);
+    for (const r of await all<NewsRow>(db,
+      `SELECT url, title, source_name, posted_at FROM news WHERE url IN (${marks(chunk.length)})`, ...chunk)) {
+      out.set(r.url, r);
+    }
+  }
+  return out;
+}

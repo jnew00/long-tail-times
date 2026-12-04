@@ -16,6 +16,7 @@
     "wrangler": "^4.171.0"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
     "hono": "^4.13.23"
   }
 }

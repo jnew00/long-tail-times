@@ -39,7 +39,30 @@ function ticks(max: number): number[] {
 const clock = (ms: number) => new Date(ms).toISOString().slice(11, 16);
 const unit = (step: number) => (step === 1 ? "minute" : step === 60 ? "hour" : `${step} minutes`);
 
-export const Timeline: FC<{ times: string[] }> = ({ times }) => {
+/** Marks inside the chart, numbered as listed; marks closer than 2% of the width share one
+ * rule, labelled "1–3" or "1, 2". */
+export function markGroups(marks: { at: string; label: string }[], start: number, end: number) {
+  const inside = marks.map((m, i) => ({ t: Date.parse(m.at), i: i + 1, m })).filter((x) => x.t >= start && x.t <= end)
+    .sort((a, b) => a.t - b.t || a.i - b.i);
+  const groups: (typeof inside)[] = [];
+  for (const x of inside) {
+    const g = groups.at(-1);
+    if (g && (x.t - g[0].t) / (end - start) < 0.02) g.push(x);
+    else groups.push([x]);
+  }
+  return groups.map((g) => {
+    const nums = g.map((x) => x.i);
+    const run = nums.every((v, k) => k === 0 || v === nums[k - 1] + 1);
+    return {
+      at: g[0].t,
+      label: nums.length === 1 ? String(nums[0]) : run ? `${nums[0]}–${nums.at(-1)}` : nums.join(", "),
+      title: g.map((x) => `${clock(x.t)} UTC: ${x.m.label}`).join("\n"),
+    };
+  });
+}
+
+/** marks: news posting times, drawn as numbered rules when they fall inside the chart. */
+export const Timeline: FC<{ times: string[]; marks?: { at: string; label: string }[] }> = ({ times, marks = [] }) => {
   const { step, start, counts } = binLaunches(times);
   const end = start + counts.length * step * MINUTE;
   const yTicks = ticks(Math.max(...counts));
@@ -61,6 +84,9 @@ export const Timeline: FC<{ times: string[] }> = ({ times }) => {
       >
         {yTicks.map((v) => (
           <div class="grid" style={`bottom:${(v / top) * 100}%`}><span>{n(v)}</span></div>
+        ))}
+        {markGroups(marks, start, end).map((g) => (
+          <div class="mark" style={`left:${pct(g.at)}`} title={g.title}><span>{g.label}</span></div>
         ))}
         <div class="bars">
           {counts.map((c, i) => (

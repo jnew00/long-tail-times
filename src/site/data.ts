@@ -22,6 +22,16 @@ export interface Story {
   span80_seconds: number;
   variants: { key: string; count: number; example: string }[];
   tokens: Token[];
+  news?: News[];
+}
+
+/** A saved headline chosen for a story: the outlet's own words. */
+export interface News {
+  title: string;
+  url: string;
+  source: string | null;
+  posted_at: string;
+  before_first_seconds: number;
 }
 
 export interface Edition {
@@ -44,7 +54,9 @@ export interface Edition {
     unit: string;
     min_story_tokens: number;
     near_exact: string;
+    themes?: string;
     rank: string;
+    news?: { rule: string; chosen_by: string; chosen_at: string } | null;
     blocklist_sha256: string;
     collection_started: string;
     first_live_poll: string | null;

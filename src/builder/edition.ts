@@ -46,7 +46,24 @@ export interface StoryJson {
   span80_seconds: number;
   variants: Variant[];
   tokens: Pick<TokenRow, "mint" | "name" | "symbol" | "launched_at" | "dex" | "pool">[];
+  // Saved headlines chosen for this story (src/news): the outlet's own words, never ours.
+  news: StoryNews[];
 }
+
+export interface StoryNews {
+  title: string;
+  url: string;
+  source: string | null;
+  posted_at: string;
+  before_first_seconds: number; // first launch minus posting time; negative when posted after
+}
+
+export const NEWS_METHOD =
+  "headlines from CoinGecko's /news feed, saved every 30 minutes from 4 Dec 2026. Candidates for a story are " +
+  `headlines posted in the ${db.NEWS_LOOKBACK_HOURS} hours before the covered day ends that contain its theme word ` +
+  "(or its theme's words in order), with no price and nothing on the blocklist apart from death words. A model " +
+  "chooses up to 3 that report what the token names refer to; it writes nothing that is shown. A headline beside " +
+  "a story is not a claim that it caused the tokens";
 
 export type Edition = ReturnType<typeof shape> & { validation?: { passed: boolean; checked_at: string } };
 
@@ -102,7 +119,7 @@ export function analyse(rows: TokenRow[], blocklist: Blocklist): Analysis {
   };
 }
 
-export function storyJson(s: Story<Kept>, rank: number): StoryJson {
+export function storyJson(s: Story<Kept>, rank: number, news: db.NewsRow[] = []): StoryJson {
   const first = s.tokens[0].launched;
   const last = s.tokens[s.tokens.length - 1].launched;
   const minutes = headline.windowMinutes(first, last);
@@ -120,12 +137,17 @@ export function storyJson(s: Story<Kept>, rank: number): StoryJson {
     tokens: s.tokens.map((t) => ({
       mint: t.mint, name: t.name, symbol: t.symbol, launched_at: t.launched_at, dex: t.dex, pool: t.pool,
     })),
+    news: news.map((n) => ({
+      title: n.title, url: n.url, source: n.source_name, posted_at: n.posted_at,
+      before_first_seconds: Math.round((first.getTime() - db.parse(n.posted_at).getTime()) / 1000),
+    })),
   };
 }
 
 function shape(
   day: Day, now: Date, rows: TokenRow[], a: Analysis, hour: [string, number], keep: number,
   blocklist: Blocklist, coverage: [string | null, string | null], dex: Record<string, number>, coinIds: number,
+  news: NewsChoice,
 ) {
   const [earliest, firstLive] = coverage;
   const start = db.dayStart(day);
@@ -151,10 +173,16 @@ function shape(
       first_dex: dex,
       with_coingecko_coin_id: coinIds,
       stories_kept: keep,
+      news: news.pick ? { rule: NEWS_METHOD, chosen_by: news.pick.chosen_by, chosen_at: news.pick.chosen_at } : null,
     },
     // Front page: the top stories whose name prints as a theme. Every story still counts in numbers.
-    stories: a.stories.filter((s) => s.theme).slice(0, keep).map((s, i) => storyJson(s, i + 1)),
+    stories: a.stories.filter((s) => s.theme).slice(0, keep).map((s, i) => storyJson(s, i + 1, news.links.get(s.root_key))),
   };
+}
+
+interface NewsChoice {
+  pick: { chosen_by: string; chosen_at: string } | null;
+  links: Map<string, db.NewsRow[]>;
 }
 
 /** Return [edition, analysis]. Throws NotReady for an incomplete day. */
@@ -167,6 +195,12 @@ export async function build(
   const hour = (await db.busiestHour(conn, day)) ?? ["00", 0];
   const dex = await db.firstDexCounts(conn, day);
   const coinIds = await db.withCoinId(conn, day);
-  const edition = shape(day, now ?? new Date(), rows, a, hour, keep, blocklist, [earliest, firstLive], dex, coinIds);
+  const links = new Map<string, db.NewsRow[]>();
+  for (const l of await db.newsLinks(conn, day)) {
+    if (!links.has(l.story_key)) links.set(l.story_key, []);
+    links.get(l.story_key)!.push({ url: l.url, title: l.title, source_name: l.source_name, posted_at: l.posted_at });
+  }
+  const news = { pick: await db.newsPick(conn, day), links };
+  const edition = shape(day, now ?? new Date(), rows, a, hour, keep, blocklist, [earliest, firstLive], dex, coinIds, news);
   return [edition, a];
 }

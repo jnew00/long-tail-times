@@ -141,3 +141,21 @@ describe("timeline", () => {
     }
   });
 });
+
+describe("news beside a story", () => {
+  it("lists the outlet's headline with a link and its timing, and marks it on the timeline", async () => {
+    fresh();
+    const e = JSON.parse(BODY);
+    const s = e.stories[0];
+    const posted = new Date(Date.parse(s.first_launch) + 120_000).toISOString().slice(0, 19) + "Z";
+    s.news = [{ title: "Outlet <reports> on " + s.theme, url: "https://news.example/a", source: "Outlet",
+      posted_at: posted, before_first_seconds: -120 }];
+    publish(JSON.stringify(e, null, 2));
+    const { text } = await get(`/edition/${e.edition_date}/story/1`);
+    expect(text).toContain('href="https://news.example/a"');
+    expect(text).toContain("Outlet &lt;reports&gt; on");
+    expect(text).toContain("Posted 2 minutes after the first of these tokens launched.");
+    expect(text).toContain('class="mark"');
+    expect((await get("/")).text).toContain("In the news");
+  });
+});

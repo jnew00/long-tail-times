@@ -1,10 +1,18 @@
 import type { FC } from "hono/jsx";
-import type { ArchiveEntry, Correction, Published, Story } from "./data.ts";
+import type { ArchiveEntry, Correction, News, Published, Story } from "./data.ts";
 import { Footer, Layout, Masthead } from "./layout.tsx";
 import { Timeline } from "./timeline.tsx";
 import { duration, hm, hms, longDate, n, pct, shortDate } from "./format.ts";
 
 const NAMES_SHOWN = 12;
+
+const posted = (x: News) => `${shortDate(x.posted_at.slice(0, 10))}, ${hm(x.posted_at)} UTC`;
+
+/** "Posted 2 hours 10 minutes before the first of these tokens launched." */
+function lag(seconds: number): string {
+  if (Math.abs(seconds) < 60) return "Posted within a minute of the first of these tokens.";
+  return `Posted ${duration(Math.abs(seconds))} ${seconds > 0 ? "before" : "after"} the first of these tokens launched.`;
+}
 
 const storyHref = (p: Published, s: Story) => `/edition/${p.edition.edition_date}/story/${s.rank}`;
 
@@ -28,6 +36,12 @@ export const Front: FC<{ p: Published }> = ({ p }) => {
             <p class="kicker">Lead story</p>
             <h2><a href={storyHref(p, lead)}>{lead.headline}</a></h2>
             <p class="summary">{summary(lead)}</p>
+            {lead.news?.[0] && (
+              <p class="in-news">
+                <span class="label">In the news</span> <a href={lead.news[0].url} rel="nofollow noopener">{lead.news[0].title}</a>
+                {" "}<span class="src">{lead.news[0].source ?? "unknown outlet"}, {posted(lead.news[0])}</span>
+              </p>
+            )}
             <dl class="bookends">
               <dt>First</dt>
               <dd>{label(lead.tokens[0].name, lead.tokens[0].symbol)}, {hm(lead.first_launch)} UTC</dd>
@@ -93,7 +107,27 @@ export const StoryPage: FC<{ p: Published; s: Story }> = ({ p, s }) => {
             {s.variants.length > NAMES_SHOWN && ` · and ${n(s.variants.length - NAMES_SHOWN)} more`}
           </p>
         )}
-        <Timeline times={s.tokens.map((t) => t.launched_at)} />
+        {s.news && s.news.length > 0 && (
+          <section class="news">
+            <h3>In the news</h3>
+            <ol>
+              {s.news.map((x) => (
+                <li>
+                  <a href={x.url} rel="nofollow noopener">{x.title}</a>
+                  <span class="src">{x.source ?? "unknown outlet"}, {posted(x)}. {lag(x.before_first_seconds)}</span>
+                </li>
+              ))}
+            </ol>
+            <p class="fine">
+              Headlines from CoinGecko's news feed that name this story's theme, chosen by a model to match the token names.
+              They are shown beside the tokens, not as their cause.
+            </p>
+          </section>
+        )}
+        <Timeline
+          times={s.tokens.map((t) => t.launched_at)}
+          marks={(s.news ?? []).map((x) => ({ at: x.posted_at, label: `${x.source ?? "news"}: ${x.title}` }))}
+        />
         <table class="tokens">
           <caption>All {n(s.tokens.length)} tokens, in launch order</caption>
           <thead>
@@ -172,6 +206,8 @@ export const Method: FC<{ p: Published | null }> = ({ p }) => {
             <dl class="facts">
               <dt>Counted</dt><dd>{m.unit}</dd>
               <dt>Near matches</dt><dd>{m.near_exact}</dd>
+              {m.themes && <><dt>Themes</dt><dd>{m.themes}</dd></>}
+              {m.news && <><dt>News</dt><dd>{m.news.rule}. Chosen by {m.news.chosen_by}.</dd></>}
               <dt>Ranking</dt><dd>{m.rank}</dd>
               <dt>Collection began</dt><dd>{m.collection_started.replace("T", " ").replace("Z", " UTC")}</dd>
               <dt>Blocklist SHA-256</dt><dd class="mono">{m.blocklist_sha256}</dd>

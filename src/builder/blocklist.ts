@@ -33,6 +33,16 @@ export class Blocklist {
     return new Blocklist(parse(text), await sha256Hex(text));
   }
 
+  /** A copy without one category's entries, apart from the terms in keep. */
+  except(category: string, keep: string[] = []): Blocklist {
+    const b = new Blocklist([], this.sha256);
+    const words = new Set(keep.map((t) => normalise(t)));
+    const stems = new Set(keep.map((t) => key(normalise(t))));
+    b.words = this.words.filter(([c, t]) => c !== category || words.has(t));
+    b.stems = this.stems.filter(([c, t]) => c !== category || stems.has(t));
+    return b;
+  }
+
   /** The first (category, term) matched in any text, or null. Each text is checked three
    * ways: quotation marks as spaces (Moon“Death”), quotation marks deleted
    * (as"sassination), and as display() shows it. */

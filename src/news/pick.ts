@@ -1,0 +1,68 @@
+/** Choose which saved headlines go beside the day's front-page stories, and save the choice
+ * in news_links before the edition is built. The model only chooses among candidates. */
+import type { Db } from "../db/types.ts";
+import type { Blocklist } from "../builder/blocklist.ts";
+import * as db from "../builder/db.ts";
+import { FRONT_PAGE_STORIES, analyse } from "../builder/edition.ts";
+import { candidates, newsTerm, NEWS_PER_STORY } from "./match.ts";
+
+export interface Candidate extends db.NewsRow {
+  id: number;
+}
+
+export interface StoryForPick {
+  rank: number;
+  root_key: string;
+  theme: string;
+  count: number;
+  names: [name: string, count: number][];
+  first_launch: string;
+  last_launch: string;
+  candidates: Candidate[];
+}
+
+/** Given the stories, return the chosen candidate ids per story rank and the model that chose. */
+export type Ask = (stories: StoryForPick[]) => Promise<{ model: string; picks: { rank: number; ids: number[] }[] }>;
+
+/** The front-page stories, as the builder ranks them, each with its candidate headlines. */
+export async function storiesForPick(conn: Db, day: db.Day, blocklist: Blocklist, keep = FRONT_PAGE_STORIES): Promise<StoryForPick[]> {
+  const a = analyse(await db.tokensForDay(conn, day), blocklist);
+  const news = await db.newsForDay(conn, day);
+  let id = 0;
+  return a.stories.filter((s) => s.theme).slice(0, keep).map((s, i) => ({
+    rank: i + 1,
+    root_key: s.root_key,
+    theme: s.theme!,
+    count: s.count,
+    names: s.variants.slice(0, 10).map((v) => [v.example, v.count] as [string, number]),
+    first_launch: db.iso(s.tokens[0].launched),
+    last_launch: db.iso(s.tokens[s.tokens.length - 1].launched),
+    candidates: candidates(news, newsTerm(s), blocklist).map((n) => ({ ...n, id: ++id })),
+  }));
+}
+
+/** Choose and save. Replaces an earlier choice for the day unless its edition is published
+ * (the database refuses that). Returns what was saved. */
+export async function pickNews(conn: Db, day: db.Day, blocklist: Blocklist, ask: Ask, keep = FRONT_PAGE_STORIES, now = new Date()) {
+  const stories = (await storiesForPick(conn, day, blocklist, keep)).filter((s) => s.candidates.length);
+  let model = "none (no candidates)";
+  const links: { story_key: string; urls: string[] }[] = [];
+  if (stories.length) {
+    const answer = await ask(stories);
+    model = answer.model;
+    for (const s of stories) {
+      const ids = new Set(answer.picks.filter((p) => p.rank === s.rank).flatMap((p) => p.ids));
+      const chosen = s.candidates.filter((c) => ids.has(c.id)).slice(0, NEWS_PER_STORY); // in posting order
+      if (chosen.length) links.push({ story_key: s.root_key, urls: chosen.map((c) => c.url) });
+    }
+  }
+  const candidateCount = stories.reduce((n, s) => n + s.candidates.length, 0);
+  await conn.batch([
+    conn.prepare("DELETE FROM news_links WHERE covers = ?").bind(day),
+    conn.prepare("DELETE FROM news_picks WHERE covers = ?").bind(day),
+    conn.prepare("INSERT INTO news_picks VALUES (?,?,?,?,?)").bind(day, model, db.iso(now), stories.length, candidateCount),
+    ...links.flatMap((l) => l.urls.map((url, i) =>
+      conn.prepare("INSERT INTO news_links VALUES (?,?,?,?)").bind(day, l.story_key, i + 1, url))),
+  ]);
+  return { model, stories: stories.length, candidates: candidateCount, links };
+}
