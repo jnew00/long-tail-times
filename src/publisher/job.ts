@@ -1,21 +1,23 @@
 /** The daily publish job, one step per run: anchor editions still waiting for a memo, then
  * take the oldest unpublished complete day through the is_nsfw checks, the news choice, the
- * build and the validator, store its JSON in R2 and its row in D1, and anchor it. Every run
+ * follow-up checks, the build and the validator, store its JSON in R2 and its row in D1, and
+ * anchor it. Every run
  * starts from what the database holds, so a run that stops part-way is finished by the next. */
 import type { Db } from "../db/types.ts";
 import { sha256Hex, type Blocklist } from "../builder/blocklist.ts";
 import * as db from "../builder/db.ts";
-import { FIRST_EDITION_DAY, FRONT_PAGE_STORIES, NotReady, build, checkKeep, checkReady } from "../builder/edition.ts";
+import { COMPARE_DAYS, FIRST_EDITION_DAY, FRONT_PAGE_STORIES, NotReady, analyse, build, checkKeep, checkReady, storyCounts } from "../builder/edition.ts";
 import { validate } from "../builder/validate.ts";
 import type { Api, Options } from "../collector/feed.ts";
 import { pickNews, type Ask } from "../news/pick.ts";
 import { bodyKey } from "../site/data.ts";
+import * as followup from "./followup.ts";
 import { check, unchecked } from "./nsfw.ts";
 import { anchor, memoText, type Rpc, type Signer } from "./solana.ts";
 
 const LEASE_MS = 14 * 60_000; // a scheduled run lasts at most 15 minutes
 const NSFW_PER_RUN = 1500; // token info calls per run, about 4 minutes at 3 at a time
-const NEWS_GRACE_MS = 3 * 3600_000; // after the day ends, keep retrying a failed news choice this long
+const NEWS_GRACE_MS = 3 * 3600_000; // after the day ends, keep retrying a failed news choice or follow-up this long
 
 /** Where edition bodies go: R2Bucket satisfies this. */
 export interface Store {
@@ -77,6 +79,19 @@ async function anchorPending(d: Deps, log: (l: string) => void): Promise<void> {
   }
 }
 
+/** Save the story counts of earlier published days that have none: the editions from before
+ * counts were saved. Counted as the builder groups those days now. */
+async function ensureCounts(d: Deps, day: db.Day, log: (l: string) => void): Promise<void> {
+  for (let i = 1; i <= COMPARE_DAYS; i++) {
+    const covers = db.addDays(day, -i);
+    if (!(await db.editionRow(d.db, covers))) break;
+    if ((await db.storyCounts(d.db, covers)).size) continue;
+    const a = analyse(await db.tokensForDay(d.db, covers), d.blocklist, await db.nsfwHidden(d.db));
+    await db.saveStoryCounts(d.db, covers, storyCounts(a.stories));
+    log(`${covers}: saved the counts of ${a.stories.length} stories`);
+  }
+}
+
 /** One run. Returns a line saying what it did or what it waits for. */
 export async function runOnce(d: Deps): Promise<string> {
   const now = d.now?.() ?? new Date();
@@ -94,6 +109,8 @@ export async function runOnce(d: Deps): Promise<string> {
       if (e instanceof NotReady) return `${day}: waiting (${e.message})`;
       throw e;
     }
+
+    await ensureCounts(d, day, log);
 
     // is_nsfw for every token that could be shown. A flag can move other stories up, so
     // check again until nothing that could be shown is unchecked.
@@ -134,7 +151,18 @@ export async function runOnce(d: Deps): Promise<string> {
       }
     }
 
-    const [edition] = await build(d.db, day, d.blocklist, keep, now);
+    // The follow-up: the lead of the edition before, looked up again. Past the grace period
+    // an unfinished follow-up is left out.
+    if (d.cg) {
+      const f = await followup.check(d.db, d.store, d.cg, day, { ...d.fetchOptions, now: () => d.now?.() ?? new Date() });
+      if (f) log(`${day}: follow-up checked ${f.saved} pools, ${f.left} left`);
+      if (f && f.left > 0) {
+        if (now.getTime() < db.parse(db.dayBounds(day)[1]).getTime() + NEWS_GRACE_MS) return `${day}: follow-up has ${f.left} pools left to check next run`;
+        log(`${day}: follow-up still unfinished; publishing without it`);
+      }
+    }
+
+    const [edition, analysis] = await build(d.db, day, d.blocklist, keep, now);
     const problems = await validate(d.db, edition, d.blocklist, keep, true);
     if (problems.length) {
       for (const p of problems.slice(0, 20)) log(`${day}: ${p}`);
@@ -164,6 +192,7 @@ export async function runOnce(d: Deps): Promise<string> {
     }
     const sha = await sha256Hex(published);
     const kept = JSON.parse(published);
+    await db.saveStoryCounts(d.db, day, storyCounts(analysis.stories));
     await d.db.prepare("INSERT INTO editions (covers, edition_date, edition_number, lead, sha256, signature, published_at) VALUES (?,?,?,?,?,NULL,?)")
       .bind(day, kept.edition_date, kept.edition_number, kept.stories[0]?.headline ?? null, sha, db.iso(now)).run();
     log(`${day}: published ${label}, sha256 ${sha}`);

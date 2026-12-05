@@ -1,9 +1,9 @@
 import type { FC } from "hono/jsx";
-import type { ArchiveEntry, Correction, News, Published, Story } from "./data.ts";
+import { type ArchiveEntry, type Correction, type Edition, type News, type Published, type Story } from "./data.ts";
 import { Footer, Layout, Masthead } from "./layout.tsx";
 import { Timeline } from "./timeline.tsx";
 import { Dial, SIGNALS, storyHours, tokensPerTrack } from "./dial.tsx";
-import { duration, hm, hms, longDate, n, pct, shortDate, shortDuration } from "./format.ts";
+import { dayMonth, duration, hm, hms, longDate, n, pct, shortDate, shortDuration } from "./format.ts";
 
 const NAMES_SHOWN = 12;
 
@@ -17,10 +17,23 @@ function lag(seconds: number): string {
 
 const storyHref = (p: Published, s: Story) => `/edition/${p.edition.edition_date}/story/${s.rank}`;
 
-/** Two sentences of times only, from the story's validated fields. */
-const summary = (s: Story) =>
+/** Sentences of times and counts only, from the story's validated fields. */
+const summary = (s: Story, e: Edition) =>
   `The first launched at ${hm(s.first_launch)} UTC and the latest at ${hm(s.last_launch)} UTC. ` +
-  `The middle 80 percent launched within ${duration(s.span80_seconds)} of each other.`;
+  (s.half_start && s.half_end ? `The shortest stretch holding half of them ran from ${hm(s.half_start)} to ${hm(s.half_end)} UTC. ` : "") +
+  `The middle 80 percent launched within ${duration(s.span80_seconds)} of each other.` +
+  (e.compared?.length && s.days_running
+    ? s.previous
+      ? ` This is day ${s.days_running}${e.regulars?.includes(s) ? " or later" : ""} running as a story; the day before it had ${n(s.previous.count)} tokens.`
+      : " It was not a story the day before."
+    : "");
+
+/** How a story stands against the day before: "New", or "Day 3" and that day's count. */
+const Run: FC<{ s: Story; e: Edition }> = ({ s, e }) => {
+  if (!e.compared?.length || !s.days_running) return null;
+  if (!s.previous) return <p class="run"><span class="chip new" title="Not a story the day before">New</span></p>;
+  return <p class="run"><span class="chip">Day {s.days_running}</span> {n(s.previous.count)} the day before</p>;
+};
 
 const label = (name: string | null, symbol: string | null) => `${name ?? "unnamed"}${symbol ? ` (${symbol})` : ""}`;
 
@@ -53,6 +66,7 @@ export const Front: FC<{ p: Published }> = ({ p }) => {
   const leftOut = e.filtered.blocklisted + (e.filtered.nsfw ?? 0) + e.filtered.unnamed;
   const hourly = num.hourly_utc;
   const perTrack = tokensPerTrack(e.stories);
+  const f = e.followup;
   const rimNote = hourly ? "the red rim, all launches per hour" : `the red rim, tokens in these ${e.stories.length} stories per hour`;
   const dialLabel = `The day's stories as sprays of tracks from the centre, 00:00 at the top, each aimed at the story's busiest hour, one track per ${perTrack} tokens; ${rimNote}.`;
   return (
@@ -66,6 +80,7 @@ export const Front: FC<{ p: Published }> = ({ p }) => {
             {lead
               ? <h2 class="lead-head"><a href={storyHref(p, lead)}>{lead.headline}</a></h2>
               : <h2 class="lead-head">No theme reached {e.method.min_story_tokens} tokens.</h2>}
+            {lead && <Run s={lead} e={e} />}
             {hourly
               ? <a class="busiest" href="#hours">Busiest {hh(busy)}–{hh(busy + 1)} UTC</a>
               : <p class="busiest">Busiest {hh(busy)}–{hh(busy + 1)} UTC</p>}
@@ -90,12 +105,37 @@ export const Front: FC<{ p: Published }> = ({ p }) => {
             {rest.map((s, i) => (
               <li class={i % Math.ceil(rest.length / 2) === 0 ? "top" : undefined} data-rank={s.rank}>
                 <h3><a href={storyHref(p, s)}>{s.headline}</a></h3>
+                <Run s={s} e={e} />
                 {s.news?.[0]
                   ? <Wire x={s.news[0]} theme={s.theme} small />
                   : s.window_minutes < BRIEF_MINUTES && <p class="span">{hm(s.first_launch)}–{hm(s.last_launch)} UTC</p>}
               </li>
             ))}
           </ol>
+        )}
+        {e.regulars && e.regulars.length > 0 && (
+          <section class="regulars" aria-label="Regulars">
+            <h2>Regulars <span>stories on {e.regulars[0].days_running} days running or more</span></h2>
+            <ul>
+              {e.regulars.map((s) => (
+                <li>
+                  <a href={storyHref(p, s)}>{s.theme}</a> <span class="now">{n(s.count)}</span>
+                  {s.previous && <span class="was">{n(s.previous.count)} the day before</span>}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        {f && (
+          <section class="followup" aria-label="Follow-up">
+            <h2>Follow-up <span>the lead of No. {f.edition_number}, a day later</span></h2>
+            <p class="figure"><b>{n(f.tokens_with_pool_over)}</b> of {n(f.tokens)}</p>
+            <p class="text">
+              tokens named for <a href={`/edition/${f.edition_date}/story/1`}>{f.theme}</a>, launched on {dayMonth(f.covers)}, had a
+              pool holding more than ${n(f.threshold_usd)} when checked at {hm(f.checked_at)} UTC on {dayMonth(f.checked_at.slice(0, 10))}.
+              <span class="fine"> {n(f.pools_checked)} pools checked.</span>
+            </p>
+          </section>
         )}
         <dl class="tallies">
           <div><dt>stories of {e.method.min_story_tokens} or more</dt><dd>{n(num.stories)}</dd></div>
@@ -118,10 +158,10 @@ export const StoryPage: FC<{ p: Published; s: Story }> = ({ p, s }) => {
   const e = p.edition;
   return (
     <Layout title={`${s.headline} The Long Tail Times`} description={s.headline}>
-      <Masthead p={p} compact note={`Story ${s.rank} of ${e.stories.length}`} />
+      <Masthead p={p} compact note={e.regulars?.includes(s) ? "Regular" : `Story ${s.rank} of ${e.stories.length}`} />
       <main class="story" style={`--c:${SIGNALS[s.rank - 1] ?? "var(--steel)"}`}>
         <h1>{s.headline}</h1>
-        <p class="summary">{summary(s)}</p>
+        <p class="summary">{summary(s, e)}</p>
         {s.variants.length > 1 && (
           <p class="spellings">
             {s.word ? "Names in this story: " : "Spellings: "}
@@ -214,6 +254,16 @@ export const Method: FC<{ p: Published | null }> = ({ p }) => {
           Stories are ranked by token count.
         </p>
         <p>
+          The time in a headline is the shortest span that holds half of the story's tokens. Editions No. 1 to 3 gave the time
+          from the first launch to the last. Each story is also set against the day before: New means it was not a story then,
+          and Day 2 or later counts the days running that it has been one. A story on 4 days running moves to the regulars strip.
+        </p>
+        <p>
+          The follow-up looks again at the lead story of the edition before. While the new edition is being published, each of
+          that story's tokens' pools is looked up on CoinGecko, and a token counts when one of its pools holds more than $5,000.
+          A launchpad pool that nobody has traded already reports about $1,000 to $3,000, so the line sits above that.
+        </p>
+        <p>
           Headlines state counts, themes and times only. Before an edition is published, a validator rebuilds it from the database
           and re-counts every number with its own queries. An edition that fails is not published. Names on a blocklist of slurs,
           sexual terms, violence and death are left out before anything is shown.
@@ -232,6 +282,9 @@ export const Method: FC<{ p: Published | null }> = ({ p }) => {
               {m.death_names && <><dt>Deaths</dt><dd>{m.death_names}.</dd></>}
               {m.nsfw && <><dt>NSFW flag</dt><dd>{m.nsfw}.</dd></>}
               {m.news && <><dt>News</dt><dd>{m.news.rule}. Chosen by {m.news.chosen_by}.</dd></>}
+              {m.headline_window && <><dt>Headline time</dt><dd>{m.headline_window}.</dd></>}
+              {m.compare && <><dt>Day to day</dt><dd>{m.compare}.</dd></>}
+              {m.followup && <><dt>Follow-up</dt><dd>{m.followup}.</dd></>}
               <dt>Ranking</dt><dd>{m.rank}</dd>
               <dt>Collection began</dt><dd>{m.collection_started.replace("T", " ").replace("Z", " UTC")}</dd>
               <dt>Blocklist SHA-256</dt><dd class="mono">{m.blocklist_sha256}</dd>

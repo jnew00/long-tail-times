@@ -24,7 +24,7 @@ export function render(edition: Edition, analysis: Analysis, top: number): strin
   for (const s of analysis.stories.slice(0, top)) {
     const first = s.tokens[0].launched;
     const last = s.tokens[s.tokens.length - 1].launched;
-    const minutes = headline.windowMinutes(first, last);
+    const minutes = headline.halfWindow(s.tokens.map((t) => t.launched)).minutes;
     const line = s.theme
       ? headline.write(s.count, s.theme, minutes)
       : `no printable theme, kept off the front page (most common name: ${s.variants[0].example})`;

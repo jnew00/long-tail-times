@@ -19,7 +19,9 @@ sell depth, wallet).
   `*.db-journal` are not.
 - The editorial rules are requirements, not style notes:
   - Headlines state counts, themes and times only. No causes, quotes or
-    predictions. Template: "N tokens named for THEME launched in WINDOW."
+    predictions. Template: "N tokens named for THEME launched, half within WINDOW."
+    WINDOW is the shortest span holding half of the story's tokens. Editions No. 1
+    to 3 used "launched in WINDOW", first launch to last.
   - A story may show news headlines about its theme from the saved `/news`
     feed: the outlet's own headline, linked and credited, with its posting time
     and the time between it and the tokens. Our own text never says the news

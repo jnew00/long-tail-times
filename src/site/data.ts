@@ -20,6 +20,13 @@ export interface Story {
   window_minutes: number;
   headline: string;
   span80_seconds: number;
+  // From No. 4: the shortest span holding half the tokens (the headline's time), and the
+  // comparison with earlier days.
+  half_start?: string;
+  half_end?: string;
+  half_window_minutes?: number;
+  days_running?: number;
+  previous?: { covers: string; count: number } | null;
   variants: { key: string; count: number; example: string }[];
   tokens: Token[];
   news?: News[];
@@ -32,6 +39,20 @@ export interface News {
   source: string | null;
   posted_at: string;
   before_first_seconds: number;
+}
+
+/** The lead story of the edition before, looked up again a day later. */
+export interface Followup {
+  covers: string;
+  edition_date: string;
+  edition_number: number;
+  theme: string;
+  headline: string;
+  tokens: number;
+  pools_checked: number;
+  tokens_with_pool_over: number;
+  threshold_usd: number;
+  checked_at: string;
 }
 
 export interface Edition {
@@ -60,6 +81,9 @@ export interface Edition {
     news?: { rule: string; chosen_by: string; chosen_at: string } | null;
     death_names?: string;
     nsfw?: string;
+    headline_window?: string;
+    compare?: string;
+    followup?: string;
     blocklist_sha256: string;
     collection_started: string;
     first_live_poll: string | null;
@@ -67,7 +91,14 @@ export interface Edition {
     with_coingecko_coin_id: number;
   };
   stories: Story[];
+  // From No. 4. compared: the earlier days the stories were compared with, nearest first.
+  compared?: string[];
+  followup?: Followup | null;
+  regulars?: Story[];
 }
+
+/** Every story with a page: the front-page list, then the regulars. */
+export const allStories = (e: Edition): Story[] => [...e.stories, ...(e.regulars ?? [])];
 
 export interface Published {
   edition: Edition;

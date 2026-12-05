@@ -4,7 +4,7 @@ import { type Edition, build } from "../../src/builder/edition.ts";
 import { checkHeadline, validate } from "../../src/builder/validate.ts";
 import { DAY, type TestDb, loadBlocklist, memoryDb } from "./support.ts";
 
-const GOOD = "294 tokens named for GLOVA launched in 14 hours 35 minutes.";
+const GOOD = "294 tokens named for GLOVA launched, half within 14 hours 35 minutes.";
 
 describe("checkHeadline", () => {
   afterEach(() => {
@@ -14,8 +14,8 @@ describe("checkHeadline", () => {
 
   it("template passes", () => {
     expect(checkHeadline(GOOD, 294, "GLOVA", 875)).toEqual([]);
-    expect(checkHeadline("6 tokens named for GTA 6 launched in 1 hour.", 6, "GTA 6", 60)).toEqual([]);
-    expect(checkHeadline("6 tokens named for in launched in 7 minutes.", 6, "in", 7)).toEqual([]);
+    expect(checkHeadline("6 tokens named for GTA 6 launched, half within 1 hour.", 6, "GTA 6", 60)).toEqual([]);
+    expect(checkHeadline("6 tokens named for in launched, half within 7 minutes.", 6, "in", 7)).toEqual([]);
   });
 
   it("anything but the template is rejected", () => {
@@ -23,7 +23,7 @@ describe("checkHeadline", () => {
       GOOD.replace("294", "295"), // wrong count
       "-" + GOOD, // signed
       GOOD.replace("14 hours", ".14 hours"), // fractional
-      "294 tokens named for GLOVA launched in 35 hours 14 minutes.", // swapped
+      "294 tokens named for GLOVA launched, half within 35 hours 14 minutes.", // swapped
       GOOD.slice(0, -1) + ", up 12 on the day.", // extra number
       GOOD.slice(0, -1) + ". A trillion followed.", // number word
       "294 tokens named for GLOVA will launch in 14 hours 35 minutes. Insiders coordinated the pump.",
@@ -47,7 +47,7 @@ describe("checkHeadline", () => {
 
   it("rejects a theme that reads as prose", () => {
     const theme = "GLOVA. Prices will double. More GLOVA";
-    const text = `6 tokens named for ${theme} launched in 7 minutes.`;
+    const text = `6 tokens named for ${theme} launched, half within 7 minutes.`;
     expect(checkHeadline(text, 6, theme, 7)).toContain("theme does not print as a single name");
   });
 
@@ -101,6 +101,9 @@ describe("validate", () => {
       },
       "variant count": (e) => { e.stories[0].variants[0].count = 999999; },
       "span80": (e) => { e.stories[0].span80_seconds = 999999; },
+      "half window": (e) => { e.stories[0].half_window_minutes += 1; },
+      "days running": (e) => { e.stories[0].days_running = 2; },
+      "follow-up invented": (e) => { e.followup = { covers: "2026-12-02", tokens: 5, tokens_with_pool_over: 5 }; },
       "tokens_seen": (e) => { e.numbers.tokens_seen += 1; },
       "busiest hour": (e) => { e.numbers.busiest_hour_utc.tokens = 1; },
       "hourly moved": (e) => { const h = e.numbers.hourly_utc; h[0] += 1; h[1] -= 1; },

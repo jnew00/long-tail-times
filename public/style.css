@@ -237,8 +237,8 @@ h1, h2, h3, p { margin: 0; text-wrap: balance; }
 .masthead.compact .ornament { height: 64px; width: 240px; }
 
 /* The event: the day's count beside its display */
-.event { position: relative; height: 596px; }
-.tally { position: relative; z-index: 1; width: 352px; padding-top: 34px; }
+.event { position: relative; min-height: 596px; }
+.tally { position: relative; z-index: 1; width: 352px; padding: 34px 0 12px; }
 .count { font-weight: 800; }
 .count .figure { display: block; font: 800 131px/104px var(--semi); letter-spacing: -0.01em; color: var(--yellow); margin-left: -4px; }
 .count .unit { display: block; margin-top: 12px; font: 800 73px/66px var(--semi); text-transform: uppercase; letter-spacing: 0.01em; color: var(--cream); }
@@ -248,7 +248,7 @@ h1, h2, h3, p { margin: 0; text-wrap: balance; }
 .lead-head { margin-top: 14px; font: 600 35px/37px var(--text); letter-spacing: -0.005em; color: var(--cream); text-wrap: pretty; }
 .lead-head a { text-decoration: none; }
 .busiest {
-  display: block; width: 350px; margin: 31px 0 0 2px; height: 51px; padding: 0 0 0 16px; text-align: center;
+  display: block; width: 350px; margin: 22px 0 0 2px; height: 51px; padding: 0 0 0 16px; text-align: center;
   border: 2px solid var(--lemon); border-radius: 6px;
   font: 600 31.5px/40px var(--semi); letter-spacing: 0.015em; color: var(--lemon); text-decoration: none; white-space: nowrap;
 }
@@ -342,6 +342,32 @@ a.busiest:hover { background: rgb(255 210 58 / 0.12); }
 .stories h3 { font: 600 25px/25px var(--text); letter-spacing: 0.004em; color: var(--cream); }
 .stories h3 a { text-decoration: none; }
 .stories .span { margin-top: 6px; font: 400 20px/1 var(--mono); color: var(--cream); }
+
+/* A story against the day before */
+.run { margin-top: 5px; font: 500 14px/18px var(--text); color: var(--steel); }
+.run .chip {
+  display: inline-block; margin-right: 5px; padding: 0 6px; border: 1px solid var(--ice); border-radius: 3px;
+  font: 400 12px/16px var(--mono); letter-spacing: 0.05em; text-transform: uppercase; color: var(--ice); vertical-align: 1px;
+}
+.run .chip.new { border-color: var(--yellow); color: var(--yellow); }
+.tally .run { margin-top: 10px; font-size: 15px; }
+
+/* Regulars and the follow-up */
+.regulars, .followup { margin: 0 -12px; padding: 10px 16px 14px; border-top: 1px solid var(--rule-strong); }
+.regulars h2, .followup h2 { font: 400 15px/1.2 var(--mono); color: var(--ice); }
+.regulars h2 span, .followup h2 span { color: var(--steel); }
+.regulars h2 span::before, .followup h2 span::before { content: "· "; }
+.regulars ul { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 34px; margin: 8px 0 0; padding: 0; }
+.regulars li { font: 600 22px/28px var(--text); color: var(--cream); white-space: nowrap; }
+.regulars li a { text-decoration: none; }
+.regulars .now { margin-left: 4px; font: 500 20px/28px var(--mono); color: var(--yellow); }
+.regulars .was { margin-left: 8px; font: 500 14px/28px var(--text); color: var(--steel); }
+.followup { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 30px; align-items: center; }
+.followup h2 { grid-column: 1 / -1; margin-bottom: 6px; }
+.followup .figure { font: 800 38px/62px var(--semi); letter-spacing: 0.005em; color: var(--cream); white-space: nowrap; }
+.followup .figure b { font-size: 64px; color: var(--yellow); }
+.followup .text { max-width: 31em; font: 500 21px/1.25 var(--text); color: var(--cream); text-wrap: pretty; }
+.followup .text .fine { font-size: 15px; white-space: nowrap; }
 
 /* The day in numbers */
 .tallies { display: flex; margin: 0 -12px; padding: 14px 0 26px; border-top: 1px solid var(--rule-strong); }
@@ -444,7 +470,7 @@ html { overflow-x: clip; }
 
 /* Below the cover's width the event stacks: count, then the display, then the rest. */
 @media (max-width: 959px) {
-  .event { height: auto; }
+  .event { min-height: 0; }
   .tally { width: auto; padding-top: 24px; }
   .dial { position: relative; right: auto; width: calc(100% + 24px); max-width: 640px; margin: 8px auto 0; left: -12px; }
   .busiest { width: auto; max-width: 350px; }
@@ -482,6 +508,13 @@ html { overflow-x: clip; }
   .wires .wire + .wire { padding: 12px 4px 0; }
   .stories { padding: 6px 4px 8px; }
   .stories h3 { font-size: 21px; line-height: 1.12; }
+  .regulars, .followup { margin-left: -4px; margin-right: -4px; padding-left: 8px; padding-right: 8px; }
+  .regulars li { font-size: 19px; }
+  .regulars .was { display: block; margin: -4px 0 4px; line-height: 18px; }
+  .followup { grid-template-columns: 1fr; }
+  .followup .figure { font-size: 30px; line-height: 1.1; }
+  .followup .figure b { font-size: 48px; }
+  .followup .text { margin-top: 6px; font-size: 18px; }
   .tallies dd { font-size: 48px; line-height: 1.05; }
   .tallies .copied dd { font-size: 36px; }
   .tallies dt { font-size: 17px; white-space: normal; }

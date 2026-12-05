@@ -1,7 +1,7 @@
 /** The Long Tail Times site: pages rendered from published editions in D1. */
 import { Hono } from "hono";
 import type { Db } from "../db/types.ts";
-import { archive, byDate, corrections, latest, type Store } from "./data.ts";
+import { allStories, archive, byDate, corrections, latest, type Store } from "./data.ts";
 import { Archive, Corrections, Front, Method, NotFound, StoryPage } from "./pages.tsx";
 
 type Env = { Bindings: { DB: Db; EDITIONS: Store } };
@@ -32,7 +32,7 @@ app.get("/edition/:file", async (c) => {
 app.get("/edition/:date/story/:rank", async (c) => {
   const day = c.req.param("date");
   const p = DAY.test(day) ? await byDate(c.env.DB, c.env.EDITIONS, day) : null;
-  const s = p?.edition.stories.find((x) => String(x.rank) === c.req.param("rank"));
+  const s = p && allStories(p.edition).find((x) => String(x.rank) === c.req.param("rank"));
   if (!p || !s) return c.notFound();
   c.header("Cache-Control", LONG);
   return c.html(<StoryPage p={p} s={s} />);

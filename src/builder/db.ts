@@ -229,6 +229,51 @@ export async function nsfwChecks(db: Db, pairs: [string, string][]): Promise<Map
   return out;
 }
 
+/** story -> token count for one day's saved stories; empty when the day has none saved. */
+export async function storyCounts(db: Db, day: Day): Promise<Map<string, number>> {
+  const rows = await all<{ story: string; count: number }>(db, "SELECT story, count FROM story_counts WHERE covers = ?", day);
+  return new Map(rows.map((r) => [r.story, r.count]));
+}
+
+/** Save a day's story counts. Rows already saved stand. */
+export async function saveStoryCounts(db: Db, day: Day, counts: Map<string, number>): Promise<void> {
+  const rows = [...counts];
+  const step = Math.floor(CHUNK / 3);
+  const statements = [];
+  for (let i = 0; i < rows.length; i += step) {
+    const chunk = rows.slice(i, i + step);
+    statements.push(db.prepare(`INSERT OR IGNORE INTO story_counts (covers, story, count) VALUES ${chunk.map(() => "(?,?,?)").join(",")}`)
+      .bind(...chunk.flatMap(([story, count]) => [day, story, count])));
+  }
+  if (statements.length) await db.batch(statements);
+}
+
+export interface FollowupRow {
+  about: Day;
+  theme: string;
+  headline: string;
+  tokens: number;
+  completed_at: string | null;
+}
+
+export function followup(db: Db, day: Day): Promise<FollowupRow | null> {
+  return first(db, "SELECT about, theme, headline, tokens, completed_at FROM followups WHERE covers = ?", day);
+}
+
+/** What the follow-up checks found: [pools checked, tokens checked, tokens with a pool above usd, last check]. */
+export async function followupCounts(db: Db, day: Day, usd: number): Promise<[number, number, number, string | null]> {
+  const r = (await first<{ pools: number; tokens: number; last: string | null }>(db,
+    "SELECT COUNT(*) AS pools, COUNT(DISTINCT mint) AS tokens, MAX(checked_at) AS last FROM followup_pools WHERE covers = ?", day))!;
+  const over = (await first<{ c: number }>(db,
+    "SELECT COUNT(DISTINCT mint) AS c FROM followup_pools WHERE covers = ? AND reserve_in_usd > ?", day, usd))!;
+  return [r.pools, r.tokens, over.c, r.last];
+}
+
+/** The published edition for a covered day: its date, number and lead headline. */
+export function editionRow(db: Db, day: Day): Promise<{ edition_date: string; edition_number: number; lead: string | null } | null> {
+  return first(db, "SELECT edition_date, edition_number, lead FROM editions WHERE covers = ?", day);
+}
+
 export function newsPick(db: Db, day: Day): Promise<{ chosen_by: string; chosen_at: string; stories_kept: number | null } | null> {
   return first(db, "SELECT chosen_by, chosen_at, stories_kept FROM news_picks WHERE covers = ?", day);
 }

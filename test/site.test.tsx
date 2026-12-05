@@ -142,6 +142,34 @@ describe("timeline", () => {
   });
 });
 
+describe("day to day", () => {
+  it("shows each story against the day before, the regulars with their own pages, and the follow-up", async () => {
+    fresh();
+    const e = JSON.parse(BODY);
+    e.compared = ["2026-12-02"];
+    e.stories[0].days_running = 2;
+    e.stories[0].previous = { covers: "2026-12-02", count: 1234 };
+    e.stories[1].days_running = 1;
+    e.stories[1].previous = null;
+    const regular = { ...e.stories.pop(), days_running: 4, previous: { covers: "2026-12-02", count: 77 } };
+    regular.rank = e.stories.length + 1;
+    e.regulars = [regular];
+    e.followup = { covers: "2026-12-02", edition_date: "2026-12-03", edition_number: 1, theme: "Warren", headline: "x", tokens: 1562,
+      pools_checked: 1800, tokens_with_pool_over: 21, threshold_usd: 5000, checked_at: "2026-12-04T00:12:00Z" };
+    publish(JSON.stringify(e, null, 2));
+    const { text } = await get("/");
+    expect(text).toContain('<span class="chip">Day 2</span> 1,234 the day before');
+    expect(text).toContain('<span class="chip new" title="Not a story the day before">New</span>');
+    expect(text).toContain("stories on 4 days running or more");
+    expect(text).toContain(`<a href="/edition/2026-12-04/story/${regular.rank}">${regular.theme}</a>`);
+    expect(text).toContain("<b>21</b> of 1,562");
+    expect(text).toContain("more than $5,000 when checked at 00:12 UTC on 4 December");
+    const page = await get(`/edition/2026-12-04/story/${regular.rank}`);
+    expect(page.status).toBe(200);
+    expect(page.text).toContain("day 4 or later running as a story; the day before it had 77 tokens.");
+  });
+});
+
 describe("news beside a story", () => {
   it("lists the outlet's headline with a link and its timing, and marks it on the timeline", async () => {
     fresh();

@@ -4,7 +4,7 @@
  * 1. The whole edition is rebuilt from a fresh read and compared field by field, so no
  *    value can be altered or added without detection.
  * 2. Independent SQL checks re-derive the numbers a reader sees (tokens seen, busiest hour,
- *    each story's count, first and last launch, every token row) without the grouping
+ *    each story's count, first and last launch, the span holding half its tokens, every token row) without the grouping
  *    code, plus the editorial checks: exact headline template, no quotation marks,
  *    nothing that fails the blocklist.
  *
@@ -15,19 +15,19 @@
 import type { Db } from "../db/types.ts";
 import { deathWords, namesBlocklist, type Blocklist } from "./blocklist.ts";
 import * as db from "./db.ts";
-import { ATTRIBUTION, FIRST_EDITION_DAY, FRONT_PAGE_STORIES, build } from "./edition.ts";
+import { ATTRIBUTION, COMPARE_DAYS, FIRST_EDITION_DAY, FOLLOWUP_USD, FRONT_PAGE_STORIES, REGULARS_SHOWN, REGULAR_DAYS, build } from "./edition.ts";
 import * as headline from "./headline.ts";
 import { near } from "./group.ts";
 import { NEWS_PER_STORY, candidates, mentions, newsTerm, printable } from "../news/match.ts";
 import { reportsDeath } from "./edition.ts";
 import { hasQuotation, key, normalise, printableTheme } from "./normalise.ts";
-import { ValueError, eq, int, isDict, repr } from "./py.ts";
+import { ValueError, commas, eq, int, isDict, repr } from "./py.ts";
 import { RE_DECIMAL, cmp } from "./unicode.ts";
 
 const D = RE_DECIMAL;
 // Python's PRINTED, with re's Unicode \d and "." (anything but a newline).
 const PRINTED = new RegExp(
-  `^(?<count>[1-9]${D}{0,2}(?:,${D}{3})*) tokens named for (?<theme>[^\\n]+) launched in ` +
+  `^(?<count>[1-9]${D}{0,2}(?:,${D}{3})*) tokens named for (?<theme>[^\\n]+) launched, half within ` +
     `(?:(?<hours>[1-9]${D}*) hours?)?(?: (?=${D}))?(?:(?<minutes>[1-9]${D}*) minutes?)?\\.$`,
   "u",
 );
@@ -150,8 +150,12 @@ export async function validate(
   }
   if (deathWords(blocklist).hit(n.most_copied?.name)) p.push("most_copied name has a death word, printed without news");
   try {
-    p.push(...(await checkStories(conn, day, at(edition, "stories"), blocklist)));
-    if (requireNsfw) p.push(...(await checkNsfw(conn, at(edition, "stories"))));
+    const stories = list(at(edition, "stories"));
+    const regulars = list(at(edition, "regulars"));
+    p.push(...(await checkStories(conn, day, [...stories, ...regulars], blocklist, stories.length)));
+    p.push(...(await checkCompared(conn, day, at(edition, "compared"), stories, regulars)));
+    p.push(...(await checkFollowup(conn, day, at(edition, "followup"))));
+    if (requireNsfw) p.push(...(await checkNsfw(conn, [...stories, ...regulars])));
   } catch (e) {
     if (e instanceof Malformed) p.push(`malformed story: ${e.message}`);
     else if (e instanceof TypeError) p.push(`malformed story: TypeError(${repr(e.message)})`);
@@ -175,7 +179,80 @@ async function checkNsfw(conn: Db, stories: unknown): Promise<string[]> {
   return p.slice(0, 50);
 }
 
-async function checkStories(conn: Db, day: db.Day, stories: unknown, full: Blocklist): Promise<string[]> {
+/** The day-over-day fields, from the saved story counts alone: which earlier days were
+ * compared, each story's days running and its count the day before, and that the regulars
+ * strip holds the stories on REGULAR_DAYS days running and the front-page list none of them. */
+async function checkCompared(conn: Db, day: db.Day, compared: unknown, stories: unknown[], regulars: unknown[]): Promise<string[]> {
+  const p: string[] = [];
+  const days: db.Day[] = [];
+  const saved: Map<unknown, number>[] = [];
+  for (let i = 1; i <= COMPARE_DAYS; i++) {
+    const d = db.addDays(day, -i);
+    if (d < FIRST_EDITION_DAY) break;
+    const { results } = await conn.prepare("SELECT story, count FROM story_counts WHERE covers = ?").bind(d).all<{ story: string; count: number }>();
+    if (!results.length) break;
+    days.push(d);
+    saved.push(new Map(results.map((r) => [r.story, r.count])));
+  }
+  if (!eq(compared, days)) p.push(`compared ${repr(compared)} != the earlier days with saved counts ${repr(days)}`);
+  if (regulars.length > REGULARS_SHOWN) p.push(`${regulars.length} regulars, more than ${REGULARS_SHOWN}`);
+  for (const [s, regular] of [...stories.map((x) => [x, false] as const), ...regulars.map((x) => [x, true] as const)]) {
+    const label = `story ${repr(at(s, "rank"))} (${repr(at(s, "theme"))})`;
+    const id = at(s, "id");
+    if (id !== (at(s, "word") ?? at(list(at(s, "variants"))[0], "key"))) p.push(`${label}: id ${repr(id)} is not its word or its main name`);
+    let running = 1;
+    let before: { covers: db.Day; count: number } | null = null;
+    for (const [j, counts] of saved.entries()) {
+      const count = counts.get(id);
+      if (count === undefined) break;
+      if (j === 0) before = { covers: days[0], count };
+      running++;
+    }
+    if (!eq(at(s, "days_running"), running)) p.push(`${label}: days_running ${repr(at(s, "days_running"))} != ${running} from the saved counts`);
+    if (!eq(at(s, "previous"), before)) p.push(`${label}: previous ${repr(at(s, "previous"))} != ${repr(before)} from the saved counts`);
+    if (regular !== (running >= REGULAR_DAYS)) p.push(`${label}: ${running} days running, so it is ${regular ? "not a regular" : "a regular"}`);
+  }
+  return p;
+}
+
+/** The follow-up box, from the saved checks alone: it follows the edition before, repeats
+ * that edition's published lead, and its counts are those of the saved pool checks. */
+async function checkFollowup(conn: Db, day: db.Day, f: unknown): Promise<string[]> {
+  if (f === null) return [];
+  const p: string[] = [];
+  const about = db.addDays(day, -1);
+  const one = async <T>(sql: string, ...args: (string | number)[]) => conn.prepare(sql).bind(...args).first<T>();
+  const row = await one<{ about: string; theme: string; headline: string; completed_at: string | null }>(
+    "SELECT about, theme, headline, completed_at FROM followups WHERE covers = ?", day);
+  const ed = await one<{ edition_date: string; edition_number: number; lead: string | null }>(
+    "SELECT edition_date, edition_number, lead FROM editions WHERE covers = ?", about);
+  if (!row || !row.completed_at || !ed) return ["followup: no completed follow-up of a published edition is saved for this day"];
+  if (at(f, "covers") !== about || row.about !== about) p.push("followup: does not follow the edition before");
+  if (at(f, "edition_date") !== ed.edition_date || !eq(at(f, "edition_number"), ed.edition_number)) p.push("followup: edition date or number differs from the published edition");
+  if (at(f, "headline") !== ed.lead || row.headline !== ed.lead) p.push("followup: headline is not the published lead of the edition before");
+  if (at(f, "theme") !== row.theme) p.push("followup: theme differs from the saved follow-up");
+  const tokens = at(f, "tokens");
+  if (typeof ed.lead !== "string" || !ed.lead.startsWith(`${commas(tokens)} tokens named for ${at(f, "theme")} launched`)) {
+    p.push("followup: tokens and theme are not those of the published lead");
+  }
+  const [start, end] = db.dayBounds(about);
+  const n = (await one<{ pools: number; tokens: number; first: string | null }>(
+    "SELECT COUNT(*) AS pools, COUNT(DISTINCT mint) AS tokens, MIN(checked_at) AS first FROM followup_pools WHERE covers = ?", day))!;
+  const launched = (await one<{ c: number }>(
+    "SELECT COUNT(DISTINCT f.mint) AS c FROM followup_pools f JOIN tokens t ON t.mint = f.mint " +
+    "WHERE f.covers = ? AND t.first_pool_created_at >= ? AND t.first_pool_created_at < ?", day, start, end))!.c;
+  const over = (await one<{ c: number }>(
+    "SELECT COUNT(DISTINCT mint) AS c FROM followup_pools WHERE covers = ? AND reserve_in_usd > ?", day, FOLLOWUP_USD))!.c;
+  if (!eq(tokens, n.tokens) || launched !== n.tokens) p.push(`followup: ${repr(tokens)} tokens, but checks are saved for ${n.tokens}, ${launched} of them launched on ${about}`);
+  if (!eq(at(f, "pools_checked"), n.pools)) p.push(`followup: pools_checked ${repr(at(f, "pools_checked"))} != SQL count ${n.pools}`);
+  if (!eq(at(f, "threshold_usd"), FOLLOWUP_USD)) p.push("followup: threshold altered");
+  if (!eq(at(f, "tokens_with_pool_over"), over)) p.push(`followup: tokens_with_pool_over ${repr(at(f, "tokens_with_pool_over"))} != SQL count ${over}`);
+  if (at(f, "checked_at") !== row.completed_at) p.push("followup: checked_at is not when the checks were completed");
+  if (n.first === null || cmp(n.first, db.dayBounds(day)[1]) < 0) p.push("followup: a pool was checked before the covered day ended");
+  return p;
+}
+
+async function checkStories(conn: Db, day: db.Day, stories: unknown, full: Blocklist, front: number): Promise<string[]> {
   const p: string[] = [];
   const blocklist = namesBlocklist(full);
   const death = deathWords(full);
@@ -192,6 +269,7 @@ async function checkStories(conn: Db, day: db.Day, stories: unknown, full: Block
     if (new Set(mints).size !== mints.length) p.push(`${label}: duplicate mints`);
     if (mints.some((m) => used.has(m))) p.push(`${label}: mints shared with an earlier story`);
     for (const m of mints) used.add(m);
+    if (i === front + 1) previous = null; // the regulars strip is ranked on its own
     if (previous !== null && at(s, "count") > (previous as number)) {
       p.push(`${label}: count ${repr(at(s, "count"))} above the story ranked before it`);
     }
@@ -210,10 +288,23 @@ async function checkStories(conn: Db, day: db.Day, stories: unknown, full: Block
       if (!eq(at(s, "window_minutes"), minutes)) {
         p.push(`${label}: window_minutes ${repr(at(s, "window_minutes"))} != ${minutes} from SQL`);
       }
-      p.push(...checkHeadline(at(s, "headline"), count, at(s, "theme"), minutes).map((x) => `${label}: headline ${x}`));
     }
 
     const stored = await db.tokensByMint(conn, mints);
+    // The headline's window: the shortest span holding half of the stored launch times,
+    // found here by trying every span, apart from headline.halfWindow.
+    const secs = [...stored.values()].map((r) => db.parse(r.launched_at).getTime() / 1000).sort((a, b) => a - b);
+    if (secs.length) {
+      const k = Math.ceil(secs.length / 2);
+      const spans = secs.slice(0, secs.length - k + 1).map((t, j) => secs[j + k - 1] - t);
+      const j = spans.indexOf(Math.min(...spans));
+      const halfMinutes = Math.max(1, Math.ceil(spans[j] / 60));
+      const want = [db.iso(new Date(secs[j] * 1000)), db.iso(new Date(secs[j + k - 1] * 1000)), halfMinutes];
+      if (!eq([at(s, "half_start"), at(s, "half_end"), at(s, "half_window_minutes")], want)) {
+        p.push(`${label}: half window ${repr(at(s, "half_start"))} to ${repr(at(s, "half_end"))} != ${want[0]} to ${want[1]} (${halfMinutes} minutes) from SQL`);
+      }
+      p.push(...checkHeadline(at(s, "headline"), count, at(s, "theme"), halfMinutes).map((x) => `${label}: headline ${x}`));
+    }
     for (const t of tokens) {
       const row = stored.get(at(t, "mint")) as Record<string, unknown> | undefined;
       if (row === undefined || ["name", "symbol", "launched_at", "dex", "pool"].some((k) => !eq(at(t, k), row[k]))) {

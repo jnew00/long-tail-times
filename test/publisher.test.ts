@@ -67,6 +67,13 @@ function fakeCoinGecko() {
   let calls = 0;
   const f = (async (url: string) => {
     calls++;
+    const pools = /pools\/multi\/([^?]+)/.exec(String(url))?.[1].split(",");
+    // Pool lookups: the first pool asked for holds $5,000, the last is unknown, the rest hold $10.
+    if (pools) {
+      return new Response(JSON.stringify({
+        data: pools.slice(0, -1).map((address, i) => ({ attributes: { address, reserve_in_usd: i === 0 ? "5000.5" : "10" } })),
+      }));
+    }
     const mint = /tokens\/([^/]+)\/info/.exec(String(url))![1];
     return new Response(JSON.stringify({ data: { attributes: { is_nsfw: /inu/i.test(names.get(mint) ?? "") } } }));
   }) as typeof fetch;
@@ -107,6 +114,32 @@ describe("publish job", () => {
 
     expect(await runOnce(dp)).toBe("up to date");
     expect(chain.sent).toHaveLength(1);
+    d.close();
+  });
+
+  it("follows up the lead of the edition before with a fresh look at its pools", async () => {
+    const { d, store, deps: dp } = await deps();
+    expect(await runOnce(dp)).toBe("published No. 2 (2026-12-03)");
+    const lead = JSON.parse(store.objects.get("editions/2026-12-04.json")!).stories[0];
+    for (let i = 0; i < 5; i++) {
+      await d.prepare("INSERT INTO tokens (mint, name, symbol, first_pool_address, first_pool_created_at, first_dex) VALUES (?, 'Zebra', 'ZEB', ?, ?, 'pump-fun')")
+        .bind(`z${i}`, `zp${i}`, `2026-12-04T10:0${i}:00Z`).run();
+    }
+    await d.prepare("INSERT INTO polls (started_at, kind) VALUES ('2026-12-05T00:15:00Z', 'poll')").run();
+    dp.now = () => new Date("2026-12-05T00:30:00Z");
+    expect(await runOnce(dp)).toBe("published No. 3 (2026-12-04)");
+
+    const e = JSON.parse(store.objects.get("editions/2026-12-05.json")!);
+    expect(e.followup).toMatchObject({
+      covers: "2026-12-03", edition_number: 2, theme: lead.theme, headline: lead.headline, tokens: lead.count,
+      pools_checked: lead.count, tokens_with_pool_over: 1, threshold_usd: 5000, checked_at: "2026-12-05T00:30:00Z",
+    });
+    expect((await d.prepare("SELECT COUNT(*) n FROM followup_pools WHERE reserve_in_usd IS NULL").first())?.n).toBe(1);
+    expect(e.compared).toEqual(["2026-12-03"]);
+    expect(await validate(d, e, bl, 9, true)).toEqual([]);
+    const bad = structuredClone(e);
+    bad.followup.tokens_with_pool_over = 2;
+    expect((await validate(d, bad, bl, 9, true)).some((p) => p.includes("tokens_with_pool_over 2 != SQL count 1"))).toBe(true);
     d.close();
   });
 

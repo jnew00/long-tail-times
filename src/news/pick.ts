@@ -3,7 +3,7 @@
 import type { Db } from "../db/types.ts";
 import { deathWords, type Blocklist } from "../builder/blocklist.ts";
 import * as db from "../builder/db.ts";
-import { FRONT_PAGE_STORIES, analyse, checkKeep, checkReady, frontPageCandidates } from "../builder/edition.ts";
+import { FRONT_PAGE_STORIES, analyse, checkKeep, checkReady, earlierDays, frontPageCandidates } from "../builder/edition.ts";
 import { candidates, newsTerm, NEWS_PER_STORY } from "./match.ts";
 
 export interface Candidate extends db.NewsRow {
@@ -37,7 +37,7 @@ export async function storiesForPick(conn: Db, day: db.Day, blocklist: Blocklist
   const a = analyse(await db.tokensForDay(conn, day), blocklist, await db.nsfwHidden(conn));
   const news = await db.newsForDay(conn, day);
   let id = 0;
-  return frontPageCandidates(a.stories, keep, blocklist).map((s, i) => ({
+  return frontPageCandidates(a.stories, keep, blocklist, await earlierDays(conn, day)).map((s, i) => ({
     rank: i + 1,
     root_key: s.root_key,
     theme: s.theme!,

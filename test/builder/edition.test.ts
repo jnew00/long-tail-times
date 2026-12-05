@@ -124,6 +124,37 @@ describe("edition", () => {
     d.close();
   });
 
+  it("compares stories with saved earlier counts and moves one on four days running to the regulars", async () => {
+    const d = await memoryDb();
+    const day = "2026-12-05";
+    for (const [j, name] of ["GLOVA", "Lemur", "Zebra"].entries()) {
+      for (let i = 0; i < 6 + j; i++) {
+        await d.prepare("INSERT INTO tokens (mint, name, symbol, first_pool_created_at, first_dex) VALUES (?, ?, 'X', ?, 'pump-fun')")
+          .bind(`d5-${j}-${i}`, name, `${day}T1${j}:0${i}:00Z`).run();
+      }
+    }
+    await d.prepare("INSERT INTO polls (started_at, kind) VALUES ('2026-12-06T00:15:00Z', 'poll')").run();
+    for (const [covers, story, count] of [
+      ["2026-12-04", "glova", 9], ["2026-12-03", "glova", 6], ["2026-12-02", "glova", 5],
+      ["2026-12-04", "lemur", 40], ["2026-12-02", "lemur", 7],
+    ] as const) await d.prepare("INSERT INTO story_counts VALUES (?,?,?)").bind(covers, story, count).run();
+
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-06T00:20:00Z") });
+    const [e] = await build(d, day, bl);
+    expect(e.compared).toEqual(["2026-12-04", "2026-12-03", "2026-12-02"]);
+    expect(e.stories.map((s) => [s.rank, s.id, s.days_running, s.previous])).toEqual([
+      [1, "zebra", 1, null],
+      [2, "lemur", 2, { covers: "2026-12-04", count: 40 }],
+    ]);
+    expect(e.regulars.map((s) => [s.rank, s.id, s.days_running, s.previous?.count])).toEqual([[3, "glova", 4, 9]]);
+    expect(await validate(d, e, bl)).toEqual([]);
+    const bad = structuredClone(e);
+    bad.stories[1].previous!.count = 41;
+    expect((await validate(d, bad, bl)).some((p) => p.includes("from the saved counts"))).toBe(true);
+    vi.useRealTimers();
+    d.close();
+  });
+
   it("end edits do not merge", () => {
     expect(edition.stories.flatMap((s) => s.tokens.map((t) => t.name))).not.toContain("POP_CAT");
   });

@@ -13,6 +13,60 @@ export const FIRST_EDITION_DAY: Day = "2026-12-02"; // first complete UTC day in
 export const FRONT_PAGE_STORIES = 9; // lead + 8
 export const ATTRIBUTION = "Data by Coingecko API";
 const SETTLE_MS = 10 * 60_000; // a poll must start this long after the day ends
+export const COMPARE_DAYS = 3; // earlier days a story is compared with
+export const REGULAR_DAYS = COMPARE_DAYS + 1; // a story on this many days running is a regular
+export const REGULARS_SHOWN = 6;
+export const FOLLOWUP_USD = 5000; // an untraded launchpad pool already reports about $1,000 to $3,000
+
+/** What a story is called from day to day: its theme word, or its name's key. */
+export const storyId = (s: { word: string | null; root_key: string }) => s.word ?? s.root_key.replace(/^theme:/, "");
+
+/** One earlier day's saved stories: story id -> token count. */
+export interface Earlier {
+  covers: Day;
+  counts: Map<string, number>;
+}
+
+/** A day's story counts as they are saved for later editions; the higher-ranked story keeps an id. */
+export function storyCounts(stories: { word: string | null; root_key: string; count: number }[]): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const s of stories) if (!out.has(storyId(s))) out.set(storyId(s), s.count);
+  return out;
+}
+
+/** Saved counts for the days before this one, nearest first, up to COMPARE_DAYS and
+ * stopping at the first day with none saved. */
+export async function earlierDays(conn: Db, day: Day): Promise<Earlier[]> {
+  const out: Earlier[] = [];
+  for (let i = 1; i <= COMPARE_DAYS; i++) {
+    const covers = db.addDays(day, -i);
+    if (covers < FIRST_EDITION_DAY) break;
+    const counts = await db.storyCounts(conn, covers);
+    if (!counts.size) break;
+    out.push({ covers, counts });
+  }
+  return out;
+}
+
+/** Days running up to this one on which the story id was a story, at most REGULAR_DAYS. */
+export function daysRunning(id: string, earlier: Earlier[]): number {
+  let n = 1;
+  for (const e of earlier) {
+    if (!e.counts.has(id)) break;
+    n++;
+  }
+  return n;
+}
+
+export const COMPARE_RULE =
+  "a story is matched with an earlier day's story by its theme word, or by its normalised name when it is a single " +
+  `name. Days running counts back over at most ${COMPARE_DAYS} earlier days. A story on ${REGULAR_DAYS} days running ` +
+  `is a regular: it leaves the front-page list for the regulars strip, which shows the ${REGULARS_SHOWN} largest`;
+
+export const FOLLOWUP_RULE =
+  "the lead story of the edition before, checked again while this edition was being published: each of its tokens' " +
+  "pools known to the collector is looked up on CoinGecko, and a token counts when one of its pools reports more " +
+  `than $${FOLLOWUP_USD} in reserves`;
 
 export class NotReady extends Error {}
 
@@ -36,14 +90,23 @@ export interface Analysis {
 
 export interface StoryJson {
   rank: number;
+  id: string; // storyId: what the story is called from day to day
   word: string | null;
   theme: string | null;
   count: number;
   first_launch: string;
   last_launch: string;
   window_minutes: number;
+  // The shortest span holding half of the tokens (half rounded up): the headline's window.
+  half_start: string;
+  half_end: string;
+  half_window_minutes: number;
   headline: string;
   span80_seconds: number;
+  // Days running up to this one that the id was a story, at most REGULAR_DAYS, and its count
+  // the day before (null when it was not a story then, or no earlier day is saved).
+  days_running: number;
+  previous: { covers: Day; count: number } | null;
   variants: Variant[];
   tokens: Pick<TokenRow, "mint" | "name" | "symbol" | "launched_at" | "dex" | "pool">[];
   // Saved headlines chosen for this story (src/news): the outlet's own words, never ours.
@@ -94,14 +157,22 @@ export const DEATH_RULE =
   "the check that it is about a public figure, and such names are left out of the most-copied name. Self-harm " +
   "terms stay blocked";
 
-/** The front page: the top stories whose name prints as a theme. A story whose name has a
- * death word appears only beside a chosen headline that itself reports a death. */
-export function frontPage<T extends { theme: string | null; root_key: string }>(
-  stories: T[], keep: number, blocklist: Blocklist, links: Map<string, db.NewsRow[]>,
-): T[] {
+/** The front page: the top stories whose name prints as a theme, split into the list and the
+ * regulars ranked among them (see COMPARE_RULE). A story whose name has a death word appears
+ * only beside a chosen headline that itself reports a death. */
+export function frontPage<T extends { theme: string | null; root_key: string; word: string | null }>(
+  stories: T[], keep: number, blocklist: Blocklist, links: Map<string, db.NewsRow[]>, earlier: Earlier[] = [],
+): { front: T[]; regulars: T[] } {
   const death = deathWords(blocklist);
-  return stories.filter((s) => s.theme && (death.hit(s.theme) === null || reportsDeath(links.get(s.root_key) ?? [], blocklist)))
-    .slice(0, keep);
+  const front: T[] = [];
+  const regulars: T[] = [];
+  for (const s of stories) {
+    if (front.length >= keep) break;
+    if (!s.theme || !(death.hit(s.theme) === null || reportsDeath(links.get(s.root_key) ?? [], blocklist))) continue;
+    if (daysRunning(storyId(s), earlier) < REGULAR_DAYS) front.push(s);
+    else if (regulars.length < REGULARS_SHOWN) regulars.push(s);
+  }
+  return { front, regulars };
 }
 
 export const reportsDeath = (news: { title: string }[], blocklist: Blocklist) =>
@@ -113,17 +184,27 @@ export function checkKeep(keep: number): number {
   return keep;
 }
 
-/** The stories that could reach the front page, in rank order: enough that keep of them
- * have no death word, so whatever the news choice, every front-page story was offered. */
-export function frontPageCandidates<T extends { theme: string | null }>(stories: T[], keep: number, blocklist: Blocklist): T[] {
+/** The stories that could reach the front page or its regulars strip, in rank order: enough
+ * that keep of them have no death word and are not regulars, so whatever the news choice,
+ * every story shown was offered. */
+export function frontPageCandidates<T extends { theme: string | null; root_key: string; word: string | null }>(
+  stories: T[], keep: number, blocklist: Blocklist, earlier: Earlier[] = [],
+): T[] {
   const death = deathWords(blocklist);
   const out: T[] = [];
   let plain = 0;
+  let regulars = 0;
   for (const s of stories) {
     if (plain >= keep) break;
     if (!s.theme) continue;
-    out.push(s);
-    if (death.hit(s.theme) === null) plain++;
+    const sure = death.hit(s.theme) === null;
+    if (daysRunning(storyId(s), earlier) < REGULAR_DAYS) {
+      out.push(s);
+      if (sure) plain++;
+    } else if (regulars < REGULARS_SHOWN) {
+      out.push(s);
+      if (sure) regulars++;
+    }
   }
   return out;
 }
@@ -173,20 +254,29 @@ export function analyse(rows: TokenRow[], blocklist: Blocklist, hidden: Set<stri
   };
 }
 
-export function storyJson(s: Story<Kept>, rank: number, news: db.NewsRow[] = []): StoryJson {
+export function storyJson(s: Story<Kept>, rank: number, news: db.NewsRow[] = [], earlier: Earlier[] = []): StoryJson {
+  const id = storyId(s);
+  const before = earlier[0]?.counts.get(id);
   const first = s.tokens[0].launched;
   const last = s.tokens[s.tokens.length - 1].launched;
   const minutes = headline.windowMinutes(first, last);
+  const half = headline.halfWindow(s.tokens.map((t) => t.launched));
   return {
     rank,
+    id,
     word: s.word,
     theme: s.theme,
     count: s.count,
     first_launch: db.iso(first),
     last_launch: db.iso(last),
     window_minutes: minutes,
-    headline: headline.write(s.count, s.theme, minutes),
+    half_start: db.iso(half.start),
+    half_end: db.iso(half.end),
+    half_window_minutes: half.minutes,
+    headline: headline.write(s.count, s.theme, half.minutes),
     span80_seconds: s.span80_seconds,
+    days_running: daysRunning(id, earlier),
+    previous: before === undefined ? null : { covers: earlier[0].covers, count: before },
     variants: s.variants,
     tokens: s.tokens.map((t) => ({
       mint: t.mint, name: t.name, symbol: t.symbol, launched_at: t.launched_at, dex: t.dex, pool: t.pool,
@@ -201,12 +291,13 @@ export function storyJson(s: Story<Kept>, rank: number, news: db.NewsRow[] = [])
 function shape(
   day: Day, now: Date, rows: TokenRow[], a: Analysis, hour: [string, number], hourly: number[], keep: number,
   blocklist: Blocklist, coverage: [string | null, string | null], dex: Record<string, number>, coinIds: number,
-  news: NewsChoice,
+  news: NewsChoice, earlier: Earlier[], followup: Followup | null,
 ) {
   const [earliest, firstLive] = coverage;
   const start = db.dayStart(day);
+  const { front, regulars } = frontPage(a.stories, keep, blocklist, news.links, earlier);
   return {
-    schema: 3,
+    schema: 4,
     covers: day,
     edition_date: db.addDays(day, 1),
     edition_number: db.daysBetween(day, FIRST_EDITION_DAY) + 1,
@@ -231,10 +322,55 @@ function shape(
       death_names: DEATH_RULE,
       nsfw: NSFW_RULE,
       news: news.pick ? { rule: NEWS_METHOD, chosen_by: news.pick.chosen_by, chosen_at: news.pick.chosen_at } : null,
+      headline_window: HEADLINE_RULE,
+      compare: COMPARE_RULE,
+      followup: FOLLOWUP_RULE,
     },
+    // The earlier days whose saved story counts this edition was compared with, nearest first.
+    compared: earlier.map((e) => e.covers),
+    followup,
     // Front page (see frontPage). Every story still counts in numbers.
-    stories: frontPage(a.stories, keep, blocklist, news.links)
-      .map((s, i) => storyJson(s, i + 1, news.links.get(s.root_key))),
+    stories: front.map((s, i) => storyJson(s, i + 1, news.links.get(s.root_key), earlier)),
+    regulars: regulars.map((s, i) => storyJson(s, front.length + i + 1, news.links.get(s.root_key), earlier)),
+  };
+}
+
+export const HEADLINE_RULE =
+  "the time in a headline is the shortest span that holds half of the story's tokens, half rounded up, " +
+  "rounded up to the minute";
+
+/** The follow-up box (see FOLLOWUP_RULE). */
+export interface Followup {
+  covers: Day;
+  edition_date: string;
+  edition_number: number;
+  theme: string;
+  headline: string;
+  tokens: number;
+  pools_checked: number;
+  tokens_with_pool_over: number;
+  threshold_usd: number;
+  checked_at: string;
+}
+
+/** The completed follow-up saved for this day, or null. */
+export async function readFollowup(conn: Db, day: Day): Promise<Followup | null> {
+  const f = await db.followup(conn, day);
+  if (!f?.completed_at) return null;
+  const about = await db.editionRow(conn, f.about);
+  if (!about) return null;
+  const [pools, , over] = await db.followupCounts(conn, day, FOLLOWUP_USD);
+  return {
+    covers: f.about,
+    edition_date: about.edition_date,
+    edition_number: about.edition_number,
+    theme: f.theme,
+    headline: f.headline,
+    tokens: f.tokens,
+    pools_checked: pools,
+    tokens_with_pool_over: over,
+    threshold_usd: FOLLOWUP_USD,
+    checked_at: f.completed_at,
   };
 }
 
@@ -265,6 +401,8 @@ export async function build(
     throw new RangeError(`news for ${day} was chosen for a front page of ${pick.stories_kept} stories, not ${keep}; choose again`);
   }
   const news = { pick, links };
-  const edition = shape(day, now ?? new Date(), rows, a, hour, hourly, keep, blocklist, [earliest, firstLive], dex, coinIds, news);
+  const earlier = await earlierDays(conn, day);
+  const followup = await readFollowup(conn, day);
+  const edition = shape(day, now ?? new Date(), rows, a, hour, hourly, keep, blocklist, [earliest, firstLive], dex, coinIds, news, earlier, followup);
   return [edition, a];
 }

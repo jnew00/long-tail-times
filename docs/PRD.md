@@ -31,25 +31,47 @@ The Long Tail Times is a daily newspaper front page generated from the names of 
 
 P0 is what gets submitted. The collector is the one piece that cannot start late, because the archive only reaches back to the day it begins.
 
-| ID | Requirement | Priority | Acceptance check |
-| --- | --- | --- | --- |
-| R1 | Collector: polls Solana new pools, stores each new base token once (mint, name, symbol, image URL, pool creation time, DEX). Backfills the previous 48 hours on first run | P0 | Runs unattended for 24 hours with no gap longer than 10 minutes and no duplicate mints |
-| R2 | Normalise and filter names: lowercase, strip punctuation and emoji, apply a blocklist, and check `is_nsfw` for any token that will be shown | P0 | No published token fails the blocklist or carries the flag |
-| R3 | Story builder: group names into stories, minimum five tokens per story, ranked by token count | P0 | On two days of data, a human agrees with at least 8 of the top 10 groupings |
-| R4 | Headline writer: a fixed template, optionally restyled by a model, with a validator that the number in the headline equals the count in the database | P0 | Validator blocks a deliberately wrong headline |
-| R5 | Front page: masthead, date, lead story, five to eight further stories, a numbers box and a follow-up box | P0 | Renders from stored data alone, with no live API call |
-| R6 | Story page: every token in the story as text, with name, symbol, launch time and links out | P0 | Count on the page equals the headline count |
-| R7 | Archive with a permanent link per edition | P0 | All past editions load |
-| R8 | Daily publish job at a fixed time. Editions are immutable, and each edition's SHA-256 hash is written to Solana in a memo transaction linked from the footer | P0 | Hash recomputed from the stored edition matches the onchain memo |
-| R9 | Method and corrections page, and "Data by Coingecko API" on every page | P0 | Visible on front page, story page and archive |
-| R10 | Video edition: a 45-second narrated short of each front page | P1 | One video per edition for the last five days before submission |
-| R11 | Mint lag: for the top three stories, the time between the first related news item and the first token | P1 | Labelled experimental, with both timestamps shown |
-| R12 | Share card: the front page as one image | P1 | Renders for any edition URL |
-| R13 | Collect this edition: a Blink that mints a low-cost collectible of the day's front page | P1 | Mint works on mainnet from a test wallet |
-| R14 | Searched versus minted: CoinGecko trending searches beside the day's top minted themes | P1 | |
-| R15 | Archive search: how many tokens used a given word, by day | P2 | |
-| R16 | Token logos, behind an image safety filter | P2 | |
-| R17 | Email edition and RSS | P2 | |
+| ID | Requirement | Priority | Acceptance check | Status at 5 Dec |
+| --- | --- | --- | --- | --- |
+| R1 | Collector: polls Solana new pools, stores each new base token once (mint, name, symbol, image URL, pool creation time, DEX). Backfills the previous 48 hours on first run | P0 | Runs unattended for 24 hours with no gap longer than 10 minutes and no duplicate mints | **Done.** Cloudflare Worker writing to D1 since 4 Dec. Checked 5 Dec 03:48 UTC: 730 polls since the move, largest gap 121 s; 155,911 tokens, no duplicate mints |
+| R2 | Normalise and filter names: lowercase, strip punctuation and emoji, apply a blocklist, and check `is_nsfw` for any token that will be shown | P0 | No published token fails the blocklist or carries the flag | **Done.** Blocklist in the builder; `is_nsfw` checked by the publish job for every name that could be shown (`nsfw_checks`) |
+| R3 | Story builder: group names into stories, minimum five tokens per story, ranked by token count | P0 | On two days of data, a human agrees with at least 8 of the top 10 groupings | **Done**, with exact, near-match and theme merging. The 8-of-10 human check is not recorded here |
+| R4 | Headline writer: a fixed template, optionally restyled by a model, with a validator that the number in the headline equals the count in the database | P0 | Validator blocks a deliberately wrong headline | **Done**, template only; no model restyle. Tests block a wrong headline |
+| R5 | Front page: masthead, date, lead story, five to eight further stories, a numbers box and a follow-up box | P0 | Renders from stored data alone, with no live API call | **Built 5 Dec, not yet deployed.** The follow-up box needs migration 0008 and counts tokens with a pool above $5,000 |
+| R6 | Story page: every token in the story as text, with name, symbol, launch time and links out | P0 | Count on the page equals the headline count | **Done** |
+| R7 | Archive with a permanent link per edition | P0 | All past editions load | **Done.** Editions No. 1 to 3 load |
+| R8 | Daily publish job at a fixed time. Editions are immutable, and each edition's SHA-256 hash is written to Solana in a memo transaction linked from the footer | P0 | Hash recomputed from the stored edition matches the onchain memo | **Done.** Publishes at 00:10 UTC. Checked 5 Dec: the hashes of No. 1 to 3 recompute to the stored values, and the No. 3 memo read from Solana carries the same hash. No. 1 and 2 were backfilled on 4 Dec |
+| R9 | Method and corrections page, and "Data by Coingecko API" on every page | P0 | Visible on front page, story page and archive | **Done** |
+| R10 | Video edition: a 45-second narrated short of each front page | P1 | One video per edition for the last five days before submission | Not started |
+| R11 | Mint lag: for the top three stories, the time between the first related news item and the first token | P1 | Labelled experimental, with both timestamps shown | **Done in another form.** Every story with chosen news shows each headline's posting time and the time to the first token. Not limited to the top three and not labelled experimental |
+| R12 | Share card: the front page as one image | P1 | Renders for any edition URL | Not started |
+| R13 | Collect this edition: a Blink that mints a low-cost collectible of the day's front page | P1 | Mint works on mainnet from a test wallet | Not started |
+| R14 | Searched versus minted: CoinGecko trending searches beside the day's top minted themes | P1 | | Not started |
+| R15 | Archive search: how many tokens used a given word, by day | P2 | | Not started |
+| R16 | Token logos, behind an image safety filter | P2 | | Not started |
+| R17 | Email edition and RSS | P2 | | Not started |
+| R18 | Day-over-day comparison: each story shows its theme's count on the previous day and a "day N" label when the theme has been a story on consecutive days. A theme that has been a story four days running moves to a "regulars" strip. Ranking stays by token count (R3). Themes are matched across days by normalised name, not display name | P1 | The validator recomputes every earlier-day count from the database | **Built 5 Dec, not yet deployed.** Needs migration 0007 (saved story counts). The regulars strip shows the 6 largest |
+| R19 | Headline window as a burst: WINDOW becomes the shortest span that holds half of the story's tokens, in place of first launch to last. The template wording changes to match, for example "N tokens named for THEME launched, half within WINDOW." On editions No. 1 to 3 this span runs from 26 minutes to 10 hours 46 minutes, where most current windows read about 23 hours | P1 | The validator recomputes the span from the story's launch times | **Built 5 Dec, not yet deployed.** Template: "N tokens named for THEME launched, half within WINDOW." |
+| R20 | Name context: each front-page story shows its most common name variants and the count in its busiest hour | P1 | Figures equal those on the story page | Not started |
+| R21 | Verify button: the page hashes the edition data in the browser and shows whether it equals the hash in the Solana memo | P1 | An altered copy of the edition data shows a mismatch | Not started |
+| R22 | Dial keyed to the story list: a colour chip on each story row, dial labels visible at load, an hour sparkline per story, and the same link by tap on phones | P1 | Each story can be matched to its spray without hovering | Not started |
+| R23 | Inner pages: the archive as a grid of each day's dial, the story page opening on its timeline, and previous and next edition links | P1 | Any edition is reachable from any other in one step per day | Not started |
+
+**Build order from 5 Dec.** Remaining work, ordered by how much each item improves the concept:
+
+1. R5, the follow-up box. It is the last open P0 item and gives the paper a finding: how many of yesterday's lead tokens still have a pool.
+2. R18, the day-over-day comparison.
+3. R19, the burst window in the headline.
+4. R20, name context on the front page.
+5. R14, searched versus minted.
+6. R21, the verify button.
+7. R12, the share card. It ranks low for concept but first for reach.
+8. R22, the dial keyed to the story list.
+9. R23, inner pages.
+10. R10, the video edition.
+11. The submission checklist: README with a sample dataset, public repo, screenshots, demo video.
+
+R13, the collectible Blink, is built only if time remains after these.
 
 **Out of scope:**
 
@@ -69,12 +91,12 @@ An edition covers one UTC day and never changes after it is published. It has th
 2. **Lead story.** The theme with the most tokens. Headline, a two-sentence summary made only of counts and times, and the first and latest token on the theme.
 3. **Further stories.** Five to eight smaller stories in two or three columns, each a headline, a count and a link.
 4. **Numbers box.** New tokens seen that day, number of stories, share of tokens that fell into any story, the single most-copied name, and the busiest launch hour.
-5. **Follow-up box.** Yesterday's lead story a day later: how many of its tokens still have a pool with more than $1,000 in reserves.
+5. **Follow-up box.** Yesterday's lead story a day later: how many of its tokens have a pool with more than $5,000 in reserves. The line was $1,000 until the first real check on 5 Dec: an untraded launchpad pool already reports about $1,000 to $3,000, so 2,990 of Quantum's 3,960 tokens cleared $1,000 and 70 cleared $5,000.
 6. **Footer.** Method link, corrections link, the Solana transaction that anchors this edition, and "Data by Coingecko API".
 
 ### Headline rules
 
-- Template: "N tokens named for THEME launched in WINDOW." The model may restyle the sentence but may not change N, add a cause or add a quote.
+- Template: "N tokens named for THEME launched, half within WINDOW." WINDOW is the shortest span holding half of the story's tokens (R19). Editions No. 1 to 3 used "launched in WINDOW", first launch to last. The model may restyle the sentence but may not change N, add a cause or add a quote.
 - Tone: a deadpan broadsheet. The humour comes from treating token names as serious news, not from jokes in the copy.
 - A story about a real public figure says only that tokens were named after them.
 
@@ -121,7 +143,7 @@ The whole paper is built from one feed: Solana's new pools, with the base token'
 5. **Group.** First merge exact and near-exact names, since most stories are copies of one name. Then cluster the remaining names by embedding similarity to catch themes. Keep groups of five or more tokens.
 6. **Rank.** By token count. Break ties by how tightly the launches cluster in time.
 7. **Write.** Fill the headline template. A model may restyle it. The validator rejects any headline whose number differs from the stored count, or that contains a quotation.
-8. **Follow up.** Re-query yesterday's lead-story pools and count those still above $1,000 in reserves.
+8. **Follow up.** Re-query yesterday's lead-story pools and count the tokens with a pool above $5,000 in reserves.
 9. **Publish.** Render, hash, write the hash to Solana, archive.
 
 ### Mint lag (P1)
@@ -175,10 +197,10 @@ Default stack: Python for the collector and the daily builder, Next.js for the s
 
 Target submission is 14 Dec 2026. The hard deadline is 15 Dec 2026 at 23:59 UTC, which is 6:59 PM ET. Dates assume this runs alongside Last Venue Standing, with agents doing most of the build.
 
-1. **Thu 3 Dec, today.** The probes ran and passed. Start the collector with its 48-hour backfill if it is not already running. This is the only step that cannot slip.
-2. **Fri 4 Dec.** Normalise, filter and group on the first two days of data. Read the top 20 stories by eye and tune.
-3. **Sat 5 to Sun 6 Dec.** Front page, story page and archive. Publish the first real edition by Sunday.
-4. **Mon 7 Dec.** Daily publish job, the Solana anchor and the follow-up box.
+1. **Thu 3 Dec. Done.** The probes ran and passed. Start the collector with its 48-hour backfill if it is not already running. This is the only step that cannot slip.
+2. **Fri 4 Dec. Done.** Normalise, filter and group on the first two days of data. Read the top 20 stories by eye and tune.
+3. **Sat 5 to Sun 6 Dec. Done on 4 Dec.** Front page, story page and archive. Publish the first real edition by Sunday.
+4. **Mon 7 Dec.** Daily publish job, the Solana anchor and the follow-up box. The publish job and anchor are done; the follow-up box is open.
 5. **Tue 8 to Wed 9 Dec.** Connect the video pipeline. Post the first shorts and tag the sponsor.
 6. **Thu 10 Dec.** Mint lag for the top three stories, or cut it.
 7. **Fri 11 Dec.** Accuracy and editorial day. Re-read every published edition against the rules and log corrections.
@@ -188,15 +210,15 @@ Target submission is 14 Dec 2026. The hard deadline is 15 Dec 2026 at 23:59 UTC,
 
 **Submission checklist:**
 
-- [ ] Live site link that works without login
+- [x] Live site link that works without login
 - [ ] Public GitHub repo, with no key in the history
 - [ ] Demo video of 3 minutes or less
 - [ ] README with setup steps a judge can follow, including how to build one edition from a sample dataset without waiting a day
-- [ ] `.env.example`
+- [x] `.env.example`
 - [ ] README section "How Coingecko API is used"
 - [ ] README section "How Solana is used"
 - [ ] 2 to 4 screenshots
-- [ ] "Data by Coingecko API" on every page
+- [x] "Data by Coingecko API" on every page
 - [ ] Statement of what is new since 1 Dec and what the video pipeline reuses
 - [ ] Entered in the Analytics, Data & Media track only
 
@@ -259,10 +281,12 @@ The feed covers what the paper needs. These figures come from the run at 19:48 U
 
 ### Decisions for you
 
-- [ ] Publish time. I suggest 00:05 UTC, which is 7:05 PM ET, so each edition lands in your evening.
-- [ ] Where the collector runs: homelab or a small VM?
+- [x] Publish time. Decided: 00:10 UTC.
+- [x] Where the collector runs. Decided: a Cloudflare Worker writing to D1.
 - [ ] Keep the name and the deadpan broadsheet tone?
 - [ ] Is the collectible Blink worth a day, or is the anchor enough?
+- [x] R18. Decided 5 Dec: keep ranking by count; add the previous-day count, a "day N" label and a regulars strip.
+- [x] R19. Decided 5 Dec: the headline window becomes the shortest span holding half the tokens.
 
 ### Demo script, 3 minutes
 

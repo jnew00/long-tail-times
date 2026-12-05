@@ -2,7 +2,7 @@
 import type { Db } from "../db/types.ts";
 import type { Blocklist } from "../builder/blocklist.ts";
 import * as db from "../builder/db.ts";
-import { analyse, frontPageCandidates } from "../builder/edition.ts";
+import { analyse, earlierDays, frontPageCandidates } from "../builder/edition.ts";
 import { get, type Api, type Options } from "../collector/feed.ts";
 
 export interface Pair {
@@ -16,7 +16,7 @@ export interface Pair {
 export async function unchecked(conn: Db, day: db.Day, blocklist: Blocklist, keep: number): Promise<Pair[]> {
   const a = analyse(await db.tokensForDay(conn, day), blocklist, await db.nsfwHidden(conn));
   const pairs = new Map<string, Pair>();
-  for (const s of frontPageCandidates(a.stories, keep, blocklist)) {
+  for (const s of frontPageCandidates(a.stories, keep, blocklist, await earlierDays(conn, day))) {
     for (const t of s.tokens) {
       const k = db.pairKey(t.name, t.symbol);
       if (!pairs.has(k)) pairs.set(k, { name: t.name ?? "", symbol: t.symbol ?? "", mint: t.mint });
