@@ -312,6 +312,13 @@ An SVG figure, viewBox 674 x 596, centre (336, 291), drawn on the server from th
 ### Launch Timeline (story page)
 - Per-minute bins as bars in the story's signal colour (3px top radius), hover turns a bar Cream; Rule grid lines; dashed Ice vertical marks for news items with mono labels.
 
+### Archive Grid
+- One card per edition: its dial as a 240px image (sprays, mesh, dashed ring and red rim, no labels), the edition number and date in Ice mono, and the lead headline in Cream. A lead whose theme has a death word prints no headline here, since no news sits beside it.
+
+### Share Card (`/edition/DATE/card.png`)
+- 1200 x 630 PNG on Vacuum: Patua One masthead, Ice mono edition line, a Rule line, the day's count in Track Yellow at 118px Barlow Semi Condensed ExtraBold over "TOKENS LAUNCHED", the lead headline in Barlow SemiBold (42px down to 22px to fit three or four lines in a 580px column), the next stories as chips under a 40 x 3px bar in their signal colours, the dial at 460px on the right, and "Data by Coingecko API" with the edition's hash in Steel mono.
+- Leaves out any story whose theme has a death word, and any text its fonts have no glyphs for; when the headline cannot be printed it prints the story count instead.
+
 ## Do's and Don'ts
 
 ### Do:
