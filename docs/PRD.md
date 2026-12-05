@@ -37,7 +37,7 @@ P0 is what gets submitted. The collector is the one piece that cannot start late
 | R2 | Normalise and filter names: lowercase, strip punctuation and emoji, apply a blocklist, and check `is_nsfw` for any token that will be shown | P0 | No published token fails the blocklist or carries the flag | **Done.** Blocklist in the builder; `is_nsfw` checked by the publish job for every name that could be shown (`nsfw_checks`) |
 | R3 | Story builder: group names into stories, minimum five tokens per story, ranked by token count | P0 | On two days of data, a human agrees with at least 8 of the top 10 groupings | **Done**, with exact, near-match and theme merging. The 8-of-10 human check is not recorded here |
 | R4 | Headline writer: a fixed template, optionally restyled by a model, with a validator that the number in the headline equals the count in the database | P0 | Validator blocks a deliberately wrong headline | **Done**, template only; no model restyle. Tests block a wrong headline |
-| R5 | Front page: masthead, date, lead story, five to eight further stories, a numbers box and a follow-up box | P0 | Renders from stored data alone, with no live API call | **Built 5 Dec, not yet deployed.** The follow-up box needs migration 0008 and counts tokens with a pool above $5,000 |
+| R5 | Front page: masthead, date, lead story, five to eight further stories, a numbers box and a follow-up box | P0 | Renders from stored data alone, with no live API call | **Built and deployed 5 Dec; first printed in No. 4.** The follow-up box counts tokens with a pool above $5,000 (migration 0008) |
 | R6 | Story page: every token in the story as text, with name, symbol, launch time and links out | P0 | Count on the page equals the headline count | **Done** |
 | R7 | Archive with a permanent link per edition | P0 | All past editions load | **Done.** Editions No. 1 to 3 load |
 | R8 | Daily publish job at a fixed time. Editions are immutable, and each edition's SHA-256 hash is written to Solana in a memo transaction linked from the footer | P0 | Hash recomputed from the stored edition matches the onchain memo | **Done.** Publishes at 00:10 UTC. Checked 5 Dec: the hashes of No. 1 to 3 recompute to the stored values, and the No. 3 memo read from Solana carries the same hash. No. 1 and 2 were backfilled on 4 Dec |
@@ -50,8 +50,8 @@ P0 is what gets submitted. The collector is the one piece that cannot start late
 | R15 | Archive search: how many tokens used a given word, by day | P2 | | Not started |
 | R16 | Token logos, behind an image safety filter | P2 | | Not started |
 | R17 | Email edition and RSS | P2 | | Not started |
-| R18 | Day-over-day comparison: each story shows its theme's count on the previous day and a "day N" label when the theme has been a story on consecutive days. A theme that has been a story four days running moves to a "regulars" strip. Ranking stays by token count (R3). Themes are matched across days by normalised name, not display name | P1 | The validator recomputes every earlier-day count from the database | **Built 5 Dec, not yet deployed.** Needs migration 0007 (saved story counts). The regulars strip shows the 6 largest |
-| R19 | Headline window as a burst: WINDOW becomes the shortest span that holds half of the story's tokens, in place of first launch to last. The template wording changes to match, for example "N tokens named for THEME launched, half within WINDOW." On editions No. 1 to 3 this span runs from 26 minutes to 10 hours 46 minutes, where most current windows read about 23 hours | P1 | The validator recomputes the span from the story's launch times | **Built 5 Dec, not yet deployed.** Template: "N tokens named for THEME launched, half within WINDOW." |
+| R18 | Day-over-day comparison: each story shows its theme's count on the previous day and a "day N" label when the theme has been a story on consecutive days. A theme that has been a story four days running moves to a "regulars" strip. Ranking stays by token count (R3). Themes are matched across days by normalised name, not display name | P1 | The validator recomputes every earlier-day count from the database | **Built and deployed 5 Dec; first printed in No. 4.** Story counts are saved at publish (migration 0007). The regulars strip shows the 6 largest |
+| R19 | Headline window as a burst: WINDOW becomes the shortest span that holds half of the story's tokens, in place of first launch to last. The template wording changes to match, for example "N tokens named for THEME launched, half within WINDOW." On editions No. 1 to 3 this span runs from 26 minutes to 10 hours 46 minutes, where most current windows read about 23 hours | P1 | The validator recomputes the span from the story's launch times | **Built and deployed 5 Dec; first printed in No. 4.** Template: "N tokens named for THEME launched, half within WINDOW." |
 | R20 | Name context: each front-page story shows its most common name variants and the count in its busiest hour | P1 | Figures equal those on the story page | Not started |
 | R21 | Verify button: the page hashes the edition data in the browser and shows whether it equals the hash in the Solana memo | P1 | An altered copy of the edition data shows a mismatch | Not started |
 | R22 | Dial keyed to the story list: a colour chip on each story row, dial labels visible at load, an hour sparkline per story, and the same link by tap on phones | P1 | Each story can be matched to its spray without hovering | Not started |
@@ -59,9 +59,9 @@ P0 is what gets submitted. The collector is the one piece that cannot start late
 
 **Build order from 5 Dec.** Remaining work, ordered by how much each item improves the concept:
 
-1. R5, the follow-up box. It is the last open P0 item and gives the paper a finding: how many of yesterday's lead tokens still have a pool.
-2. R18, the day-over-day comparison.
-3. R19, the burst window in the headline.
+1. R5, the follow-up box. Done 5 Dec.
+2. R18, the day-over-day comparison. Done 5 Dec.
+3. R19, the burst window in the headline. Done 5 Dec.
 4. R20, name context on the front page.
 5. R14, searched versus minted.
 6. R21, the verify button.
@@ -200,7 +200,7 @@ Target submission is 14 Dec 2026. The hard deadline is 15 Dec 2026 at 23:59 UTC,
 1. **Thu 3 Dec. Done.** The probes ran and passed. Start the collector with its 48-hour backfill if it is not already running. This is the only step that cannot slip.
 2. **Fri 4 Dec. Done.** Normalise, filter and group on the first two days of data. Read the top 20 stories by eye and tune.
 3. **Sat 5 to Sun 6 Dec. Done on 4 Dec.** Front page, story page and archive. Publish the first real edition by Sunday.
-4. **Mon 7 Dec.** Daily publish job, the Solana anchor and the follow-up box. The publish job and anchor are done; the follow-up box is open.
+4. **Mon 7 Dec.** Daily publish job, the Solana anchor and the follow-up box. All done; the follow-up box was deployed on 5 Dec.
 5. **Tue 8 to Wed 9 Dec.** Connect the video pipeline. Post the first shorts and tag the sponsor.
 6. **Thu 10 Dec.** Mint lag for the top three stories, or cut it.
 7. **Fri 11 Dec.** Accuracy and editorial day. Re-read every published edition against the rules and log corrections.
