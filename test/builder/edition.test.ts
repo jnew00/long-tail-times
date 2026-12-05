@@ -233,6 +233,19 @@ describe("edition", () => {
     await expect(checkReady(next, day)).resolves.toBeTruthy();
     await n("2026-12-07T00:12:00Z", "");
     await expect(checkReady(next, "2026-12-06")).rejects.toThrow(/hole/);
+    // A later poll that read back past the hole fills it. The 00:00 poll left a hole from 23:46
+    // (23:56 less 10 minutes) to 23:50; the 00:14 poll, catching up after a failed one, read back to
+    // saved pools made before its cutoff, 15 minutes before the 00:00 poll began: 23:45.
+    for (const [warned, filled] of [["2026-12-06T00:00:00Z", true], ["2026-12-06T00:02:00Z", false]] as const) {
+      const fix = await memoryDb();
+      const f = (t: string, note: string) => fix.prepare("INSERT INTO polls (started_at, kind, note) VALUES (?, 'poll', ?)").bind(t, note).run();
+      await f("2026-12-05T23:56:00Z", "");
+      await f(warned, "WARNING: no overlap after 3 pages (read back to 2026-12-05T23:50:00Z); some launches may be missing");
+      await f("2026-12-06T00:12:00Z", "page 2 status 503: upstream");
+      await f("2026-12-06T00:14:00Z", "");
+      if (filled) await expect(checkReady(fix, day)).resolves.toBeTruthy();
+      else await expect(checkReady(fix, day)).rejects.toThrow(/hole.*no later poll read back past it/); // its cutoff, 23:47, is inside the hole
+    }
   });
 
   it("refuses incomplete or early days", async () => {

@@ -7,7 +7,7 @@ import * as group from "./group.ts";
 import type { Story, Variant } from "./group.ts";
 import * as headline from "./headline.ts";
 import { key, normalise } from "./normalise.ts";
-import { NO_OVERLAP, READ_BACK, UNFINISHED } from "../collector/poll.ts";
+import { NO_OVERLAP, READ_BACK, RESCAN_MARGIN_MS, UNFINISHED } from "../collector/poll.ts";
 import { int, round } from "./py.ts";
 
 export const FIRST_EDITION_DAY: Day = "2026-12-02"; // first complete UTC day in launches.db
@@ -199,15 +199,29 @@ export async function checkReady(conn: Db, day: Day): Promise<[string | null, st
   }
   // A poll that read as far as it may leaves a hole if it did not read back to where the finished
   // poll before it is sure to have seen everything: that poll's start less SETTLE_MS, the most a
-  // pool takes to reach the feed. No later poll fills the hole, from there to where the reading
-  // stopped, and a day it touches is not complete.
+  // pool takes to be listed. The pools missing were created between there and where the reading
+  // stopped, and listed before the poll began.
+  // The feed is sorted by creation time, so a later poll reads every pool listed by then that was
+  // created after the oldest it read: for a clean poll, after its cutoff (the finished poll before
+  // it began, less RESCAN_MARGIN_MS; see poll()); for one that read as far as it may, after its
+  // read-back. One that reaches below the hole's part in the day fills it.
+  const reads: { at: string; from: number }[] = []; // each finished poll, and how far back it read for certain
   let before: string | null = null;
+  for (const p of polls) {
+    if (!UNFINISHED.test(p.note ?? "")) {
+      const back = NO_OVERLAP.test(p.note ?? "") ? db.parse(READ_BACK.exec(p.note!)?.[1] ?? p.started_at).getTime() : null;
+      reads.push({ at: p.started_at, from: back ?? (before === null ? -Infinity : db.parse(before).getTime() - RESCAN_MARGIN_MS) });
+      before = p.started_at;
+    }
+  }
+  before = null;
   for (const p of polls) {
     if (NO_OVERLAP.test(p.note ?? "")) {
       const back = db.parse(READ_BACK.exec(p.note!)?.[1] ?? p.started_at).getTime();
       const seen = before === null ? -Infinity : db.parse(before).getTime() - SETTLE_MS;
-      if (back > seen && back > start.getTime() && seen < end.getTime()) {
-        throw new NotReady(`collection has a hole: the poll at ${p.started_at} read back to ${db.iso(new Date(back))}, not to the poll at ${before ?? "None"}`);
+      const low = Math.max(seen, start.getTime()); // where the hole starts in this day
+      if (back > seen && back > start.getTime() && seen < end.getTime() && !reads.some((r) => r.at > p.started_at && r.from <= low)) {
+        throw new NotReady(`collection has a hole: the poll at ${p.started_at} read back to ${db.iso(new Date(back))}, not to the poll at ${before ?? "None"}, and no later poll read back past it`);
       }
     }
     if (!UNFINISHED.test(p.note ?? "")) before = p.started_at;

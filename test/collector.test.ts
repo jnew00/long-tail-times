@@ -80,17 +80,24 @@ describe("store", () => {
 });
 
 describe("poll", () => {
-  it("reads until a full page holds nothing new, and logs the poll", async () => {
+  it("reads back to saved pools made 15 minutes before the last finished poll began, catching a pool listed late, and logs the poll", async () => {
     const d = db();
-    const seen = page(pool("P1", "M1", "2026-12-03T10:00:00Z"));
-    const first = parsePage(seen);
-    await store(d, first.pools, first.tokens, "t");
-    const f = feed([page(pool("P3", "M3", "2026-12-03T10:02:00Z")), page(pool("P2", "M2", "2026-12-03T10:01:00Z")), seen, page(pool("P0", "M0", "2026-12-03T09:00:00Z"))]);
+    // The poll at 10:15 saved pools made at 10:10, 10:06, 10:02 and 09:58. Since then a pool made
+    // at 10:20 was listed, and one made at 10:04, listed late, went in among the saved ones.
+    const saved = ["10:10", "10:06", "10:02", "09:58"].map((t, i) => page(pool(`S${i}`, `MS${i}`, `2026-12-03T${t}:00Z`)));
+    for (const pg of saved) {
+      const { pools, tokens } = parsePage(pg);
+      await store(d, pools, tokens, "t");
+    }
+    await d.prepare("INSERT INTO polls VALUES (?,?,?,?,?,?,?)").bind("2026-12-03T10:15:00Z", "poll", 4, 4, 4, 4, "").run();
+    const late = page(pool("L", "ML", "2026-12-03T10:04:00Z"));
+    const f = feed([page(pool("N", "MN", "2026-12-03T10:20:00Z")), saved[0], saved[1], late, saved[2], saved[3], page(pool("P0", "M0", "2026-12-03T09:00:00Z"))]);
     const r = await poll(d, KEY, f.opts);
-    expect(f.calls).toEqual([1, 2, 3]);
-    expect(r).toMatchObject({ pages: 3, newPools: 2, newTokens: 2, note: "" });
-    expect(await d.prepare("SELECT kind, pages, new_pools, new_tokens, calls, note FROM polls").first())
-      .toEqual({ kind: "poll", pages: 3, new_pools: 2, new_tokens: 2, calls: 3, note: "" });
+    // Page 2 is saved, but not older than 10:00, the cutoff; page 6 is.
+    expect(f.calls).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(r).toMatchObject({ pages: 6, newPools: 2, newTokens: 2, note: "" });
+    expect(await d.prepare("SELECT kind, pages, new_pools, new_tokens, calls, note FROM polls ORDER BY started_at DESC").first())
+      .toEqual({ kind: "poll", pages: 6, new_pools: 2, new_tokens: 2, calls: 6, note: "" });
   });
 
   it("stops and notes a failed page", async () => {
@@ -125,7 +132,7 @@ describe("poll", () => {
     expect(r).toMatchObject({ newPools: 1, note: "" });
     const again = feed(pages);
     await poll(d, KEY, again.opts);
-    expect(again.calls).toEqual([1]); // that poll finished, so the next stops at the first saved page
+    expect(again.calls).toEqual([1, 2]); // that poll finished just now: the next reads back to 15 minutes before it
   });
 
   it("leaves its row behind when it fails, so the next poll catches up", async () => {
@@ -135,8 +142,9 @@ describe("poll", () => {
     expect(await d.prepare("SELECT note FROM polls").first()).toEqual({ note: "ERROR: D1 is down" });
     await d.prepare("UPDATE polls SET note = 'RUNNING'").run(); // a run that died before it could write
     const f = feed([page(pool("P1", "M1", "2026-12-03T10:00:00Z"))]);
-    expect((await poll(d, KEY, f.opts)).note).toBe("");
-    expect(f.calls).toEqual([1, 2]); // no finished poll before it: it reads until the feed ends
+    // No finished poll before it: it reads until the feed ends, and cannot say it overlapped one.
+    expect((await poll(d, KEY, f.opts)).note).toBe("WARNING: no overlap after 2 pages (read back to 2026-12-03T10:00:00Z); some launches may be missing");
+    expect(f.calls).toEqual([1, 2]);
   });
 
   it("takes a page without its data list for a failed read, and stops reading in time with a note of how far back it read", async () => {

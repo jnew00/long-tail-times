@@ -1,5 +1,7 @@
-/** One poll: read the feed from page 1 until a full page holds nothing new, store what is new.
- * After a poll that did not finish reading, read back to where the last finished poll began. */
+/** One poll: read the feed from page 1, store what is new, and stop at a page of saved pools that
+ * were all created RESCAN_MARGIN_MS before the last finished poll began. The feed is sorted by
+ * creation time, but CoinGecko lists some pools minutes after they were created, into pages an
+ * earlier poll has already read, so stopping at the first saved page would miss them. */
 import type { Db, Value } from "../db/types.ts";
 import { FEED, get, parsePage, type Api, type Options, type Pool, type TokenAttrs } from "./feed.ts";
 
@@ -55,37 +57,37 @@ export interface PollResult {
  * that stopped without writing its result (its row still says RUNNING). The pools it did not
  * reach are read by the next poll, which reads back past where the last finished poll began. */
 export const UNFINISHED = /^(page \d+ status|ERROR|RUNNING)/;
-/** The note of a poll that read as far as it may (MAX_PAGES_PER_POLL pages, or READ_BUDGET_MS)
- * without reaching saved pools. It says how far back it read (READ_BACK); if that is after the
- * finished poll before it began, the pools between are lost and the days they fall in are not
- * complete. */
+/** The note of a poll that read as far as it may (MAX_PAGES_PER_POLL pages, READ_BUDGET_MS, or
+ * the end of the feed) without reaching its cutoff. It says how far back it read (READ_BACK); if
+ * that is after the finished poll before it began, less the time a pool takes to be listed, the
+ * pools between may be lost, and the days they fall in are not complete until a later poll reads
+ * back past them (see checkReady). */
 export const NO_OVERLAP = /^WARNING: no overlap/;
 export const READ_BACK = /read back to (\S+?)\)/;
 /** How long one poll reads before it stops and writes its note: well inside the 15 minutes a
  * scheduled run may last, so a long catch-up ends with a result instead of being cut off. */
 export const READ_BUDGET_MS = 10 * 60_000;
-/** How far before the last finished poll's start a catch-up read goes: pools reach the feed up
- * to 390 seconds after they are created (the slowest seen in December). */
+/** How far before the last finished poll's start each poll reads: longer than the time a pool
+ * takes to be listed. Pools were seen listed up to 7 minutes after they were created (5 Dec), and
+ * the builder assumes at most 10 (SETTLE_MS). */
 export const RESCAN_MARGIN_MS = 15 * 60_000;
 
 export async function poll(db: Db, a: Api, o: Options & { maxPages?: number; budgetMs?: number } = {}): Promise<PollResult> {
   const maxPages = o.maxPages ?? MAX_PAGES_PER_POLL;
   const t0 = Date.now();
-  const last = await db.prepare("SELECT note FROM polls WHERE kind = 'poll' ORDER BY started_at DESC LIMIT 1").first<{ note: string | null }>();
-  let cutoff: number | null = null; // catching up: read until every pool on a page is older than this
-  if (UNFINISHED.test(last?.note ?? "")) {
-    const done = await db.prepare(
-      "SELECT started_at FROM polls WHERE kind = 'poll' AND (note IS NULL OR note NOT GLOB 'RUNNING*' AND note NOT GLOB 'ERROR*' AND note NOT GLOB 'page *') " +
-      "ORDER BY started_at DESC LIMIT 1",
-    ).first<{ started_at: string }>();
-    cutoff = done ? Date.parse(done.started_at) - RESCAN_MARGIN_MS : -Infinity;
-  }
+  // Read until every pool on a page of saved pools is older than this. After a poll that did not
+  // finish, that is the same rule measured from the last poll that did, so it catches up too.
+  const done = await db.prepare(
+    "SELECT started_at FROM polls WHERE kind = 'poll' AND (note IS NULL OR note NOT GLOB 'RUNNING*' AND note NOT GLOB 'ERROR*' AND note NOT GLOB 'page *') " +
+    "ORDER BY started_at DESC LIMIT 1",
+  ).first<{ started_at: string }>();
+  const cutoff = done ? Date.parse(done.started_at) - RESCAN_MARGIN_MS : -Infinity;
   const started = nowIso();
   let oldest = Date.parse(started); // the oldest pool read
   // The row goes in first, so a run that dies part-way leaves RUNNING behind for the next poll to see.
   await db.prepare("INSERT INTO polls VALUES (?,?,?,?,?,?,?)").bind(started, "poll", 0, 0, 0, 0, "RUNNING").run();
   let pages = 0, newPools = 0, newTokens = 0, note = "";
-  let stopped = false;
+  let reached = false; // read back to the cutoff
   try {
     for (let page = 1; page <= maxPages; page++) {
       if (page > 1 && Date.now() - t0 > (o.budgetMs ?? READ_BUDGET_MS)) break;
@@ -93,27 +95,25 @@ export async function poll(db: Db, a: Api, o: Options & { maxPages?: number; bud
       // A page without its data list is a failed read, not the end of the feed.
       if (status !== 200 || typeof body !== "object" || body === null || !Array.isArray((body as { data?: unknown }).data)) {
         note = `page ${page} status ${status}: ${String(typeof body === "string" ? body : JSON.stringify(body)).slice(0, 120)}`;
-        stopped = true;
         break;
       }
       pages = page;
       const { pools, tokens } = parsePage(body as Record<string, unknown>);
       if (!pools.length) {
-        stopped = true;
+        reached = oldest < cutoff; // the end of the feed
         break;
       }
       const [p, t] = await store(db, pools, tokens, nowIso());
       newPools += p;
       newTokens += t;
       for (const x of pools) if (x.pool_created_at !== null) oldest = Math.min(oldest, Date.parse(x.pool_created_at));
-      // A page of saved pools, and when catching up, every one older than the cutoff too.
-      const reached = p === 0 && (cutoff === null || pools.every((x) => x.pool_created_at !== null && Date.parse(x.pool_created_at) < cutoff!));
-      if (reached) {
-        stopped = true;
+      // A page of saved pools, every one older than the cutoff.
+      if (p === 0 && pools.every((x) => x.pool_created_at !== null && Date.parse(x.pool_created_at) < cutoff)) {
+        reached = true;
         break;
       }
     }
-    if (!stopped) note = `WARNING: no overlap after ${pages} pages (read back to ${nowIso(new Date(oldest))}); some launches may be missing`;
+    if (!note && !reached) note = `WARNING: no overlap after ${pages} pages (read back to ${nowIso(new Date(oldest))}); some launches may be missing`;
   } catch (e) {
     note = `ERROR: ${(e as Error).message}`.slice(0, 200);
     throw e;
