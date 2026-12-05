@@ -41,7 +41,7 @@ export function base58decode(text: string): Uint8Array {
 }
 
 /** Solana's compact-u16 length prefix. */
-function shortvec(n: number): number[] {
+export function shortvec(n: number): number[] {
   const out: number[] = [];
   for (;;) {
     const b = n & 0x7f;

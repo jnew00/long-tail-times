@@ -1,12 +1,13 @@
 /** The Long Tail Times site: pages rendered from published editions in D1. */
 import { Hono } from "hono";
 import type { Db } from "../db/types.ts";
-import { allStories, archive, around, byDate, corrections, latest, type Store } from "./data.ts";
+import { allStories, archive, around, byDate, corrections, latest, type Published, type Store } from "./data.ts";
 import { cardSvg } from "./card.tsx";
+import { ACTION_HEADERS, Refused, blinkUrl, collecting, describe, metadata, mintTransaction, type CollectEnv } from "./collect.ts";
 import { MiniDial, storyHours } from "./dial.tsx";
 import { Archive, Corrections, Front, Method, NotFound, StoryPage } from "./pages.tsx";
 
-type Env = { Bindings: { DB: Db; EDITIONS: Store } };
+type Env = { Bindings: { DB: Db; EDITIONS: Store } & CollectEnv };
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const SHORT = "public, max-age=300";
@@ -20,6 +21,13 @@ interface EdgeCache {
 }
 
 export const app = new Hono<Env>();
+
+/** An edition by date, marked collectable when the site can mint copies of it. */
+async function edition(c: { env: Env["Bindings"] }, day: string) {
+  const p = DAY.test(day) ? await byDate(c.env.DB, c.env.EDITIONS, day) : null;
+  if (p) p.collectable = collecting(c.env) && p.signature !== null;
+  return p;
+}
 
 /** The absolute URL of an edition's share card. */
 const cardUrl = (requestUrl: string, editionDate: string) => `${new URL(requestUrl).origin}/edition/${editionDate}/card.png`;
@@ -45,6 +53,7 @@ async function cachedImage(
 
 app.get("/", async (c) => {
   const p = await latest(c.env.DB, c.env.EDITIONS);
+  if (p) p.collectable = collecting(c.env) && p.signature !== null;
   c.header("Cache-Control", SHORT);
   return p
     ? c.html(<Front p={p} around={await around(c.env.DB, p.edition.edition_date)} image={cardUrl(c.req.url, p.edition.edition_date)} />)
@@ -55,7 +64,7 @@ app.get("/edition/:file", async (c) => {
   const file = c.req.param("file");
   const json = file.endsWith(".json");
   const day = json ? file.slice(0, -5) : file;
-  const p = DAY.test(day) ? await byDate(c.env.DB, c.env.EDITIONS, day) : null;
+  const p = await edition(c, day);
   if (!p) return c.notFound();
   c.header("Cache-Control", LONG);
   if (json) return c.body(p.body, 200, { "Content-Type": "application/json; charset=utf-8" });
@@ -90,11 +99,101 @@ app.get("/edition/:date/card.png", async (c) => {
 
 app.get("/edition/:date/story/:rank", async (c) => {
   const day = c.req.param("date");
-  const p = DAY.test(day) ? await byDate(c.env.DB, c.env.EDITIONS, day) : null;
+  const p = await edition(c, day);
   const s = p && allStories(p.edition).find((x) => String(x.rank) === c.req.param("rank"));
   if (!p || !s) return c.notFound();
   c.header("Cache-Control", LONG);
   return c.html(<StoryPage p={p} s={s} around={await around(c.env.DB, day)} image={cardUrl(c.req.url, day)} />);
+});
+
+// Collect this edition (R13): a Solana Action, the protocol behind Blinks.
+app.get("/actions.json", (c) =>
+  c.json({ rules: [{ pathPattern: "/edition/*/collect", apiPath: "/api/actions/collect/*" }] }, 200, ACTION_HEADERS));
+app.options("/actions.json", (c) => c.body(null, 204, ACTION_HEADERS));
+app.options("/api/actions/collect/:date", (c) => c.body(null, 204, ACTION_HEADERS));
+
+/** Every answer of the action carries its headers, failures included, so a Blink client can read it. */
+async function action(c: { env: Env["Bindings"]; req: { param(k: string): string; url: string } }, run: (p: Published) => Promise<unknown>) {
+  try {
+    const p = await edition(c, c.req.param("date"));
+    if (!p) return Response.json({ message: "No edition was published for that date." }, { status: 404, headers: ACTION_HEADERS });
+    return Response.json(await run(p), { headers: ACTION_HEADERS });
+  } catch (e) {
+    if (e instanceof Refused) return Response.json({ message: e.message }, { status: 400, headers: ACTION_HEADERS });
+    console.log(`collect: failed (${(e as Error).name})`); // never the message, which can carry the RPC's URL and key
+    return Response.json({ message: "The paper could not prepare the transaction. Try again in a minute." }, { status: 500, headers: ACTION_HEADERS });
+  }
+}
+
+app.get("/api/actions/collect/:date", (c) => action(c, async (p) => describe(p, new URL(c.req.url).origin, c.env)));
+
+const MAX_BODY = 2048;
+
+/** The request body as text, or null past MAX_BODY bytes, read no further than that. */
+async function smallBody(req: Request): Promise<string | null> {
+  if (Number(req.headers.get("content-length") ?? 0) > MAX_BODY) return null;
+  if (!req.body) return "";
+  const reader = req.body.getReader();
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.length;
+    if (size > MAX_BODY) {
+      await reader.cancel();
+      return null;
+    }
+    parts.push(value);
+  }
+  const all = new Uint8Array(size);
+  parts.reduce((at, part) => (all.set(part, at), at + part.length), 0);
+  return new TextDecoder().decode(all);
+}
+
+app.post("/api/actions/collect/:date", async (c) => {
+  try {
+    const ip = c.req.header("cf-connecting-ip") ?? "unknown";
+    if (c.env.COLLECT_LIMIT && !(await c.env.COLLECT_LIMIT.limit({ key: ip })).success) {
+      return c.json({ message: "Too many requests from here. Try again in a minute." }, 429, ACTION_HEADERS);
+    }
+    const text = await smallBody(c.req.raw);
+    if (text === null) return c.json({ message: "That request is too large." }, 413, ACTION_HEADERS);
+    let body: unknown = null;
+    try {
+      body = JSON.parse(text);
+    } catch {
+      body = null;
+    }
+    const account = body !== null && typeof body === "object" ? (body as { account?: unknown }).account : undefined;
+    return action(c, (p) => mintTransaction(p, account, new URL(c.req.url).origin, c.env, c.env.DB, ip));
+  } catch (e) {
+    console.log(`collect: failed (${(e as Error).name})`);
+    return c.json({ message: "The paper could not prepare the transaction. Try again in a minute." }, 500, ACTION_HEADERS);
+  }
+});
+
+/** The link the site shows: Dialect's Blink client, opened on this edition's action. */
+app.get("/edition/:date/collect", async (c) => {
+  const p = await edition(c, c.req.param("date"));
+  return p ? c.redirect(blinkUrl(new URL(c.req.url).origin, p.edition.edition_date)) : c.notFound();
+});
+
+app.get("/edition/:date/collect.json", async (c) => {
+  const p = await edition(c, c.req.param("date"));
+  if (!p) return c.notFound();
+  return c.json(metadata(p, new URL(c.req.url).origin), 200, { "Access-Control-Allow-Origin": "*", "Cache-Control": LONG });
+});
+
+app.get("/collection.json", (c) => {
+  const origin = new URL(c.req.url).origin;
+  return c.json({
+    name: "The Long Tail Times",
+    symbol: "LTT",
+    description: "Daily front pages built from the names of the Solana tokens launched in one UTC day. Data by Coingecko API.",
+    image: `${origin}/edition/2026-12-03/card.png`,
+    external_url: origin,
+  }, 200, { "Access-Control-Allow-Origin": "*", "Cache-Control": LONG });
 });
 
 app.get("/archive", async (c) => {

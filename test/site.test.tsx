@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { localDb } from "../src/db/local.ts";
 import { useBlocklist } from "../src/site/death.ts";
 import { app } from "../src/site/worker.tsx";
@@ -420,5 +420,151 @@ describe("searched and launched", () => {
     expect(box).toContain("24 hours to 00:05 UTC");
     expect(box).toContain('<li value="3"><span class="name">Glova</span><span class="sym">GLOVA</span><span class="launched">294 launched</span><a href="/edition/2026-12-04/story/4">story 4</a></li>');
     expect(box).toContain("Categories most searched: Meme");
+  });
+});
+
+describe("collect this edition (R13)", () => {
+  const core = () => import("../src/collect/core.ts");
+  const BLOCKHASH = "9xQeWvG816bUx9EPjHmaT23yvVM2ZWbrrpZb9PusVFin";
+  const OTHER = "Ec1QPnz1LwWxy1RLVK1uffJgAYXa5hUoCDqtmbZNwv2C";
+  const fresh32 = async () => (await (await core()).seedSigner(crypto.getRandomValues(new Uint8Array(32)))).address;
+  let READER = "";
+
+  async function setup(over: Record<string, string> = {}, accounts: unknown[] = [null]) {
+    const { seedSigner } = await core();
+    const { base58encode } = await import("../src/publisher/solana.ts");
+    const seed = new Uint8Array(32).fill(9);
+    const payer = await seedSigner(seed);
+    READER = (await seedSigner(new Uint8Array(32).fill(3))).address;
+    db.exec(read("../migrations/0010_collects.sql"));
+    db.exec("DELETE FROM collect_issues");
+    db.prepare("UPDATE editions SET signature = 'sig2' WHERE edition_number = 2").run();
+    const rpcCalls: string[] = [];
+    vi.stubGlobal("fetch", async (_url: string, init: { body: string }) => {
+      const { method } = JSON.parse(init.body);
+      rpcCalls.push(method);
+      if (method === "getMultipleAccounts") return Response.json({ result: { value: accounts } });
+      if (method === "getLatestBlockhash") return Response.json({ result: { value: { blockhash: BLOCKHASH } } });
+      return Response.json({ error: { message: `${method} at https://rpc.test/?api-key=secret` } });
+    });
+    const env = {
+      DB: db, EDITIONS: store, SOLANA_RPC: "https://rpc.test/?api-key=secret", COLLECT_COLLECTION: "4WdSxN6Y1GVA3bA2tMxq9XYz3yQ5x8kNoPnG7H2Kz9uE",
+      COLLECT_SECRET_KEY: base58encode(Uint8Array.from([...seed, ...payer.publicKey])), ...over,
+    };
+    const call = async (path: string, init: RequestInit = {}) => {
+      const r = await app.request(path, init, env);
+      return { status: r.status, headers: r.headers, body: (r.headers.get("content-type")?.includes("json") ? await r.json() : await r.text()) as any };
+    };
+    const post = (account: unknown, o: { date?: string; ip?: string; raw?: string } = {}) =>
+      call(`/api/actions/collect/${o.date ?? "2026-12-04"}`, {
+        method: "POST", body: o.raw ?? JSON.stringify({ account }), headers: { "content-type": "application/json", "cf-connecting-ip": o.ip ?? "203.0.113.7" },
+      });
+    return { payer, env, call, post, rpcCalls };
+  }
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("describes the action with the Actions headers, and maps the collect page to it", async () => {
+    const { call } = await setup();
+    const a = await call("/api/actions/collect/2026-12-04");
+    expect(a.status).toBe(200);
+    expect(a.headers.get("access-control-allow-origin")).toBe("*");
+    expect(a.headers.get("x-blockchain-ids")).toBe("solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp");
+    expect(a.body).toMatchObject({ type: "action", title: "The Long Tail Times No. 2", label: "Collect, free", icon: "http://localhost/edition/2026-12-04/card.png" });
+    expect(a.body.disabled).toBeUndefined();
+    expect((await call("/api/actions/collect/2026-12-03")).body).toMatchObject({ disabled: true, error: { message: "This edition is not anchored on Solana yet." } });
+    expect((await call("/actions.json")).body).toEqual({ rules: [{ pathPattern: "/edition/*/collect", apiPath: "/api/actions/collect/*" }] });
+    const page = await call("/edition/2026-12-04/collect");
+    expect(page.status).toBe(302);
+    expect(page.headers.get("location")).toBe(`https://dial.to/?action=${encodeURIComponent("solana-action:http://localhost/api/actions/collect/2026-12-04")}`);
+    expect((await call("/edition/2026-12-04")).body).toContain('<a href="/edition/2026-12-04/collect">Collect this edition on Solana, free</a>');
+    expect((await call("/edition/2026-12-03")).body).not.toContain("Collect this edition");
+    expect((await call("/edition/2026-12-04/collect.json")).body).toMatchObject({
+      name: "The Long Tail Times No. 2", image: "http://localhost/edition/2026-12-04/card.png",
+      attributes: expect.arrayContaining([{ trait_type: "SHA-256", value: sha(BODY) }, { trait_type: "Anchor transaction", value: "sig2" }]),
+    });
+  });
+
+  it("hands the wallet a mint the paper has signed as payer and as the copy, the same one while it is live", async () => {
+    const { payer, post, env } = await setup();
+    const r = await post(READER);
+    expect(r.status).toBe(200);
+    const wire = Uint8Array.from(atob(r.body.transaction), (ch) => ch.charCodeAt(0));
+    const { parseTransaction } = await import(new URL("../public/verify.js", import.meta.url).href);
+    const tx = parseTransaction(wire);
+    const { assetSigner, CORE_PROGRAM } = await core();
+    const asset = await assetSigner(env.COLLECT_SECRET_KEY, "2026-12-04", READER);
+    expect(tx.keys.slice(0, 3)).toEqual([payer.address, asset.address, READER]); // the three signers, payer first
+    expect(tx.keys).toContain(CORE_PROGRAM);
+    expect(tx.memos).toEqual(["Collected The Long Tail Times No. 2, 2026-12-04"]);
+    const check = async (i: number, key: Uint8Array) =>
+      crypto.subtle.verify({ name: "Ed25519" }, await crypto.subtle.importKey("raw", new Uint8Array(key), { name: "Ed25519" }, false, ["verify"]), tx.signatures[i], tx.message);
+    expect([await check(0, payer.publicKey), await check(1, asset.publicKey)]).toEqual([true, true]);
+    expect([...tx.signatures[2]].every((b: number) => b === 0)).toBe(true); // the reader's slot, left to the wallet
+    expect(r.body.message).toContain(asset.address);
+    // Asked again while its blockhash is live: the same transaction, not a second one to pay for.
+    expect((await post(READER)).body.transaction).toBe(r.body.transaction);
+    expect((await db.prepare("SELECT wallet, asset FROM collect_issues").all()).results).toEqual([{ wallet: READER, asset: asset.address }]);
+  });
+
+  it("counts every signed transaction against the daily cap and each requester's limit", async () => {
+    const capped = await setup({ COLLECT_DAILY_CAP: "1" });
+    expect((await capped.post(READER)).status).toBe(200);
+    expect((await capped.post(OTHER)).body).toEqual({ message: "Today's free copies are all taken. Try again after midnight UTC." });
+    expect(capped.rpcCalls.filter((m) => m === "getMultipleAccounts")).toHaveLength(1); // the refusal came before any RPC call
+    fresh();
+    publish(BODY);
+    const busy = await setup();
+    for (let i = 0; i < 10; i++) expect((await busy.post(await fresh32(), { ip: "198.51.100.1" })).status).toBe(200);
+    expect((await busy.post(await fresh32(), { ip: "198.51.100.1" })).body).toEqual({ message: "That is enough copies from here for today. Try again after midnight UTC." });
+    expect((await busy.post(await fresh32(), { ip: "198.51.100.2" })).status).toBe(200);
+    expect((await (await setup({ COLLECT_DAILY_CAP: "100/day" })).post(READER)).body).toEqual({ message: "Collecting is paused." });
+    const limited = await setup();
+    let left = 2;
+    (limited.env as Record<string, unknown>).COLLECT_LIMIT = { limit: async () => ({ success: left-- > 0 }) };
+    expect((await limited.post(OTHER)).status).toBe(200);
+    expect((await limited.post(OTHER)).status).toBe(200);
+    const over = await limited.post(OTHER);
+    expect([over.status, over.body]).toEqual([429, { message: "Too many requests from here. Try again in a minute." }]);
+  });
+
+  it("refuses addresses nobody can sign for, its own accounts, held or blocked copies, and fails with the headers and no secrets", async () => {
+    const { payer, post, env } = await setup();
+    let offCurve = new Uint8Array(32);
+    const { onCurve } = await core();
+    while (onCurve(offCurve)) offCurve = crypto.getRandomValues(new Uint8Array(32));
+    const { base58encode } = await import("../src/publisher/solana.ts");
+    for (const bad of ["nope", 42, "", "1".repeat(200), base58encode(offCurve), payer.address, env.COLLECT_COLLECTION, "11111111111111111111111111111111"]) {
+      expect((await post(bad)).body).toEqual({ message: "That is not a Solana wallet address." });
+    }
+    expect((await post(null, { raw: "null" })).body).toEqual({ message: "That is not a Solana wallet address." });
+    expect((await post(READER, { date: "2026-12-03" })).body).toEqual({ message: "This edition is not anchored on Solana yet." });
+    vi.unstubAllGlobals();
+    const { CORE_PROGRAM } = await core();
+    expect((await (await setup({}, [{ owner: CORE_PROGRAM }])).post(OTHER)).body).toEqual({ message: "This wallet already holds its copy of No. 2." });
+    // SOL sent to the first address: the copy goes to the next one.
+    const funded = await setup({}, [{ owner: "11111111111111111111111111111111" }, null, null]);
+    const moved = await funded.post(OTHER);
+    expect(moved.body.message).toContain((await (await core()).assetSigner(funded.env.COLLECT_SECRET_KEY, "2026-12-04", OTHER, 1)).address);
+    const sys = { owner: "11111111111111111111111111111111" };
+    expect((await (await setup({}, [sys, sys, sys])).post(OTHER)).body)
+      .toEqual({ message: "Other accounts already sit at this copy's addresses, so it cannot be minted." });
+    expect((await (await setup({}, [sys, null, { owner: CORE_PROGRAM }])).post(OTHER)).body).toEqual({ message: "This wallet already holds its copy of No. 2." });
+    const busy = await setup();
+    (busy.env as Record<string, unknown>).COLLECT_RPC_LIMIT = { limit: async () => ({ success: false }) };
+    expect((await busy.post(OTHER)).body).toEqual({ message: "The paper is busy. Try again in a minute." });
+    expect(busy.rpcCalls).toEqual([]);
+    const big = await busy.call("/api/actions/collect/2026-12-04", { method: "POST", body: JSON.stringify({ account: OTHER, pad: "x".repeat(3000) }) });
+    expect([big.status, big.headers.get("access-control-allow-origin")]).toEqual([413, "*"]);
+    expect((await (await setup({ COLLECT_SECRET_KEY: "" })).post(READER)).body).toEqual({ message: "Collecting is not open yet." });
+    const broken = await setup({}, [null]);
+    vi.stubGlobal("fetch", async () => { throw new TypeError("fetch failed for https://rpc.test/?api-key=secret"); });
+    const logs: string[] = [];
+    const spy = vi.spyOn(console, "log").mockImplementation((...a) => { logs.push(a.join(" ")); });
+    const r = await broken.post(OTHER);
+    spy.mockRestore();
+    expect(r.status).toBe(500);
+    expect(r.headers.get("access-control-allow-origin")).toBe("*");
+    expect(JSON.stringify(r.body) + logs.join()).not.toContain("secret");
   });
 });

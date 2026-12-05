@@ -59,7 +59,11 @@ sell depth, wallet).
   choice, build, validate, R2 body, D1 row, Solana memo. `DRY_RUN` writes no edition.
 - `src/site/`: the Hono site Worker (`wrangler.site.jsonc`), rendered only from
   published editions: body JSON in R2 `long-tail-times-editions`, index row in
-  D1 `editions`.
+  D1 `editions`. It also serves Collect this edition (R13, `collect.ts`): a Solana
+  Action that hands the reader's wallet a Metaplex Core mint the paper has signed
+  and pays for, capped per day in D1 `collect_issues`.
+- `src/collect/`: the Solana transaction and Core instruction encoding for R13;
+  `tools/collect.ts` makes the payer key, the collection and test mints.
 - `migrations/`: D1 schema. `editions` rows are immutable by trigger.
 - `builder/`: the original Python builder, kept as the reference the Unicode
   tables are generated from (`tools/unicode_tables.py`). It has no themes.

@@ -145,6 +145,7 @@ export interface Published {
   sha256: string;
   signature: string | null;
   published_at: string;
+  collectable?: boolean; // the site can mint copies of it (R13)
 }
 
 /** Where edition bodies live: R2Bucket satisfies this. */

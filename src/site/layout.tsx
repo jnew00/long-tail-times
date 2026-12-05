@@ -104,6 +104,12 @@ export const Footer: FC<{ p?: Published }> = ({ p }) => {
             <div class="out" data-out="" role="status" aria-live="polite"></div>
           </div>
           <script type="module" src="/verify.js"></script>
+          {p.collectable && (
+            <p class="collect">
+              <a href={`/edition/${p.edition.edition_date}/collect`}>Collect this edition on Solana, free</a>
+              <span> · the paper pays the fees</span>
+            </p>
+          )}
         </>
       )}
     </footer>

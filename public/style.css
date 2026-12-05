@@ -426,6 +426,8 @@ a.busiest:hover { background: rgb(255 210 58 / 0.12); }
 
 /* Verify: the edition data hashed in the browser against the memo on Solana */
 .verify[hidden] { display: none; }
+.footer .collect { margin: 8px 0 0; text-align: center; font: 400 13px/1.4 var(--mono); color: var(--steel); }
+.footer .collect a { color: var(--yellow); }
 .verify { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 12px; margin: 10px 0 2px; font: 400 13px/1.4 var(--mono); }
 .verify button, .verify label {
   padding: 3px 12px; border: 1px solid var(--ice); border-radius: 0; background: none;
