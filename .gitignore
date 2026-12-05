@@ -14,3 +14,15 @@ node_modules/
 .wrangler/
 .playwright-mcp/
 .impeccable/
+
+# Added by repo-tidy
+.dev.vars*
+!.dev.vars.example
+
+# Internal docs (kept local by repo-tidy)
+/docs/PRD.md
+/docs/probe_results.json
+/docs/handoffs/
+/docs/scans/
+/DESIGN.md
+/PRODUCT.md
