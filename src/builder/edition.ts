@@ -199,14 +199,14 @@ export function storyJson(s: Story<Kept>, rank: number, news: db.NewsRow[] = [])
 }
 
 function shape(
-  day: Day, now: Date, rows: TokenRow[], a: Analysis, hour: [string, number], keep: number,
+  day: Day, now: Date, rows: TokenRow[], a: Analysis, hour: [string, number], hourly: number[], keep: number,
   blocklist: Blocklist, coverage: [string | null, string | null], dex: Record<string, number>, coinIds: number,
   news: NewsChoice,
 ) {
   const [earliest, firstLive] = coverage;
   const start = db.dayStart(day);
   return {
-    schema: 2,
+    schema: 3,
     covers: day,
     edition_date: db.addDays(day, 1),
     edition_number: db.daysBetween(day, FIRST_EDITION_DAY) + 1,
@@ -217,6 +217,7 @@ function shape(
       tokens_seen: rows.length,
       ...a.numbers,
       busiest_hour_utc: { hour: int(hour[0]), tokens: hour[1] },
+      hourly_utc: hourly,
     },
     filtered: a.filtered,
     method: {
@@ -251,6 +252,7 @@ export async function build(
   const rows = await db.tokensForDay(conn, day);
   const a = analyse(rows, blocklist, await db.nsfwHidden(conn));
   const hour = (await db.busiestHour(conn, day)) ?? ["00", 0];
+  const hourly = await db.hourlyCounts(conn, day);
   const dex = await db.firstDexCounts(conn, day);
   const coinIds = await db.withCoinId(conn, day);
   const links = new Map<string, db.NewsRow[]>();
@@ -263,6 +265,6 @@ export async function build(
     throw new RangeError(`news for ${day} was chosen for a front page of ${pick.stories_kept} stories, not ${keep}; choose again`);
   }
   const news = { pick, links };
-  const edition = shape(day, now ?? new Date(), rows, a, hour, keep, blocklist, [earliest, firstLive], dex, coinIds, news);
+  const edition = shape(day, now ?? new Date(), rows, a, hour, hourly, keep, blocklist, [earliest, firstLive], dex, coinIds, news);
   return [edition, a];
 }

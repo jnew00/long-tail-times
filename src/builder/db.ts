@@ -144,6 +144,17 @@ export async function busiestHour(db: Db, day: Day): Promise<[string, number] | 
   return r ? [r.h, r.c] : null;
 }
 
+/** Tokens per UTC hour of the day, 24 counts from 00:00. */
+export async function hourlyCounts(db: Db, day: Day): Promise<number[]> {
+  const rows = await all<{ h: string; c: number }>(db,
+    "SELECT substr(first_pool_created_at, 12, 2) h, COUNT(*) c FROM tokens " +
+    "WHERE first_pool_created_at >= ? AND first_pool_created_at < ? GROUP BY h",
+    ...dayBounds(day));
+  const out = new Array<number>(24).fill(0);
+  for (const r of rows) out[Number(r.h)] = r.c;
+  return out;
+}
+
 export async function firstDexCounts(db: Db, day: Day): Promise<Record<string, number>> {
   const rows = await all<{ dex: string; c: number }>(db,
     "SELECT COALESCE(first_dex, 'unknown') AS dex, COUNT(*) c FROM tokens " +

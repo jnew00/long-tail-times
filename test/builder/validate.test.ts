@@ -103,6 +103,7 @@ describe("validate", () => {
       "span80": (e) => { e.stories[0].span80_seconds = 999999; },
       "tokens_seen": (e) => { e.numbers.tokens_seen += 1; },
       "busiest hour": (e) => { e.numbers.busiest_hour_utc.tokens = 1; },
+      "hourly moved": (e) => { const h = e.numbers.hourly_utc; h[0] += 1; h[1] -= 1; },
       "edition_number": (e) => { e.edition_number = 999999; },
       "edition_date": (e) => { e.edition_date = "1999-01-01"; },
       "collection_started": (e) => { e.method.collection_started = "1999-01-01T00:00:00Z"; },

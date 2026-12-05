@@ -137,6 +137,17 @@ export async function validate(
   if (!eq(n.busiest_hour_utc, { hour: int(hour), tokens: hourTokens })) {
     p.push(`busiest_hour_utc ${repr(n.busiest_hour_utc)} != SQL ${hour}:00 (${hourTokens})`);
   }
+  // The hourly counts are rebuilt above; here they must also agree with the day's total and the busiest hour.
+  const hourly = n.hourly_utc;
+  if (!Array.isArray(hourly) || hourly.length !== 24 || !hourly.every((c: unknown) => Number.isInteger(c) && (c as number) >= 0)) {
+    p.push(`hourly_utc ${repr(hourly)} is not 24 counts`);
+  } else {
+    const sum = hourly.reduce((x: number, c: number) => x + c, 0);
+    if (sum !== seen) p.push(`hourly_utc sums to ${sum}, SQL count is ${seen}`);
+    if (hourly[int(hour)] !== hourTokens || Math.max(...hourly) !== hourTokens) {
+      p.push(`hourly_utc does not peak at the busiest hour ${hour}:00 (${hourTokens})`);
+    }
+  }
   if (deathWords(blocklist).hit(n.most_copied?.name)) p.push("most_copied name has a death word, printed without news");
   try {
     p.push(...(await checkStories(conn, day, at(edition, "stories"), blocklist)));

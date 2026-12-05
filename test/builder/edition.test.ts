@@ -29,6 +29,9 @@ describe("edition", () => {
       "AND first_pool_created_at < '2026-12-04'");
     expect(n.tokens_seen).toBe(dayCount);
     expect(n.tokens_seen).toBe(65); // 67 in the fixture, 2 outside the day
+    expect(n.hourly_utc).toHaveLength(24);
+    expect(n.hourly_utc.reduce((a: number, c: number) => a + c, 0)).toBe(65);
+    expect(Math.max(...n.hourly_utc)).toBe(n.busiest_hour_utc.tokens);
     expect(edition.filtered).toEqual({ blocklisted: 6, nsfw: 0, unnamed: 2 });
   });
 
