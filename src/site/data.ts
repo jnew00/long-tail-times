@@ -48,6 +48,7 @@ export interface Edition {
     share_in_stories: number;
     most_copied: { name: string | null; count: number };
     busiest_hour_utc: { hour: number; tokens: number };
+    hourly_utc?: number[]; // 24 counts from 00:00; editions before No. 4 lack it
   };
   filtered: { blocklisted: number; nsfw?: number; unnamed: number };
   method: {

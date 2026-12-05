@@ -1,9 +1,11 @@
 import type { Child, FC } from "hono/jsx";
 import { raw } from "hono/html";
 import type { Published } from "./data.ts";
-import { longDate, shortDate, shortHash } from "./format.ts";
+import { dayMonth, hm, longDate, shortDate } from "./format.ts";
 
 export const ATTRIBUTION = "Data by Coingecko API";
+
+const PRELOAD = ["patua-one-400-latin", "barlow-condensed-800-latin", "barlow-semi-condensed-800-latin", "barlow-600-latin"];
 
 export const Layout: FC<{ title: string; description?: string; children?: Child }> = ({ title, description, children }) => (
   <>
@@ -12,11 +14,11 @@ export const Layout: FC<{ title: string; description?: string; children?: Child 
       <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta name="color-scheme" content="dark" />
+        <meta name="theme-color" content="#020A12" />
         <title>{title}</title>
         {description && <meta name="description" content={description} />}
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="" />
-        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&family=IBM+Plex+Mono:wght@400&display=swap" />
+        {PRELOAD.map((f) => <link rel="preload" href={`/fonts/${f}.woff2`} as="font" type="font/woff2" crossorigin="" />)}
         <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
         <link rel="stylesheet" href="/style.css" />
       </head>
@@ -27,39 +29,55 @@ export const Layout: FC<{ title: string; description?: string; children?: Child 
   </>
 );
 
-export const Masthead: FC<{ p?: Published; compact?: boolean }> = ({ p, compact }) => {
+/** Arcs of the detector, top right of the masthead. */
+const Ornament: FC = () => (
+  <svg class="ornament" viewBox="0 0 344 92" aria-hidden="true">
+    {[24, 44, 64, 84].map((r) => <circle cx="250" cy="6" r={r} />)}
+    <line x1="0" y1="78" x2="306" y2="78" />
+    <circle class="dot" cx="310" cy="78" r="4" />
+  </svg>
+);
+
+/** note: shown before the covered day on the right of the dateline, as "Story 5 of 9". */
+export const Masthead: FC<{ p?: Published; compact?: boolean; note?: string }> = ({ p, compact, note }) => {
   const e = p?.edition;
   return (
     <header class={compact ? "masthead compact" : "masthead"}>
+      <div class="mast">
+        <p class="title"><a href="/">The Long Tail Times</a></p>
+        {!compact && <p class="motto">What the internet minted yesterday.</p>}
+        <Ornament />
+      </div>
       {e && (
-        <div class="ears">
-          <span>No. {e.edition_number}</span>
-          <span>{longDate(e.edition_date)}</span>
+        <div class="dateline">
+          <a href={`/edition/${e.edition_date}`}>Edition No.{e.edition_number} · {longDate(e.edition_date)}</a>
+          <span>{note && `${note} · `}Launches of {dayMonth(e.covers)} · UTC</span>
         </div>
       )}
-      <h1><a href="/">The Long Tail Times</a></h1>
-      {!compact && <p class="motto">What the internet minted yesterday</p>}
-      {e && !compact && <p class="dateline">Solana token launches of {shortDate(e.covers)}, UTC</p>}
     </header>
   );
 };
 
-export const Footer: FC<{ p?: Published }> = ({ p }) => (
-  <footer class="footer">
-    <nav>
-      <a href="/archive">Archive</a>
-      <a href="/method">Method</a>
-      <a href="/corrections">Corrections</a>
-      {p && <a href={`/edition/${p.edition.edition_date}.json`}>Edition data</a>}
-    </nav>
-    {p && (
-      <p class="anchor">
-        SHA-256 <code>{shortHash(p.sha256)}</code>{" · "}
-        {p.signature
-          ? <>anchored on Solana in <a href={`https://solscan.io/tx/${p.signature}`} rel="nofollow noopener">{shortHash(p.signature)}</a></>
-          : "Solana anchor pending"}
-      </p>
-    )}
-    <p class="attribution"><a href="https://www.coingecko.com/en/api" rel="noopener">{ATTRIBUTION}</a></p>
-  </footer>
-);
+export const Footer: FC<{ p?: Published }> = ({ p }) => {
+  const e = p?.edition;
+  return (
+    <footer class="footer">
+      <nav aria-label="The Long Tail Times">
+        <a href="/archive">Archive</a>
+        <a href="/method">Method</a>
+        <a href="/corrections">Corrections</a>
+        {p && <a href={`/edition/${p.edition.edition_date}.json`}>Edition data</a>}
+        {p && (p.signature
+          ? <a href={`https://solscan.io/tx/${p.signature}`} rel="nofollow noopener">Solana anchor transaction</a>
+          : <span>Solana anchor pending</span>)}
+        <a href="https://www.coingecko.com/en/api" rel="noopener">{ATTRIBUTION}</a>
+      </nav>
+      {e?.backfilled && e.method.first_live_poll && (
+        <p class="fine">
+          Built from the feed's history: live collection began {shortDate(e.method.first_live_poll.slice(0, 10))} at {hm(e.method.first_live_poll)} UTC.
+        </p>
+      )}
+      {p && <p class="fine hash">Edition SHA-256 <code>{p.sha256}</code></p>}
+    </footer>
+  );
+};

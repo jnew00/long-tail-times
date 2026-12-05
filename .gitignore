@@ -13,3 +13,4 @@ node_modules/
 .next/
 .wrangler/
 .playwright-mcp/
+.impeccable/

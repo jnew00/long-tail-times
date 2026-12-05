@@ -98,7 +98,12 @@ export const Timeline: FC<{ times: string[]; marks?: { at: string; label: string
         </div>
       </div>
       <div class="xaxis">
-        {xLabels.map((t) => <span style={`left:${pct(t)}`}>{clock(t)}</span>)}
+        {xLabels.map((t, i) => {
+          const at = (x: number) => (x - start) / (end - start);
+          const last = xLabels[xLabels.length - 1];
+          const cls = at(t) > 0.94 ? "end" : i === xLabels.length - 2 && at(last) > 0.94 && at(last) - at(t) < 0.2 ? "near-end" : undefined;
+          return <span class={cls} style={`left:${pct(t)}`}>{clock(t)}</span>;
+        })}
       </div>
     </figure>
   );

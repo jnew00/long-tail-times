@@ -10,6 +10,9 @@ export function shortDate(day: string): string {
   return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
 }
 
+/** "2026-12-03" -> "3 December" */
+export const dayMonth = (day: string) => shortDate(day).replace(/ \d{4}$/, "");
+
 /** "2026-12-04" -> "Friday 4 December 2026" */
 export const longDate = (day: string) => `${DAYS[new Date(`${day}T00:00:00Z`).getUTCDay()]} ${shortDate(day)}`;
 
@@ -34,4 +37,11 @@ export function duration(seconds: number): string {
   return [h && plural(h, "hour"), m && plural(m, "minute")].filter(Boolean).join(" ");
 }
 
-export const shortHash = (hex: string) => `${hex.slice(0, 8)}…${hex.slice(-8)}`;
+/** Seconds -> "18h 39m", rounded to the minute. */
+export function shortDuration(seconds: number): string {
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 1) return "under a minute";
+  const [h, m] = [Math.floor(minutes / 60), minutes % 60];
+  return [h && `${h}h`, m && `${m}m`].filter(Boolean).join(" ");
+}
+

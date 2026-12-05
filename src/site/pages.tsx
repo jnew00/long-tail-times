@@ -2,7 +2,8 @@ import type { FC } from "hono/jsx";
 import type { ArchiveEntry, Correction, News, Published, Story } from "./data.ts";
 import { Footer, Layout, Masthead } from "./layout.tsx";
 import { Timeline } from "./timeline.tsx";
-import { duration, hm, hms, longDate, n, pct, shortDate } from "./format.ts";
+import { Dial, SIGNALS, storyHours, tokensPerTrack } from "./dial.tsx";
+import { duration, hm, hms, longDate, n, pct, shortDate, shortDuration } from "./format.ts";
 
 const NAMES_SHOWN = 12;
 
@@ -23,73 +24,90 @@ const summary = (s: Story) =>
 
 const label = (name: string | null, symbol: string | null) => `${name ?? "unnamed"}${symbol ? ` (${symbol})` : ""}`;
 
+const hh = (h: number) => `${String(h).padStart(2, "0")}:00`;
+
+/** "18h 39m after the first Quantum token" */
+function gap(x: News, theme: string): string {
+  const s = x.before_first_seconds;
+  if (Math.abs(s) < 60) return `Within a minute of the first ${theme} token`;
+  return `${shortDuration(Math.abs(s))} ${s > 0 ? "before" : "after"} the first ${theme} token`;
+}
+
+/** A saved headline in the outlet's own words, credited, with its time beside the tokens'. */
+const Wire: FC<{ x: News; theme: string; small?: boolean }> = ({ x, theme, small }) => (
+  <article class={small ? "wire small" : "wire"}>
+    <p class="source">{x.source ?? "News"} · {hm(x.posted_at)}{small && <span class="gap"><span class="sep"> · </span>{gap(x, theme)}</span>}</p>
+    <h3><a href={x.url} rel="nofollow noopener">{x.title}</a></h3>
+    {!small && <p class="gap">{gap(x, theme)}</p>}
+  </article>
+);
+
+/** Stories that launched within a few hours show their times. */
+const BRIEF_MINUTES = 6 * 60;
+
 export const Front: FC<{ p: Published }> = ({ p }) => {
   const e = p.edition;
   const [lead, ...rest] = e.stories;
   const num = e.numbers;
+  const busy = num.busiest_hour_utc.hour;
+  const leftOut = e.filtered.blocklisted + (e.filtered.nsfw ?? 0) + e.filtered.unnamed;
+  const hourly = num.hourly_utc;
+  const perTrack = tokensPerTrack(e.stories);
+  const rimNote = hourly ? "the red rim, all launches per hour" : `the red rim, tokens in these ${e.stories.length} stories per hour`;
+  const dialLabel = `The day's stories as sprays of tracks from the centre, 00:00 at the top, each aimed at the story's busiest hour, one track per ${perTrack} tokens; ${rimNote}.`;
   return (
     <Layout title={`The Long Tail Times, No. ${e.edition_number}`} description={lead?.headline}>
       <Masthead p={p} />
       <main class="front">
-        {lead ? (
-          <article class="lead">
-            <p class="kicker">Lead story</p>
-            <h2><a href={storyHref(p, lead)}>{lead.headline}</a></h2>
-            <p class="summary">{summary(lead)}</p>
-            {lead.news?.[0] && (
-              <p class="in-news">
-                <span class="label">In the news</span> <a href={lead.news[0].url} rel="nofollow noopener">{lead.news[0].title}</a>
-                {" "}<span class="src">{lead.news[0].source}, {posted(lead.news[0])}. {lag(lead.news[0].before_first_seconds)}</span>
-              </p>
-            )}
-            <dl class="bookends">
-              <dt>First</dt>
-              <dd>{label(lead.tokens[0].name, lead.tokens[0].symbol)}, {hm(lead.first_launch)} UTC</dd>
-              <dt>Latest</dt>
-              <dd>{label(lead.tokens.at(-1)!.name, lead.tokens.at(-1)!.symbol)}, {hm(lead.last_launch)} UTC</dd>
-            </dl>
-            <a class="more" href={storyHref(p, lead)}>All {n(lead.count)} tokens</a>
-          </article>
-        ) : (
-          <article class="lead"><h2>No theme reached {e.method.min_story_tokens} tokens.</h2></article>
-        )}
-        <aside class="numbers">
-          <h3>The day in numbers</h3>
-          <dl>
-            <dt>New tokens seen</dt><dd>{n(num.tokens_seen)}</dd>
-            <dt>Stories of {e.method.min_story_tokens} or more</dt><dd>{n(num.stories)}</dd>
-            <dt>Share in any story</dt><dd>{pct(num.share_in_stories)}</dd>
-            {num.most_copied.name && <><dt>Most copied name</dt><dd>{num.most_copied.name}, {n(num.most_copied.count)} times</dd></>}
-            <dt>Busiest hour</dt>
-            <dd>{String(num.busiest_hour_utc.hour).padStart(2, "0")}:00 UTC, {n(num.busiest_hour_utc.tokens)} tokens</dd>
-          </dl>
-          <p class="fine">
-            Left out: {n(e.filtered.blocklisted)} names that failed the blocklist,
-            {e.filtered.nsfw ? ` ${n(e.filtered.nsfw)} that CoinGecko flags as NSFW,` : ""} and {n(e.filtered.unnamed)} with no letters or digits.
-          </p>
-        </aside>
-        {rest.length > 0 && (
-          <section class="stories">
-            {rest.map((s) => (
-              <article class="story-card">
-                <p class="count">{n(s.count)}</p>
-                <h3><a href={storyHref(p, s)}>{s.headline}</a></h3>
-                {s.news?.[0] && (
-                  <p class="in-news card">
-                    <span class="label">In the news</span> <a href={s.news[0].url} rel="nofollow noopener">{s.news[0].title}</a>
-                    {" "}<span class="src">{s.news[0].source}, {posted(s.news[0])}. {lag(s.news[0].before_first_seconds)}</span>
-                  </p>
-                )}
-                <a class="more" href={storyHref(p, s)}>The list</a>
-              </article>
+        <section class="event">
+          <div class="tally">
+            <h1 class="count"><span class="figure">{n(num.tokens_seen)}</span> <span class="unit">tokens launched</span></h1>
+            <div class="tally-rule" aria-hidden="true" />
+            {lead
+              ? <h2 class="lead-head"><a href={storyHref(p, lead)}>{lead.headline}</a></h2>
+              : <h2 class="lead-head">No theme reached {e.method.min_story_tokens} tokens.</h2>}
+            {hourly
+              ? <a class="busiest" href="#hours">Busiest {hh(busy)}–{hh(busy + 1)} UTC</a>
+              : <p class="busiest">Busiest {hh(busy)}–{hh(busy + 1)} UTC</p>}
+            <p class="key">Each spray points to its story's busiest hour, one track per {perTrack === 1 ? "token" : `${perTrack} tokens`}. Red rim: {hourly ? "all launches" : `tokens in these ${e.stories.length} stories`} per hour.</p>
+          </div>
+          <Dial stories={e.stories} hourly={hourly ?? storyHours(e.stories)} href={(s) => storyHref(p, s)} label={dialLabel} />
+        </section>
+        {hourly && (
+          <ol class="hours" id="hours" aria-label="Launches per hour, UTC">
+            {hourly.map((c, i) => (
+              <li class={i === busy ? "peak" : undefined}><span class="h">{hh(i)}</span> <span class="c">{n(c)}</span></li>
             ))}
+          </ol>
+        )}
+        {lead?.news && lead.news.length > 0 && (
+          <section class="wires" aria-label={`Headlines naming ${lead.theme}`}>
+            {lead.news.slice(0, 3).map((x) => <Wire x={x} theme={lead.theme} />)}
           </section>
         )}
-        {e.backfilled && e.method.first_live_poll && (
-          <p class="note">
-            This edition was built from the feed's history: live collection began {shortDate(e.method.first_live_poll.slice(0, 10))} at {hm(e.method.first_live_poll)} UTC.
-          </p>
+        {rest.length > 0 && (
+          <ol class="stories" start={2} style={`--rows:${Math.ceil(rest.length / 2)}`}>
+            {rest.map((s, i) => (
+              <li class={i % Math.ceil(rest.length / 2) === 0 ? "top" : undefined} data-rank={s.rank}>
+                <h3><a href={storyHref(p, s)}>{s.headline}</a></h3>
+                {s.news?.[0]
+                  ? <Wire x={s.news[0]} theme={s.theme} small />
+                  : s.window_minutes < BRIEF_MINUTES && <p class="span">{hm(s.first_launch)}–{hm(s.last_launch)} UTC</p>}
+              </li>
+            ))}
+          </ol>
         )}
+        <dl class="tallies">
+          <div><dt>stories of {e.method.min_story_tokens} or more</dt><dd>{n(num.stories)}</dd></div>
+          <div><dt>in any story</dt><dd>{pct(num.share_in_stories)}</dd></div>
+          {num.most_copied.name && (
+            <div class="copied"><dt>{n(num.most_copied.count)} times · most copied name</dt><dd>{num.most_copied.name}</dd></div>
+          )}
+          <div>
+            <dt title={`${n(e.filtered.blocklisted)} failed the blocklist, ${n(e.filtered.nsfw ?? 0)} flagged NSFW, ${n(e.filtered.unnamed)} had no letters or digits`}>names left out</dt>
+            <dd>{n(leftOut)}</dd>
+          </div>
+        </dl>
       </main>
       <Footer p={p} />
     </Layout>
@@ -100,12 +118,9 @@ export const StoryPage: FC<{ p: Published; s: Story }> = ({ p, s }) => {
   const e = p.edition;
   return (
     <Layout title={`${s.headline} The Long Tail Times`} description={s.headline}>
-      <Masthead p={p} compact />
-      <main class="story">
-        <p class="kicker">
-          <a href={`/edition/${e.edition_date}`}>No. {e.edition_number}, {longDate(e.edition_date)}</a> · Story {s.rank} of {e.stories.length}
-        </p>
-        <h2>{s.headline}</h2>
+      <Masthead p={p} compact note={`Story ${s.rank} of ${e.stories.length}`} />
+      <main class="story" style={`--c:${SIGNALS[s.rank - 1] ?? "var(--steel)"}`}>
+        <h1>{s.headline}</h1>
         <p class="summary">{summary(s)}</p>
         {s.variants.length > 1 && (
           <p class="spellings">
@@ -166,7 +181,7 @@ export const Archive: FC<{ entries: ArchiveEntry[] }> = ({ entries }) => (
   <Layout title="Archive · The Long Tail Times">
     <Masthead compact />
     <main class="prose">
-      <h2>Archive</h2>
+      <h1>Archive</h1>
       {entries.length ? (
         <ol class="archive">
           {entries.map((a) => (
@@ -188,7 +203,7 @@ export const Method: FC<{ p: Published | null }> = ({ p }) => {
     <Layout title="Method · The Long Tail Times">
       <Masthead compact />
       <main class="prose">
-        <h2>Method</h2>
+        <h1>Method</h1>
         <p>
           Each edition covers one UTC day of new tokens on Solana, read from CoinGecko's onchain feed of new pools.
           A token counts once, on the day its first pool was created. That is the day it launched, which is not always the day it was minted.
@@ -240,7 +255,7 @@ export const Corrections: FC<{ items: Correction[] }> = ({ items }) => (
   <Layout title="Corrections · The Long Tail Times">
     <Masthead compact />
     <main class="prose">
-      <h2>Corrections</h2>
+      <h1>Corrections</h1>
       {items.length ? (
         <ul class="corrections">
           {items.map((c) => (
@@ -256,7 +271,7 @@ export const Corrections: FC<{ items: Correction[] }> = ({ items }) => (
 export const NotFound: FC = () => (
   <Layout title="Not found · The Long Tail Times">
     <Masthead compact />
-    <main class="prose"><h2>No such page.</h2><p><a href="/archive">See the archive</a>.</p></main>
+    <main class="prose"><h1>No such page.</h1><p><a href="/archive">See the archive</a>.</p></main>
     <Footer />
   </Layout>
 );

@@ -156,6 +156,8 @@ describe("news beside a story", () => {
     expect(text).toContain("Outlet &lt;reports&gt; on");
     expect(text).toContain("Posted 2 minutes after the first of these tokens launched.");
     expect(text).toContain('class="mark"');
-    expect((await get("/")).text).toContain("In the news");
+    const front = (await get("/")).text;
+    expect(front).toContain('href="https://news.example/a"');
+    expect(front).toContain(`2m after the first ${s.theme} token`);
   });
 });
