@@ -1,4 +1,4 @@
-# The Long Tail Times
+<h1 align="center"><img src=".github/wordmark.png" alt="The Long Tail Times" width="640"></h1>
 
 A daily newspaper front page built from the names of the Solana tokens launched in one UTC day.
 Tens of thousands of tokens launch on Solana every day, and their names follow that day's news
