@@ -18,6 +18,9 @@ export const REGULAR_DAYS = COMPARE_DAYS + 1; // a story on this many days runni
 export const REGULARS_SHOWN = 6;
 export const FOLLOWUP_USD = 5000; // an untraded launchpad pool already reports about $1,000 to $3,000
 export const FRONT_NAMES = 3; // most common names printed with a front-page story
+export const SEARCHED_SHOWN = 10; // coins in the searched box
+export const SEARCHED_CATEGORIES = 5; // categories in the searched box
+export const TRENDING_WINDOW_MS = 3600_000; // after the day ends, its trending list may be taken this long
 
 /** What a story is called from day to day: its theme word, or its name's key. */
 export const storyId = (s: { word: string | null; root_key: string }) => s.word ?? s.root_key.replace(/^theme:/, "");
@@ -63,6 +66,46 @@ export const COMPARE_RULE =
   "a story is matched with an earlier day's story by its theme word, or by its normalised name when it is a single " +
   `name. Days running counts back over at most ${COMPARE_DAYS} earlier days. A story on ${REGULAR_DAYS} days running ` +
   `is a regular: it leaves the front-page list for the regulars strip, which shows the ${REGULARS_SHOWN} largest`;
+
+export const SEARCHED_RULE =
+  "the coins and categories most searched on CoinGecko in the 24 hours before the list was taken (its trending " +
+  "searches), saved once in the hour after the covered day ends; any whose name or symbol fails the blocklist or " +
+  "has a death word is left out. Beside each coin: the day's kept tokens whose name, normalised, is the coin's name " +
+  "or its symbol, and the highest front-page story that lists such a name";
+
+/** The searched box (see SEARCHED_RULE). */
+export interface Searched {
+  taken_at: string;
+  coins: { rank: number; id: string; name: string; symbol: string | null; launched: number; story: number | null }[];
+  categories: { rank: number; name: string }[];
+}
+
+/** The names a trending coin's tokens are counted under: its name and its symbol, as keys. */
+export const searchedKeys = (r: { name: string; symbol: string | null }) =>
+  [...new Set([key(normalise(r.name)), key(normalise(r.symbol))].filter(Boolean))];
+
+/** The searched box from the saved trending rows, or null when none were saved. kept: the
+ * day's kept tokens; shown: the front-page stories and regulars, ranked. */
+export function searched(rows: db.TrendingRow[], kept: { key: string }[], blocklist: Blocklist, shown: { rank: number; variants: Variant[] }[]): Searched | null {
+  if (!rows.length) return null;
+  const names = namesBlocklist(blocklist);
+  const death = deathWords(blocklist);
+  const ok = (r: db.TrendingRow) => names.hit(r.name, r.symbol) === null && death.hit(r.name, r.symbol) === null;
+  const counts = new Map<string, number>();
+  for (const t of kept) counts.set(t.key, (counts.get(t.key) ?? 0) + 1);
+  return {
+    taken_at: rows[0].taken_at,
+    coins: rows.filter((r) => r.kind === "coin" && ok(r)).slice(0, SEARCHED_SHOWN).map((r) => {
+      const keys = searchedKeys(r);
+      return {
+        rank: r.rank, id: r.id, name: r.name, symbol: r.symbol,
+        launched: keys.reduce((n, k) => n + (counts.get(k) ?? 0), 0),
+        story: shown.find((s) => s.variants.some((v) => keys.includes(v.key)))?.rank ?? null,
+      };
+    }),
+    categories: rows.filter((r) => r.kind === "category" && ok(r)).slice(0, SEARCHED_CATEGORIES).map((r) => ({ rank: r.rank, name: r.name })),
+  };
+}
 
 export const FOLLOWUP_RULE =
   "the lead story of the edition before, checked again while this edition was being published: each of its tokens' " +
@@ -321,13 +364,15 @@ export function storyJson(
 function shape(
   day: Day, now: Date, rows: TokenRow[], a: Analysis, hour: [string, number], hourly: number[], keep: number,
   blocklist: Blocklist, coverage: [string | null, string | null], dex: Record<string, number>, coinIds: number,
-  news: NewsChoice, earlier: Earlier[], followup: Followup | null,
+  news: NewsChoice, earlier: Earlier[], followup: Followup | null, trendingRows: db.TrendingRow[],
 ) {
   const [earliest, firstLive] = coverage;
   const start = db.dayStart(day);
   const { front, regulars } = frontPage(a.stories, keep, blocklist, news.links, earlier);
+  const stories = front.map((s, i) => storyJson(s, i + 1, blocklist, news.links.get(s.root_key), earlier));
+  const regularsJson = regulars.map((s, i) => storyJson(s, front.length + i + 1, blocklist, news.links.get(s.root_key), earlier));
   return {
-    schema: 5,
+    schema: 6,
     covers: day,
     edition_date: db.addDays(day, 1),
     edition_number: db.daysBetween(day, FIRST_EDITION_DAY) + 1,
@@ -356,13 +401,15 @@ function shape(
       compare: COMPARE_RULE,
       followup: FOLLOWUP_RULE,
       names: NAMES_RULE,
+      searched: SEARCHED_RULE,
     },
     // The earlier days whose saved story counts this edition was compared with, nearest first.
     compared: earlier.map((e) => e.covers),
     followup,
+    searched: searched(trendingRows, a.kept, blocklist, [...stories, ...regularsJson]),
     // Front page (see frontPage). Every story still counts in numbers.
-    stories: front.map((s, i) => storyJson(s, i + 1, blocklist, news.links.get(s.root_key), earlier)),
-    regulars: regulars.map((s, i) => storyJson(s, front.length + i + 1, blocklist, news.links.get(s.root_key), earlier)),
+    stories,
+    regulars: regularsJson,
   };
 }
 
@@ -434,6 +481,6 @@ export async function build(
   const news = { pick, links };
   const earlier = await earlierDays(conn, day);
   const followup = await readFollowup(conn, day);
-  const edition = shape(day, now ?? new Date(), rows, a, hour, hourly, keep, blocklist, [earliest, firstLive], dex, coinIds, news, earlier, followup);
+  const edition = shape(day, now ?? new Date(), rows, a, hour, hourly, keep, blocklist, [earliest, firstLive], dex, coinIds, news, earlier, followup, await db.trending(conn, day));
   return [edition, a];
 }

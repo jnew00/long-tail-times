@@ -65,12 +65,24 @@ function fakeChain() {
   return { call, sent };
 }
 
+/** /search/trending as CoinGecko answers it, prices and all. */
+const TRENDING = {
+  coins: [
+    { item: { id: "glova-network", name: "Glova Network", symbol: "GLOVA", score: 0, data: { price: 1.23 } } },
+    { item: { id: "shitcoin", name: "Shitcoin", symbol: "SHIT", score: 1, data: { price: 0.1 } } },
+    { item: { id: "bitcoin", name: "Bitcoin", symbol: "BTC", score: 2, data: { price: 90000 } } },
+  ],
+  nfts: [{ id: "x", name: "Some NFT" }],
+  categories: [{ id: 12, name: "Meme", data: { market_cap: 1 } }, { id: 7, name: "Solana Ecosystem" }],
+};
+
 /** CoinGecko token info that flags every name containing "Inu". */
 function fakeCoinGecko() {
   const names = new Map(fixture().tokens.map((t) => [t.mint as string, t.name as string]));
   let calls = 0;
   const f = (async (url: string) => {
     calls++;
+    if (String(url).includes("/search/trending")) return new Response(JSON.stringify(TRENDING));
     const pools = /pools\/multi\/([^?]+)/.exec(String(url))?.[1].split(",");
     // Pool lookups: the first pool asked for holds $5,000, the last is unknown, the rest hold $10.
     if (pools) {
@@ -112,6 +124,15 @@ describe("publish job", () => {
     expect(e.stories.flatMap((s: any) => s.tokens.map((t: any) => t.name)).some((n: string) => /inu/i.test(n))).toBe(false);
     expect(await validate(d, e, bl, 9, true)).toEqual([]);
 
+    // Ranked as CoinGecko ranks them, less the blocked one; GLOVA's six launches are a front-page story.
+    const glova = e.stories.find((s: any) => s.theme === "GLOVA");
+    expect(e.searched.coins).toEqual([
+      { rank: 1, id: "glova-network", name: "Glova Network", symbol: "GLOVA", launched: 6, story: glova.rank },
+      { rank: 3, id: "bitcoin", name: "Bitcoin", symbol: "BTC", launched: 0, story: null },
+    ]);
+    expect(e.searched.categories).toEqual([{ rank: 1, name: "Meme" }, { rank: 2, name: "Solana Ecosystem" }]);
+    expect(JSON.stringify(await d.prepare("SELECT * FROM trending").all())).not.toMatch(/price|90000/);
+
     expect(chain.sent).toHaveLength(1);
     expect(chain.sent[0].memo).toBe(`The Long Tail Times No. 2, 2026-12-04, sha256:${row!.sha256}`);
     expect(row!.signature).toBe(chain.sent[0].signature);
@@ -119,6 +140,35 @@ describe("publish job", () => {
     expect(await runOnce(dp)).toBe("up to date");
     expect(chain.sent).toHaveLength(1);
     d.close();
+  });
+
+  it("takes the trending list in the hour after the day, holds the edition while it fails, and validates the box", async () => {
+    const down = (async (url: string, init?: RequestInit) =>
+      String(url).includes("/search/trending") ? new Response("busy", { status: 503 }) : fakeCoinGecko().fetch(url, init)) as typeof fetch;
+    const { d, store, deps: dp } = await deps();
+    dp.fetchOptions = { fetch: down, sleep: quiet };
+    expect(await runOnce(dp)).toBe("2026-12-03: trending searches failed; next run tries again");
+    expect(store.objects.size).toBe(0);
+    dp.now = () => new Date("2026-12-04T01:00:01Z"); // the hour has passed: publish without the box
+    expect(await runOnce(dp)).toBe("published No. 2 (2026-12-03)");
+    expect(JSON.parse(store.objects.get("editions/2026-12-04.json")!).searched).toBeNull();
+    d.close();
+
+    const { d: d2, deps: dp2 } = await deps({ solana: null });
+    await runOnce(dp2);
+    const [e] = await build(d2, DAY, bl, 9, NOW);
+    expect(await validate(d2, e, bl)).toEqual([]);
+    const miscounted = structuredClone(e);
+    miscounted.searched!.coins[0].launched = 7;
+    expect(await validate(d2, miscounted, bl)).toContain("searched: 'Glova Network' launched 7 != SQL count 6");
+    const blocked = structuredClone(e);
+    blocked.searched!.coins.splice(1, 0, { rank: 2, id: "shitcoin", name: "Shitcoin", symbol: "SHIT", launched: 0, story: null });
+    expect(await validate(d2, blocked, bl)).toContain("searched: coins are not the saved list less the blocked ones");
+    const dropped = structuredClone(e);
+    dropped.searched = null;
+    expect(await validate(d2, dropped, bl)).toContain("searched: left out, though a trending list is saved for this day");
+    await expect(d2.prepare("UPDATE trending SET name = 'x'").run()).rejects.toThrow(/fixed/);
+    d2.close();
   });
 
   it("follows up the lead of the edition before with a fresh look at its pools", async () => {

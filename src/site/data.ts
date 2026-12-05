@@ -84,6 +84,13 @@ export interface Followup {
   checked_at: string;
 }
 
+/** CoinGecko's most searched coins and categories beside the day's launches (from No. 5). */
+export interface Searched {
+  taken_at: string;
+  coins: { rank: number; id: string; name: string; symbol: string | null; launched: number; story: number | null }[];
+  categories: { rank: number; name: string }[];
+}
+
 export interface Edition {
   covers: string;
   edition_date: string;
@@ -114,6 +121,7 @@ export interface Edition {
     compare?: string;
     followup?: string;
     names?: string;
+    searched?: string;
     blocklist_sha256: string;
     collection_started: string;
     first_live_poll: string | null;
@@ -124,6 +132,7 @@ export interface Edition {
   // From No. 4. compared: the earlier days the stories were compared with, nearest first.
   compared?: string[];
   followup?: Followup | null;
+  searched?: Searched | null;
   regulars?: Story[];
 }
 

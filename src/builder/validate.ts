@@ -16,7 +16,7 @@
 import type { Db } from "../db/types.ts";
 import { deathWords, namesBlocklist, type Blocklist } from "./blocklist.ts";
 import * as db from "./db.ts";
-import { ATTRIBUTION, COMPARE_DAYS, FIRST_EDITION_DAY, FOLLOWUP_USD, FRONT_NAMES, FRONT_PAGE_STORIES, REGULARS_SHOWN, REGULAR_DAYS, build } from "./edition.ts";
+import { ATTRIBUTION, COMPARE_DAYS, FIRST_EDITION_DAY, FOLLOWUP_USD, FRONT_NAMES, FRONT_PAGE_STORIES, REGULARS_SHOWN, REGULAR_DAYS, SEARCHED_CATEGORIES, SEARCHED_SHOWN, TRENDING_WINDOW_MS, build } from "./edition.ts";
 import * as headline from "./headline.ts";
 import { near } from "./group.ts";
 import { NEWS_PER_STORY, candidates, mentions, newsTerm, printable } from "../news/match.ts";
@@ -156,6 +156,7 @@ export async function validate(
     p.push(...(await checkStories(conn, day, [...stories, ...regulars], blocklist, stories.length)));
     p.push(...(await checkCompared(conn, day, at(edition, "compared"), stories, regulars)));
     p.push(...(await checkFollowup(conn, day, at(edition, "followup"))));
+    p.push(...(await checkSearched(conn, day, at(edition, "searched"), blocklist)));
     if (requireNsfw) p.push(...(await checkNsfw(conn, [...stories, ...regulars])));
     // The regulars strip prints no headlines, so no theme with a death word may stand in it.
     for (const s of regulars) if (deathWords(blocklist).hit(at(s, "theme"))) p.push(`regular ${repr(at(s, "theme"))} has a death word`);
@@ -214,6 +215,52 @@ async function checkCompared(conn: Db, day: db.Day, compared: unknown, stories: 
     if (!eq(at(s, "days_running"), running)) p.push(`${label}: days_running ${repr(at(s, "days_running"))} != ${running} from the saved counts`);
     if (!eq(at(s, "previous"), before)) p.push(`${label}: previous ${repr(at(s, "previous"))} != ${repr(before)} from the saved counts`);
     if (regular !== (running >= REGULAR_DAYS)) p.push(`${label}: ${running} days running, so it is ${regular ? "not a regular" : "a regular"}`);
+  }
+  return p;
+}
+
+/** The searched box, from the saved list alone: its coins and categories are the saved rows in
+ * CoinGecko's order less those the blocklist stops, the list was taken in the hour after the day,
+ * and each coin's launches are recounted from the day's tokens in SQL. */
+async function checkSearched(conn: Db, day: db.Day, s: unknown, blocklist: Blocklist): Promise<string[]> {
+  type Row = { kind: string; rank: number; id: string; name: string; symbol: string | null; taken_at: string };
+  const { results: rows } = await conn.prepare("SELECT kind, rank, id, name, symbol, taken_at FROM trending WHERE covers = ? ORDER BY rank")
+    .bind(day).all<Row>();
+  if (!rows.length) return s === null ? [] : ["searched: no trending list is saved for this day"];
+  if (s === null) return ["searched: left out, though a trending list is saved for this day"];
+  const p: string[] = [];
+  const taken = rows[0].taken_at;
+  const end = db.parse(db.dayBounds(day)[1]).getTime();
+  const t = db.parse(taken).getTime();
+  if (rows.some((r) => r.taken_at !== taken)) p.push("searched: the saved list was taken at more than one time");
+  if (!(t >= end && t <= end + TRENDING_WINDOW_MS)) p.push("searched: the list was not taken in the hour after the day");
+  if (at(s, "taken_at") !== taken) p.push("searched: taken_at differs from the saved list");
+  const names = namesBlocklist(blocklist);
+  const death = deathWords(blocklist);
+  const allowed = (r: Row) => names.hit(r.name, r.symbol) === null && death.hit(r.name, r.symbol) === null;
+  const coins = list(at(s, "coins"));
+  const want = rows.filter((r) => r.kind === "coin" && allowed(r)).slice(0, SEARCHED_SHOWN);
+  if (!eq(coins.map((c) => [at(c, "rank"), at(c, "id"), at(c, "name"), at(c, "symbol")]), want.map((r) => [r.rank, r.id, r.name, r.symbol]))) {
+    p.push("searched: coins are not the saved list less the blocked ones");
+  }
+  const cats = rows.filter((r) => r.kind === "category" && allowed(r)).slice(0, SEARCHED_CATEGORIES);
+  if (!eq(list(at(s, "categories")).map((c) => [at(c, "rank"), at(c, "name")]), cats.map((r) => [r.rank, r.name]))) {
+    p.push("searched: categories are not the saved list less the blocked ones");
+  }
+  // Launches per name, over the day's tokens that are not blocked or flagged by is_nsfw.
+  const hidden = await db.nsfwHidden(conn);
+  const { results: tokens } = await conn.prepare("SELECT name, symbol FROM tokens WHERE first_pool_created_at >= ? AND first_pool_created_at < ?")
+    .bind(...db.dayBounds(day)).all<{ name: string | null; symbol: string | null }>();
+  const perKey = new Map<string, number>();
+  for (const t of tokens) {
+    if (names.hit(t.name, t.symbol) !== null || hidden.has(db.pairKey(t.name, t.symbol))) continue;
+    const k = key(normalise(t.name));
+    perKey.set(k, (perKey.get(k) ?? 0) + 1);
+  }
+  for (const c of coins) {
+    const keys = new Set([key(normalise(at(c, "name"))), key(normalise(at(c, "symbol")))].filter(Boolean));
+    const launched = [...keys].reduce((n, k) => n + (perKey.get(k) ?? 0), 0);
+    if (!eq(at(c, "launched"), launched)) p.push(`searched: ${repr(at(c, "name"))} launched ${repr(at(c, "launched"))} != SQL count ${launched}`);
   }
   return p;
 }

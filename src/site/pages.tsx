@@ -121,6 +121,7 @@ export const Front: FC<{ p: Published; around?: Around; image?: string }> = ({ p
   const perTrack = tokensPerTrack(e.stories);
   const dirs = aims(e.stories).map((a) => a.centre);
   const f = e.followup;
+  const sr = e.searched;
   const rimNote = hourly ? "the red rim, all launches per hour" : `the red rim, tokens in these ${e.stories.length} stories per hour`;
   const dialLabel = `The day's stories as sprays of tracks from the centre, 00:00 at the top, each aimed at the story's busiest hour, one track per ${perTrack} tokens; ${rimNote}.`;
   return (
@@ -193,6 +194,25 @@ export const Front: FC<{ p: Published; around?: Around; image?: string }> = ({ p
               pool holding more than ${n(f.threshold_usd)} when checked at {hm(f.checked_at)} UTC on {dayMonth(f.checked_at.slice(0, 10))}.
               <span class="fine"> {n(f.pools_checked)} pools checked.</span>
             </p>
+          </section>
+        )}
+        {sr && sr.coins.length > 0 && (
+          <section class="searched" aria-label="Searched on CoinGecko">
+            <h2>
+              Searched and launched <span>the coins most searched on CoinGecko in the 24 hours to {hm(sr.taken_at)} UTC
+              on {dayMonth(sr.taken_at.slice(0, 10))}, and the tokens launched on {dayMonth(e.covers)} under each one's name or symbol</span>
+            </h2>
+            <ol>
+              {sr.coins.map((c) => (
+                <li value={c.rank}>
+                  <span class="name">{c.name}</span>
+                  {c.symbol && <span class="sym">{c.symbol}</span>}
+                  <span class={c.launched ? "launched" : "launched none"}>{c.launched ? `${n(c.launched)} launched` : "none launched"}</span>
+                  {c.story !== null && <a href={`/edition/${e.edition_date}/story/${c.story}`}>story {c.story}</a>}
+                </li>
+              ))}
+            </ol>
+            {sr.categories.length > 0 && <p class="cats">Categories most searched: {sr.categories.map((c) => c.name).join(" · ")}</p>}
           </section>
         )}
         <dl class="tallies">
@@ -355,6 +375,7 @@ export const Method: FC<{ p: Published | null }> = ({ p }) => {
               {m.compare && <><dt>Day to day</dt><dd>{m.compare}.</dd></>}
               {m.followup && <><dt>Follow-up</dt><dd>{m.followup}.</dd></>}
               {m.names && <><dt>Names</dt><dd>{m.names}.</dd></>}
+              {m.searched && <><dt>Searched</dt><dd>{m.searched}.</dd></>}
               <dt>Ranking</dt><dd>{m.rank}</dd>
               <dt>Collection began</dt><dd>{m.collection_started.replace("T", " ").replace("Z", " UTC")}</dd>
               <dt>Blocklist SHA-256</dt><dd class="mono">{m.blocklist_sha256}</dd>

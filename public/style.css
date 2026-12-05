@@ -374,6 +374,20 @@ a.busiest:hover { background: rgb(255 210 58 / 0.12); }
 .stories .wire a { position: relative; z-index: 1; }
 .tally .context { margin-top: 8px; font-size: 15px; }
 
+/* Searched and launched */
+.searched { margin: 0 -12px; padding: 10px 16px 14px; border-top: 1px solid var(--rule-strong); }
+.searched h2 { font: 400 15px/1.2 var(--mono); color: var(--ice); }
+.searched h2 span { color: var(--steel); }
+.searched h2 span::before { content: "· "; }
+.searched ol { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 2px 34px; margin: 8px 0 0; padding-left: 2.2em; }
+.searched li { font: 600 19px/28px var(--text); color: var(--cream); }
+.searched li::marker { font: 500 14px var(--mono); color: var(--steel); }
+.searched .sym { margin-left: 6px; font: 500 14px var(--mono); color: var(--steel); }
+.searched .launched { margin-left: 10px; font: 500 16px var(--mono); color: var(--yellow); white-space: nowrap; }
+.searched .launched.none { color: var(--steel); }
+.searched li a { margin-left: 8px; font: 500 14px var(--mono); }
+.searched .cats { margin: 8px 0 0; font: 500 15px/1.4 var(--text); color: var(--steel); }
+
 /* Regulars and the follow-up */
 .regulars, .followup { margin: 0 -12px; padding: 10px 16px 14px; border-top: 1px solid var(--rule-strong); }
 .regulars h2, .followup h2 { font: 400 15px/1.2 var(--mono); color: var(--ice); }

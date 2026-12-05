@@ -13,6 +13,7 @@ import { pickNews, type Ask } from "../news/pick.ts";
 import { bodyKey } from "../site/data.ts";
 import * as followup from "./followup.ts";
 import { check, unchecked } from "./nsfw.ts";
+import * as trending from "./trending.ts";
 import { anchor, memoText, type Rpc, type Signer } from "./solana.ts";
 
 const LEASE_MS = 14 * 60_000; // a scheduled run lasts at most 15 minutes
@@ -103,6 +104,14 @@ export async function runOnce(d: Deps): Promise<string> {
     await anchorPending(d, log);
     const day = await nextDay(d.db, now, d.from ?? FIRST_EDITION_DAY);
     if (!day) return "up to date";
+
+    // CoinGecko's trending searches, first: the list covers the past 24 hours, so it is taken as
+    // soon as the day ends. A failed call holds the edition for the next run while the hour lasts.
+    if (d.cg) {
+      const t = await trending.capture(d.db, d.cg, day, now, d.fetchOptions);
+      if (t === "failed") return `${day}: trending searches failed; next run tries again`;
+      if (t === "late") log(`${day}: no trending list was taken in the hour after the day; publishing without it`);
+    }
     try {
       await checkReady(d.db, day);
     } catch (e) {

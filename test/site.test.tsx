@@ -401,3 +401,24 @@ describe("death-word themes, where no news is printed", () => {
     expect(svg).toContain(e.stories[3].theme);
   });
 });
+
+describe("searched and launched", () => {
+  it("lists the saved coins in CoinGecko's order with their launches and stories, and nothing without a list", async () => {
+    expect((await get("/")).text).not.toContain('class="searched"');
+    fresh();
+    const e = JSON.parse(BODY);
+    e.searched = {
+      taken_at: "2026-12-04T00:05:00Z",
+      coins: [
+        { rank: 1, id: "bitcoin", name: "Bitcoin", symbol: "BTC", launched: 73, story: null },
+        { rank: 3, id: "glova", name: "Glova", symbol: "GLOVA", launched: 294, story: 4 },
+      ],
+      categories: [{ rank: 1, name: "Meme" }],
+    };
+    publish(JSON.stringify(e));
+    const box = (await get("/")).text.split('class="searched"')[1].split("</section>")[0];
+    expect(box).toContain("24 hours to 00:05 UTC");
+    expect(box).toContain('<li value="3"><span class="name">Glova</span><span class="sym">GLOVA</span><span class="launched">294 launched</span><a href="/edition/2026-12-04/story/4">story 4</a></li>');
+    expect(box).toContain("Categories most searched: Meme");
+  });
+});
