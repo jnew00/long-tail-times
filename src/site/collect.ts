@@ -121,9 +121,9 @@ let settleTriedAt = -Infinity;
  * Only the time of the last try is shared between requests, set before any waiting, so
  * requests that arrive together do not each ask. A failure settles nothing. */
 export async function settle(env: CollectEnv, db: Db, now = new Date(), limited = true): Promise<void> {
-  const since = now.getTime() - settleTriedAt;
-  if (since >= 0 && since < SETTLE_EVERY_MS) return;
-  settleTriedAt = now.getTime();
+  // Either side of the last try: a request that read its clock just before it does not ask too.
+  if (Math.abs(now.getTime() - settleTriedAt) < SETTLE_EVERY_MS) return;
+  settleTriedAt = Math.max(settleTriedAt, now.getTime());
   try {
     await settleOnce(env, db, now, limited);
   } catch {
