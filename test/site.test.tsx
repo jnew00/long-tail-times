@@ -552,24 +552,31 @@ describe("collect this edition (R13)", () => {
     const payer = await seedSigner(seed);
     READER = (await seedSigner(new Uint8Array(32).fill(3))).address;
     db.exec(read("../migrations/0010_collects.sql"));
-    try { db.exec(read("../migrations/0013_collect_landed.sql")); } catch { /* the column is already there */ }
+    for (const f of ["0013_collect_landed.sql", "0014_collect_last_valid.sql"]) {
+      try { db.exec(read(`../migrations/${f}`)); } catch { /* the column is already there */ }
+    }
     db.exec("DELETE FROM collect_issues");
-    (await import("../src/site/collect.ts")).forgetBalance();
+    (await import("../src/site/collect.ts")).forgetState();
     db.prepare("UPDATE editions SET signature = 'sig2' WHERE edition_number = 2").run();
     const rpcCalls: string[] = [];
-    const landed = new Set<string>(); // copies that exist onchain, for settling reservations
+    // The chain as settling reads it: its finalized height, and the signatures that landed or failed.
+    const chain = { height: 1000, blockhash: BLOCKHASH, landed: new Set<string>(), failed: new Set<string>() };
     vi.stubGlobal("fetch", async (_url: string, init: { body: string }) => {
       const { method } = JSON.parse(init.body);
       rpcCalls.push(method);
       // The copy's addresses as given, then the paper's own account, last.
       if (method === "getMultipleAccounts") {
         const { params: [addresses] } = JSON.parse(init.body);
-        const value = addresses.map((a: string, i: number) => (landed.has(a) ? { owner: "CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d" }
-          : a === payer.address ? { owner: "11111111111111111111111111111111", lamports } : accounts[i] ?? null));
+        const value = addresses.map((_: string, i: number) => (i === addresses.length - 1 ? { owner: "11111111111111111111111111111111", lamports } : accounts[i] ?? null));
         return Response.json({ result: { value } });
       }
       if (method === "getBalance") return Response.json({ result: { value: lamports } });
-      if (method === "getLatestBlockhash") return Response.json({ result: { value: { blockhash: BLOCKHASH } } });
+      if (method === "getLatestBlockhash") return Response.json({ result: { value: { blockhash: chain.blockhash, lastValidBlockHeight: chain.height + 150 } } });
+      if (method === "getBlockHeight") return Response.json({ result: chain.height });
+      if (method === "getSignatureStatuses") {
+        const { params: [signatures] } = JSON.parse(init.body);
+        return Response.json({ result: { value: signatures.map((g: string) => (chain.landed.has(g) ? { err: null } : chain.failed.has(g) ? { err: { InstructionError: [1, "Custom"] } } : null)) } });
+      }
       return Response.json({ error: { message: `${method} at https://rpc.test/?api-key=secret` } });
     });
     const env = {
@@ -584,7 +591,7 @@ describe("collect this edition (R13)", () => {
       call(`/api/actions/collect/${o.date ?? "2026-12-04"}`, {
         method: "POST", body: o.raw ?? JSON.stringify({ account }), headers: { "content-type": "application/json", "cf-connecting-ip": o.ip ?? "203.0.113.7" },
       });
-    return { payer, env, call, post, rpcCalls, landed };
+    return { payer, env, call, post, rpcCalls, chain };
   }
 
   afterEach(() => vi.unstubAllGlobals());
@@ -698,55 +705,73 @@ describe("collect this edition (R13)", () => {
     expect([over.status, over.body]).toEqual([429, { message: "Too many requests from here. Try again in a minute." }]);
   });
 
-  it("releases a reservation that was never sent, keeps one that landed, and still counts both against the requester", async () => {
-    const { mintTransaction, freeLeft, SETTLE_AFTER_MS } = await import("../src/site/collect.ts");
+  it("releases a reservation once its transaction has expired unsent, keeps one that landed, and still counts both against the requester", async () => {
+    const { mintTransaction, freeLeft, SETTLE_AFTER_MS, SETTLE_EVERY_MS } = await import("../src/site/collect.ts");
     const { byDate } = await import("../src/site/data.ts");
-    const { assetSigner } = await core();
+    const { base58encode } = await import("../src/publisher/solana.ts");
     const s = await setup({ COLLECT_DAILY_CAP: "1" });
     const p = (await byDate(db, store, "2026-12-04"))!;
     const at = (ms: number) => new Date(Date.parse("2026-12-05T12:00:00Z") + ms);
-    const mint = (who: string, ms: number) => mintTransaction(p, who, "http://localhost", s.env, db, "203.0.113.7", () => at(ms));
+    const mint = (who: string, ms: number, env = s.env, ip = "203.0.113.7") => mintTransaction(p, who, "http://localhost", env, db, ip, () => at(ms));
+    const signature = (r: { transaction: string }) => base58encode(Uint8Array.from(atob(r.transaction), (ch) => ch.charCodeAt(0)).subarray(1, 65));
     const rows = async () => (await db.prepare("SELECT wallet, landed FROM collect_issues ORDER BY rowid").all()).results;
     const LATER = SETTLE_AFTER_MS + 1000;
+    const EXPIRE = 200; // blocks: past the 150 a blockhash lasts
 
     expect((await mint(READER, 0)).message).toContain("pays the fees");
     // Its transaction can still land: it holds the day's one place.
     expect((await mint(OTHER, 60_000)).message).toMatch(/^Today's free copies are taken/);
     expect(await freeLeft(s.env, db, at(60_000))).toBe(0);
-    // Expired and never sent: the place is free again.
-    expect(await freeLeft(s.env, db, at(LATER))).toBe(1);
+    expect(s.rpcCalls).not.toContain("getBlockHeight"); // too young to ask about
+    // Time alone releases nothing: the chain has not passed its last valid height.
+    expect(await freeLeft(s.env, db, at(LATER))).toBe(0);
+    expect(await rows()).toEqual([{ wallet: READER, landed: null }]);
+    // Expired and never sent: the place is free again. Asked at most every SETTLE_EVERY_MS.
+    s.chain.height += EXPIRE;
+    expect(await freeLeft(s.env, db, at(LATER + 1000))).toBe(0);
+    expect(await freeLeft(s.env, db, at(LATER + SETTLE_EVERY_MS))).toBe(1);
     expect(await rows()).toEqual([{ wallet: READER, landed: 0 }]);
-    expect((await mint(OTHER, LATER)).message).toContain("pays the fees");
+    const second = await mint(OTHER, 2 * LATER);
+    expect(second.message).toContain("pays the fees");
     // That one landed, so it keeps the place.
-    s.landed.add((await assetSigner(s.env.COLLECT_SECRET_KEY, "2026-12-04", OTHER)).address);
+    s.chain.landed.add(signature(second));
+    s.chain.height += EXPIRE;
     const third = await fresh32();
-    expect((await mint(third, 2 * LATER)).message).toMatch(/^Today's free copies are taken/);
+    expect((await mint(third, 3 * LATER)).message).toMatch(/^Today's free copies are taken/);
     expect(await rows()).toEqual([{ wallet: READER, landed: 0 }, { wallet: OTHER, landed: 1 }]);
     // A chain that cannot be read releases nothing.
     db.exec("UPDATE collect_issues SET landed = NULL");
     vi.stubGlobal("fetch", async () => { throw new TypeError("down"); });
-    expect(await freeLeft(s.env, db, at(2 * LATER))).toBe(0);
+    expect(await freeLeft(s.env, db, at(4 * LATER))).toBe(0);
     expect(await rows()).toEqual([{ wallet: READER, landed: null }, { wallet: OTHER, landed: null }]);
 
     // A requester who never sends gets three free offers in the day, not three at a time.
     fresh();
     publish(BODY);
     const idle = await setup({ COLLECT_DAILY_CAP: "1" });
-    const again = (who: string, ms: number) => mintTransaction(p, who, "http://localhost", idle.env, db, "198.51.100.9", () => at(ms));
-    for (let i = 0; i < 3; i++) expect((await again(await fresh32(), i * LATER)).message).toContain("pays the fees");
-    expect((await again(await fresh32(), 3 * LATER)).message).toMatch(/^Today's free copies are taken/);
+    for (let i = 0; i < 3; i++) {
+      expect((await mint(await fresh32(), i * LATER, idle.env, "198.51.100.9")).message).toContain("pays the fees");
+      idle.chain.height += EXPIRE;
+    }
+    expect((await mint(await fresh32(), 3 * LATER, idle.env, "198.51.100.9")).message).toMatch(/^Today's free copies are taken/);
     expect((await rows()).map((r) => r.landed)).toEqual([0, 0, 0]);
 
-    // One copy asked for twice lands once: the later reservation carries it.
+    // Each reservation is settled by its own transaction: one that failed, or that was
+    // abandoned for another mint of the same copy, is released.
     fresh();
     publish(BODY);
-    const twice = await setup({ COLLECT_DAILY_CAP: "2" });
-    const retry = (ms: number) => mintTransaction(p, READER, "http://localhost", twice.env, db, "203.0.113.7", () => at(ms));
-    await retry(0);
-    await retry(60_000);
-    twice.landed.add((await assetSigner(twice.env.COLLECT_SECRET_KEY, "2026-12-04", READER)).address);
-    expect(await freeLeft(twice.env, db, at(60_000 + LATER))).toBe(1);
-    expect((await rows()).map((r) => r.landed)).toEqual([0, 1]);
+    const twice = await setup({ COLLECT_DAILY_CAP: "5" });
+    await mint(READER, 0, twice.env);
+    twice.chain.blockhash = OTHER; // a minute on, a newer blockhash: another transaction for the same copy
+    twice.chain.landed.add(signature(await mint(READER, 60_000, twice.env)));
+    twice.chain.failed.add(signature(await mint(OTHER, 60_000, twice.env)));
+    twice.chain.height += EXPIRE;
+    expect(await freeLeft(twice.env, db, at(60_000 + LATER))).toBe(2); // not full, so the chain is not asked
+    expect((await rows()).map((r) => r.landed)).toEqual([null, null, null]);
+    const { settle } = await import("../src/site/collect.ts");
+    await settle(twice.env, db, at(60_000 + LATER));
+    expect((await rows()).map((r) => r.landed)).toEqual([0, 1, 0]);
+    expect(await freeLeft(twice.env, db, at(60_000 + LATER))).toBe(4);
   });
 
   it("refuses addresses nobody can sign for, its own accounts, held or blocked copies, and fails with the headers and no secrets", async () => {

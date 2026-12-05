@@ -5,7 +5,7 @@
  * See ../collect/core.ts. */
 import type { Db } from "../db/types.ts";
 import { COMPUTE_BUDGET_PROGRAM, CORE_PROGRAM, SYSTEM_PROGRAM, assetSigner, computeBudget, compile, createAsset, memo, onCurve, partiallySigned } from "../collect/core.ts";
-import { MEMO_PROGRAM, base58decode, rpc, signer } from "../publisher/solana.ts";
+import { MEMO_PROGRAM, base58decode, base58encode, rpc, signer } from "../publisher/solana.ts";
 import type { Published } from "./data.ts";
 import { longDate } from "./format.ts";
 
@@ -106,34 +106,53 @@ export function dailyCap(env: CollectEnv): number | null {
 
 const dayOf = (t: Date) => `${iso(t).slice(0, 10)}T00:00:00Z`;
 
-// A reservation is settled once its transaction can no longer land. A blockhash lasts about
-// 150 slots, a minute or so; this leaves room on top.
-export const SETTLE_AFTER_MS = 180_000;
-const SETTLE_BATCH = 100; // getMultipleAccounts's most
+// A reservation is settled once its transaction can no longer land: the finalized block height
+// has passed the last one its blockhash allows. That takes a minute or more, so the chain is
+// not asked about a younger one, nor more often than every SETTLE_EVERY_MS by one running Worker.
+export const SETTLE_AFTER_MS = 90_000;
+export const SETTLE_EVERY_MS = 15_000;
+const SETTLE_BATCH = 200; // getSignatureStatuses takes 256
 const SETTLE_TIMEOUT_MS = 3_000;
+let settling: Promise<void> | null = null;
+let settleTriedAt = -Infinity;
 
-/** Settle today's reservations whose transactions have expired: landed where the copy exists
- * onchain, released where it does not, or where a later reservation is for the same copy (one
- * copy can land once, and the later row carries it). A released reservation no longer counts
- * against the daily cap. `limited`: ask the RPC limit first. A failure settles nothing. */
-export async function settle(env: CollectEnv, db: Db, now = new Date(), limited = true): Promise<void> {
-  try {
-    const { results } = await db.prepare(
-      "SELECT c.rowid AS id, c.asset, EXISTS (SELECT 1 FROM collect_issues n WHERE n.asset = c.asset AND n.rowid > c.rowid) AS later " +
-      "FROM collect_issues c WHERE c.landed IS NULL AND c.issued_at >= ? AND c.issued_at <= ? ORDER BY c.issued_at LIMIT ?",
-    ).bind(dayOf(now), iso(new Date(now.getTime() - SETTLE_AFTER_MS)), SETTLE_BATCH).all<{ id: number; asset: string; later: number }>();
-    if (!results.length) return;
-    if (limited && env.COLLECT_RPC_LIMIT && !(await env.COLLECT_RPC_LIMIT.limit({ key: "rpc" })).success) return;
-    const quick: typeof fetch = (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(SETTLE_TIMEOUT_MS) });
-    const { value } = (await rpc(env.SOLANA_RPC!, quick)("getMultipleAccounts", [results.map((r) => r.asset), { encoding: "base64", commitment: "confirmed", dataSlice: { offset: 0, length: 0 } }])) as
-      { value?: ({ owner: string } | null)[] };
-    if (!Array.isArray(value) || value.length !== results.length) return;
-    const landed = results.filter((r, i) => !r.later && value[i]?.owner === CORE_PROGRAM).map((r) => r.id);
-    await db.prepare("UPDATE collect_issues SET landed = (rowid IN (SELECT value FROM json_each(?))) WHERE landed IS NULL AND rowid IN (SELECT value FROM json_each(?))")
-      .bind(JSON.stringify(landed), JSON.stringify(results.map((r) => r.id))).run();
-  } catch {
+/** Settle today's reservations whose transactions have expired, each by its own signature:
+ * landed where the transaction succeeded, released where it failed or was never sent. A released
+ * reservation no longer counts against the daily cap. `limited`: ask the RPC limit first.
+ * Requests that arrive while one is settling wait for it. A failure settles nothing. */
+export function settle(env: CollectEnv, db: Db, now = new Date(), limited = true): Promise<void> {
+  if (settling) return settling;
+  const since = now.getTime() - settleTriedAt;
+  if (since >= 0 && since < SETTLE_EVERY_MS) return Promise.resolve();
+  settling = settleOnce(env, db, now, limited).catch(() => {
     // unreadable: the reservations stay as they are, counted
-  }
+  }).finally(() => { settling = null; });
+  return settling;
+}
+
+async function settleOnce(env: CollectEnv, db: Db, now: Date, limited: boolean): Promise<void> {
+  const { results } = await db.prepare(
+    "SELECT rowid AS id, tx, last_valid_height AS last FROM collect_issues " +
+    "WHERE landed IS NULL AND last_valid_height IS NOT NULL AND issued_at >= ? AND issued_at <= ? ORDER BY issued_at LIMIT ?",
+  ).bind(dayOf(now), iso(new Date(now.getTime() - SETTLE_AFTER_MS)), SETTLE_BATCH).all<{ id: number; tx: string; last: number }>();
+  if (!results.length) return;
+  settleTriedAt = now.getTime();
+  if (limited && env.COLLECT_RPC_LIMIT && !(await env.COLLECT_RPC_LIMIT.limit({ key: "rpc" })).success) return;
+  const quick: typeof fetch = (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(SETTLE_TIMEOUT_MS) });
+  const call = rpc(env.SOLANA_RPC!, quick);
+  // The height first: a transaction that landed did so at or before its last valid height,
+  // which is finalized by now, so the statuses read after it show every one that landed.
+  const height = await call("getBlockHeight", [{ commitment: "finalized" }]);
+  if (typeof height !== "number") return;
+  const expired = results.filter((r) => r.last < height);
+  if (!expired.length) return;
+  // The transaction's id is its first signature, the paper's as fee payer.
+  const signatures = expired.map((r) => base58encode(Uint8Array.from(atob(r.tx), (c) => c.charCodeAt(0)).subarray(1, 65)));
+  const { value } = (await call("getSignatureStatuses", [signatures, { searchTransactionHistory: true }])) as { value?: ({ err: unknown } | null)[] };
+  if (!Array.isArray(value) || value.length !== expired.length) return;
+  const landed = expired.filter((_, i) => value[i] && value[i]!.err === null).map((r) => r.id);
+  await db.prepare("UPDATE collect_issues SET landed = (rowid IN (SELECT value FROM json_each(?))) WHERE landed IS NULL AND rowid IN (SELECT value FROM json_each(?))")
+    .bind(JSON.stringify(landed), JSON.stringify(expired.map((r) => r.id))).run();
 }
 
 /** The free copies left today, across all editions. When none seem left, expired reservations
@@ -158,8 +177,8 @@ const BALANCE_FOR_MS = 60_000;
 const BALANCE_TIMEOUT_MS = 3_000;
 let balance: { at: number; lamports: number } | null = null;
 
-/** Forget the balance (tests). */
-export const forgetBalance = () => { balance = null; };
+/** Forget the balance and the last settling (tests). */
+export const forgetState = () => { balance = null; settling = null; settleTriedAt = -Infinity; };
 
 /** Whether the paper's wallet can pay for a copy now. */
 export async function funded(env: CollectEnv, now = Date.now()): Promise<boolean> {
@@ -265,7 +284,7 @@ export async function mintTransaction(p: Published, account: unknown, origin: st
   const asset = candidates.find((a, i) => !accounts[i] && a.address !== reader);
   if (!asset) throw new Refused("Other accounts already sit at this copy's addresses, so it cannot be minted.");
 
-  const { value } = (await call("getLatestBlockhash", [{ commitment: "confirmed" }])) as { value: { blockhash: string } };
+  const { value } = (await call("getLatestBlockhash", [{ commitment: "confirmed" }])) as { value: { blockhash: string; lastValidBlockHeight?: unknown } };
   /** The mint with `funder` as fee payer and rent payer: the paper, or the reader. */
   const mint = async (funder: string) => {
     const { message, signers } = compile(funder, [
@@ -290,11 +309,11 @@ export async function mintTransaction(p: Published, account: unknown, origin: st
   const at = clock();
   const requester = await requesterOf(ip, dayOf(at));
   const r = await db.prepare(
-    "INSERT INTO collect_issues (edition_date, wallet, asset, requester, issued_at, tx) SELECT ?,?,?,?,?,? " +
+    "INSERT INTO collect_issues (edition_date, wallet, asset, requester, issued_at, tx, last_valid_height) SELECT ?,?,?,?,?,?,? " +
     "WHERE (SELECT COUNT(*) FROM collect_issues WHERE issued_at >= ? AND landed IS NOT 0) < ? " +
     "AND (SELECT COUNT(*) FROM collect_issues WHERE requester = ?) < ? " +
     "AND NOT EXISTS (SELECT 1 FROM collect_issues WHERE edition_date = ? AND wallet = ? AND issued_at > ?)",
-  ).bind(date, reader, asset.address, requester, iso(at), tx, dayOf(at), cap, requester, PER_REQUESTER, date, reader, liveSince(at)).run();
+  ).bind(date, reader, asset.address, requester, iso(at), tx, Number.isSafeInteger(value.lastValidBlockHeight) ? (value.lastValidBlockHeight as number) : null, dayOf(at), cap, requester, PER_REQUESTER, date, reader, liveSince(at)).run();
   // Lost to another request: the last free copy went, or this one was just handed out free.
   if (r.meta.changes !== 1) return reply(await mint(reader), asset.address, false);
   return reply(tx, asset.address, true);
