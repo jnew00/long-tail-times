@@ -12,7 +12,7 @@
     { "name": "COLLECT_LIMIT", "namespace_id": "1301", "simple": { "limit": 12, "period": 60 } },
     { "name": "COLLECT_RPC_LIMIT", "namespace_id": "1302", "simple": { "limit": 30, "period": 60 } }
   ],
-  "vars": { "COLLECT_DAILY_CAP": "50", "COLLECT_COLLECTION": "9xr5rCpDnnnGPx6fiDBRFtN4bs18nb5SRHBPMmaHWasF" },
+  "vars": { "COLLECT_DAILY_CAP": "25", "COLLECT_COLLECTION": "9xr5rCpDnnnGPx6fiDBRFtN4bs18nb5SRHBPMmaHWasF" },
   "r2_buckets": [{ "binding": "EDITIONS", "bucket_name": "long-tail-times-editions" }],
   "d1_databases": [
     { "binding": "DB", "database_name": "long-tail-times", "database_id": "df34c480-bd5b-407f-b28d-8747d469c278", "migrations_dir": "migrations" }

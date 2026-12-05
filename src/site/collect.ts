@@ -42,17 +42,24 @@ export const blinkUrl = (origin: string, editionDate: string) =>
 
 export const copyName = (p: Published) => `The Long Tail Times No. ${p.edition.edition_number}`;
 
-/** The action's description, for GET. disabled with a reason when this edition cannot be collected. */
-export function describe(p: Published, origin: string, env: CollectEnv) {
+export const COPY_COST = "about 0.003 SOL"; // a copy's rent, 0.00305 SOL for No. 2, and its fees
+
+/** The action's description, for GET, with the free copies left today. disabled with a reason
+ * when this edition cannot be collected. */
+export function describe(p: Published, origin: string, env: CollectEnv, left: number) {
   const e = p.edition;
   const why = !collecting(env) ? "Collecting is not open yet." : !p.signature ? "This edition is not anchored on Solana yet." : null;
+  const cap = dailyCap(env) ?? 0;
+  const terms = cap > 0
+    ? `The paper pays for the first ${cap} copies each day, across all editions: ${left} left today. After that a copy costs ${COPY_COST} in rent and fees, paid by your wallet.`
+    : `A copy costs ${COPY_COST} in rent and fees, paid by your wallet.`;
   return {
     type: "action",
     icon: `${origin}/edition/${e.edition_date}/card.png`,
     title: copyName(p),
     description: `The front page for ${longDate(e.edition_date)}, built from the names of ${e.numbers.tokens_seen.toLocaleString("en-US")} Solana tokens launched on ` +
-      `${longDate(e.covers)}, as a collectible in your wallet. It carries the edition's SHA-256. The paper pays the fees.`,
-    label: "Collect, free",
+      `${longDate(e.covers)}, as a collectible in your wallet. It carries the edition's SHA-256. ${terms}`,
+    label: left > 0 ? "Collect, free" : `Collect for ${COPY_COST}`,
     ...(why ? { disabled: true, error: { message: why } } : {}),
   };
 }
@@ -81,8 +88,8 @@ export function metadata(p: Published, origin: string) {
 
 export class Refused extends Error {}
 
-export const DEFAULT_DAILY_CAP = 50;
-export const PER_REQUESTER = 10; // issues per requester per UTC day
+export const DEFAULT_DAILY_CAP = 25;
+export const PER_REQUESTER = 3; // free copies per requester per UTC day
 // A blockhash stays valid for 150 blocks, at least 60 seconds. For 45 seconds after a transaction
 // is signed the same one is handed out again; after that a new one is signed and counted.
 export const LIVE_MS = 45_000;
@@ -90,10 +97,20 @@ const ASSET_ATTEMPTS = 3;
 
 const iso = (d: Date) => d.toISOString().replace(/\.\d{3}Z$/, "Z");
 
-/** The daily cap from its setting; null when the setting is not a whole number, so nothing is issued. */
+/** The free copies a day from its setting; null when the setting is not a whole number, and
+ * then no copy is free. */
 export function dailyCap(env: CollectEnv): number | null {
   const raw = env.COLLECT_DAILY_CAP ?? String(DEFAULT_DAILY_CAP);
   return /^\d{1,6}$/.test(raw.trim()) ? Number(raw.trim()) : null;
+}
+
+const dayOf = (t: Date) => `${iso(t).slice(0, 10)}T00:00:00Z`;
+
+/** The free copies left today, across all editions. */
+export async function freeLeft(env: CollectEnv, db: Db, now = new Date()): Promise<number> {
+  const cap = dailyCap(env) ?? 0;
+  const issued = await db.prepare("SELECT COUNT(*) AS n FROM collect_issues WHERE issued_at >= ?").bind(dayOf(now)).first<{ n: number }>();
+  return Math.max(0, cap - (issued?.n ?? 0));
 }
 
 /** A wallet address a reader can sign for: base58 of 32 bytes on the Ed25519 curve. */
@@ -112,15 +129,16 @@ async function requesterOf(ip: string, day: string): Promise<string> {
   return [...new Uint8Array(d)].slice(0, 16).map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-/** POST: the mint transaction for wallet's copy of this edition, signed by the paper as fee
- * payer, collection authority and the copy's own key, for the wallet to sign and send. Each
- * newly signed transaction counts against the daily cap and the requester's limit, reserved in
- * one statement; within LIVE_MS the same transaction is handed out again instead. */
+/** POST: the mint transaction for wallet's copy of this edition, signed by the paper as
+ * collection authority and with the copy's own key, for the wallet to sign and send. While free
+ * copies are left the paper is also the fee payer and pays the rent: each such transaction is a
+ * row counted against the daily cap and the requester's limit, reserved in one statement, and
+ * within LIVE_MS the same one is handed out again. After that the reader's wallet pays, and the
+ * paper's key signs only as a read-only authority, so it spends nothing. */
 export async function mintTransaction(p: Published, account: unknown, origin: string, env: CollectEnv, db: Db, ip: string, clock = () => new Date()) {
   if (!collecting(env)) throw new Refused("Collecting is not open yet.");
   if (!p.signature) throw new Refused("This edition is not anchored on Solana yet.");
-  const cap = dailyCap(env);
-  if (cap === null) throw new Refused("Collecting is paused.");
+  const cap = dailyCap(env) ?? 0;
   const payer = await signer(env.COLLECT_SECRET_KEY!);
   const reader = wallet(account);
   // Not one of the transaction's own accounts, which would leave the paper as its only signer.
@@ -128,24 +146,21 @@ export async function mintTransaction(p: Published, account: unknown, origin: st
   if (reader === null || own.includes(reader)) throw new Refused("That is not a Solana wallet address.");
   const date = p.edition.edition_date;
   const n = p.edition.edition_number;
-  const reply = (tx: string, asset: string) => ({
-    type: "transaction", transaction: tx, message: `Your copy of No. ${n} will be ${asset}. The Long Tail Times pays the fees.`,
+  const reply = (tx: string, asset: string, free: boolean) => ({
+    type: "transaction", transaction: tx,
+    message: free
+      ? `Your copy of No. ${n} will be ${asset}. The Long Tail Times pays the fees.`
+      : `Today's free copies are taken. Your copy of No. ${n} will be ${asset}; your wallet pays its rent and fees, ${COPY_COST}.`,
   });
   const liveSince = (t: Date) => iso(new Date(t.getTime() - LIVE_MS));
 
   const live = await db.prepare("SELECT tx, asset FROM collect_issues WHERE edition_date = ? AND wallet = ? AND issued_at > ? ORDER BY issued_at DESC LIMIT 1")
     .bind(date, reader, liveSince(clock())).first<{ tx: string; asset: string }>();
-  if (live) return reply(live.tx, live.asset);
+  if (live) return reply(live.tx, live.asset, true);
 
-  // The cheap refusals first, before any call to the RPC.
   const count = async (sql: string, ...args: string[]) => (await db.prepare(sql).bind(...args).first<{ n: number }>())?.n ?? 0;
-  const dayOf = (t: Date) => `${iso(t).slice(0, 10)}T00:00:00Z`;
-  if ((await count("SELECT COUNT(*) AS n FROM collect_issues WHERE issued_at >= ?", dayOf(clock()))) >= cap) {
-    throw new Refused("Today's free copies are all taken. Try again after midnight UTC.");
-  }
-  if ((await count("SELECT COUNT(*) AS n FROM collect_issues WHERE requester = ?", await requesterOf(ip, dayOf(clock())))) >= PER_REQUESTER) {
-    throw new Refused("That is enough copies from here for today. Try again after midnight UTC.");
-  }
+  const free = (await count("SELECT COUNT(*) AS n FROM collect_issues WHERE issued_at >= ?", dayOf(clock()))) < cap &&
+    (await count("SELECT COUNT(*) AS n FROM collect_issues WHERE requester = ?", await requesterOf(ip, dayOf(clock())))) < PER_REQUESTER;
   if (env.COLLECT_RPC_LIMIT && !(await env.COLLECT_RPC_LIMIT.limit({ key: "rpc" })).success) {
     throw new Refused("The paper is busy. Try again in a minute.");
   }
@@ -164,15 +179,20 @@ export async function mintTransaction(p: Published, account: unknown, origin: st
   if (!asset) throw new Refused("Other accounts already sit at this copy's addresses, so it cannot be minted.");
 
   const { value } = (await call("getLatestBlockhash", [{ commitment: "confirmed" }])) as { value: { blockhash: string } };
-  const { message, signers } = compile(payer.address, [
-    ...computeBudget(COMPUTE_UNITS, MICRO_LAMPORTS),
-    createAsset({
-      asset: asset.address, collection: env.COLLECT_COLLECTION!, authority: payer.address, payer: payer.address, owner: reader,
-      name: copyName(p), uri: `${origin}/edition/${date}/collect.json`,
-    }),
-    memo(`Collected The Long Tail Times No. ${n}, ${date}`, reader),
-  ], value.blockhash);
-  const tx = btoa(String.fromCharCode(...(await partiallySigned(message, signers, [payer, asset]))));
+  /** The mint with `funder` as fee payer and rent payer: the paper, or the reader. */
+  const mint = async (funder: string) => {
+    const { message, signers } = compile(funder, [
+      ...computeBudget(COMPUTE_UNITS, MICRO_LAMPORTS),
+      createAsset({
+        asset: asset.address, collection: env.COLLECT_COLLECTION!, authority: payer.address, payer: funder, owner: reader,
+        name: copyName(p), uri: `${origin}/edition/${date}/collect.json`,
+      }),
+      memo(`Collected The Long Tail Times No. ${n}, ${date}`, reader),
+    ], value.blockhash);
+    return btoa(String.fromCharCode(...(await partiallySigned(message, signers, [payer, asset]))));
+  };
+  if (!free) return reply(await mint(reader), asset.address, false);
+  const tx = await mint(payer.address);
   // The reservation, in one statement so two requests cannot both take the last place, and on
   // the clock at this moment so it counts against the day the signature is handed out. A
   // signed transaction leaves the Worker only if its row was written.
@@ -184,6 +204,7 @@ export async function mintTransaction(p: Published, account: unknown, origin: st
     "AND (SELECT COUNT(*) FROM collect_issues WHERE requester = ?) < ? " +
     "AND NOT EXISTS (SELECT 1 FROM collect_issues WHERE edition_date = ? AND wallet = ? AND issued_at > ?)",
   ).bind(date, reader, asset.address, requester, iso(at), tx, dayOf(at), cap, requester, PER_REQUESTER, date, reader, liveSince(at)).run();
-  if (r.meta.changes !== 1) throw new Refused("Today's free copies are all taken, or this copy was just handed out. Try again in a minute.");
-  return reply(tx, asset.address);
+  // Lost to another request: the last free copy went, or this one was just handed out free.
+  if (r.meta.changes !== 1) return reply(await mint(reader), asset.address, false);
+  return reply(tx, asset.address, true);
 }

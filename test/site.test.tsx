@@ -472,12 +472,13 @@ describe("collect this edition (R13)", () => {
     expect(a.headers.get("x-blockchain-ids")).toBe("solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp");
     expect(a.body).toMatchObject({ type: "action", title: "The Long Tail Times No. 2", label: "Collect, free", icon: "http://localhost/edition/2026-12-04/card.png" });
     expect(a.body.disabled).toBeUndefined();
+    expect(a.body.description).toContain("The paper pays for the first 25 copies each day, across all editions: 25 left today.");
     expect((await call("/api/actions/collect/2026-12-03")).body).toMatchObject({ disabled: true, error: { message: "This edition is not anchored on Solana yet." } });
     expect((await call("/actions.json")).body).toEqual({ rules: [{ pathPattern: "/edition/*/collect", apiPath: "/api/actions/collect/*" }] });
     const page = await call("/edition/2026-12-04/collect");
     expect(page.status).toBe(302);
     expect(page.headers.get("location")).toBe(`https://dial.to/?action=${encodeURIComponent("solana-action:http://localhost/api/actions/collect/2026-12-04")}`);
-    expect((await call("/edition/2026-12-04")).body).toContain('<a href="/edition/2026-12-04/collect">Collect this edition on Solana, free</a>');
+    expect((await call("/edition/2026-12-04")).body).toContain('<a href="/edition/2026-12-04/collect">Collect this edition on Solana</a><span> · the first 25 copies each day are free</span>');
     expect((await call("/edition/2026-12-03")).body).not.toContain("Collect this edition");
     expect((await call("/edition/2026-12-04/collect.json")).body).toMatchObject({
       name: "The Long Tail Times No. 2", image: "http://localhost/edition/2026-12-04/card.png",
@@ -507,18 +508,34 @@ describe("collect this edition (R13)", () => {
     expect((await db.prepare("SELECT wallet, asset FROM collect_issues").all()).results).toEqual([{ wallet: READER, asset: asset.address }]);
   });
 
-  it("counts every signed transaction against the daily cap and each requester's limit", async () => {
+  it("counts free copies against the daily cap and each requester's limit, and past them hands out mints the reader pays for", async () => {
+    const { parseTransaction } = await import(new URL("../public/verify.js", import.meta.url).href);
+    const decode = (b64: string) => parseTransaction(Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0)));
     const capped = await setup({ COLLECT_DAILY_CAP: "1" });
     expect((await capped.post(READER)).status).toBe(200);
-    expect((await capped.post(OTHER)).body).toEqual({ message: "Today's free copies are all taken. Try again after midnight UTC." });
-    expect(capped.rpcCalls.filter((m) => m === "getMultipleAccounts")).toHaveLength(1); // the refusal came before any RPC call
+    const paid = await capped.post(OTHER);
+    expect(paid.body.message).toMatch(/^Today's free copies are taken\. .*your wallet pays its rent and fees, about 0\.003 SOL\.$/);
+    const tx = decode(paid.body.transaction);
+    const { assetSigner } = await core();
+    const asset = await assetSigner(capped.env.COLLECT_SECRET_KEY, "2026-12-04", OTHER);
+    // The reader pays: fee payer first. The paper signs last of three, read-only, so it spends nothing.
+    expect(tx.keys.slice(0, 3)).toEqual([OTHER, asset.address, capped.payer.address]);
+    expect([...tx.message.subarray(0, 2)]).toEqual([3, 1]);
+    expect([...tx.signatures[0]].every((b: number) => b === 0)).toBe(true);
+    expect([...tx.signatures[2]].some((b: number) => b !== 0)).toBe(true);
+    expect((await db.prepare("SELECT wallet FROM collect_issues").all()).results).toEqual([{ wallet: READER }]); // only the free one counts
+    const after = await capped.call("/api/actions/collect/2026-12-04");
+    expect(after.body).toMatchObject({ label: "Collect for about 0.003 SOL" });
+    expect(after.body.description).toContain("1 copies each day, across all editions: 0 left today.");
     fresh();
     publish(BODY);
     const busy = await setup();
-    for (let i = 0; i < 10; i++) expect((await busy.post(await fresh32(), { ip: "198.51.100.1" })).status).toBe(200);
-    expect((await busy.post(await fresh32(), { ip: "198.51.100.1" })).body).toEqual({ message: "That is enough copies from here for today. Try again after midnight UTC." });
-    expect((await busy.post(await fresh32(), { ip: "198.51.100.2" })).status).toBe(200);
-    expect((await (await setup({ COLLECT_DAILY_CAP: "100/day" })).post(READER)).body).toEqual({ message: "Collecting is paused." });
+    for (let i = 0; i < 3; i++) expect(decode((await busy.post(await fresh32(), { ip: "198.51.100.1" })).body.transaction).keys[0]).toBe(busy.payer.address);
+    const mine = await fresh32();
+    expect(decode((await busy.post(mine, { ip: "198.51.100.1" })).body.transaction).keys[0]).toBe(mine); // past the requester's three
+    expect(decode((await busy.post(await fresh32(), { ip: "198.51.100.2" })).body.transaction).keys[0]).toBe(busy.payer.address);
+    const broken = await setup({ COLLECT_DAILY_CAP: "100/day" });
+    expect(decode((await broken.post(READER)).body.transaction).keys[0]).toBe(READER); // a bad setting makes nothing free
     const limited = await setup();
     let left = 2;
     (limited.env as Record<string, unknown>).COLLECT_LIMIT = { limit: async () => ({ success: left-- > 0 }) };

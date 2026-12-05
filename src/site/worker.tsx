@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import type { Db } from "../db/types.ts";
 import { allStories, archive, around, byDate, corrections, latest, type Published, type Store } from "./data.ts";
 import { cardSvg } from "./card.tsx";
-import { ACTION_HEADERS, Refused, blinkUrl, collecting, describe, metadata, mintTransaction, type CollectEnv } from "./collect.ts";
+import { ACTION_HEADERS, Refused, blinkUrl, collecting, dailyCap, describe, freeLeft, metadata, mintTransaction, type CollectEnv } from "./collect.ts";
 import { MiniDial, storyHours } from "./dial.tsx";
 import { Archive, Corrections, Front, Method, NotFound, StoryPage } from "./pages.tsx";
 
@@ -25,8 +25,13 @@ export const app = new Hono<Env>();
 /** An edition by date, marked collectable when the site can mint copies of it. */
 async function edition(c: { env: Env["Bindings"] }, day: string) {
   const p = DAY.test(day) ? await byDate(c.env.DB, c.env.EDITIONS, day) : null;
-  if (p) p.collectable = collecting(c.env) && p.signature !== null;
+  if (p) collectable(p, c.env);
   return p;
+}
+
+function collectable(p: Published, env: CollectEnv) {
+  p.collectable = collecting(env) && p.signature !== null;
+  p.freeDaily = dailyCap(env) ?? 0;
 }
 
 /** The absolute URL of an edition's share card. */
@@ -53,7 +58,7 @@ async function cachedImage(
 
 app.get("/", async (c) => {
   const p = await latest(c.env.DB, c.env.EDITIONS);
-  if (p) p.collectable = collecting(c.env) && p.signature !== null;
+  if (p) collectable(p, c.env);
   c.header("Cache-Control", SHORT);
   return p
     ? c.html(<Front p={p} around={await around(c.env.DB, p.edition.edition_date)} image={cardUrl(c.req.url, p.edition.edition_date)} />)
@@ -125,7 +130,8 @@ async function action(c: { env: Env["Bindings"]; req: { param(k: string): string
   }
 }
 
-app.get("/api/actions/collect/:date", (c) => action(c, async (p) => describe(p, new URL(c.req.url).origin, c.env)));
+app.get("/api/actions/collect/:date", (c) =>
+  action(c, async (p) => describe(p, new URL(c.req.url).origin, c.env, collecting(c.env) ? await freeLeft(c.env, c.env.DB) : 0)));
 
 const MAX_BODY = 2048;
 
