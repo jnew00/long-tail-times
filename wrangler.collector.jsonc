@@ -5,7 +5,10 @@
   "compatibility_date": "2026-12-01",
   "workers_dev": false,
   "preview_urls": false,
-  "triggers": { "crons": ["*/10 * * * *", "15,45 * * * *"] },
+  // Pools at :12 and :42: each poll reads back 15 minutes past the one before, so a longer gap
+  // costs fewer calls for the same pools, and the poll at 00:12 UTC is the first after the day
+  // has settled (see checkReady). News at :15 and :45.
+  "triggers": { "crons": ["12,42 * * * *", "15,45 * * * *"] },
   "limits": { "cpu_ms": 60000 },
   "observability": { "enabled": true },
   "vars": { "CG_API_PLAN": "pro" },
