@@ -501,9 +501,17 @@ describe("collect this edition (R13)", () => {
     expect(a.body.description).toContain("The paper pays for the first 25 copies each day, across all editions: 25 left today.");
     expect((await call("/api/actions/collect/2026-12-03")).body).toMatchObject({ disabled: true, error: { message: "This edition is not anchored on Solana yet." } });
     expect((await call("/actions.json")).body).toEqual({ rules: [{ pathPattern: "/edition/*/collect", apiPath: "/api/actions/collect/*" }] });
+    // The paper's own page, where the reader's wallet signs; no outside Blink client.
     const page = await call("/edition/2026-12-04/collect");
-    expect(page.status).toBe(302);
-    expect(page.headers.get("location")).toBe(`https://dial.to/?action=${encodeURIComponent("solana-action:http://localhost/api/actions/collect/2026-12-04")}`);
+    expect([page.status, page.headers.get("cache-control")]).toEqual([200, "no-store"]);
+    expect(page.body).toContain('data-collect="" data-date="2026-12-04" data-label="Collect free with"');
+    expect(page.body).toContain('<script type="module" src="/collect.js"></script>');
+    expect(page.body).toContain("25 left today");
+    expect(page.body).toContain(`https://phantom.app/ul/browse/${encodeURIComponent("http://localhost/edition/2026-12-04/collect")}?ref=`);
+    expect(page.body).not.toContain("dial.to");
+    const unanchored = await call("/edition/2026-12-03/collect");
+    expect(unanchored.body).toContain("This edition is not anchored on Solana yet.");
+    expect(unanchored.body).not.toContain("collect.js");
     expect((await call("/edition/2026-12-04")).body).toContain('<a href="/edition/2026-12-04/collect">Collect this edition on Solana</a><span> · the first 25 each day are free, then only Solana&#39;s network fees (about 0.003 SOL). The paper never charges for a copy.</span>');
     expect((await call("/edition/2026-12-03")).body).not.toContain("Collect this edition");
     expect((await call("/edition/2026-12-04/collect.json")).body).toMatchObject({

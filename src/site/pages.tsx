@@ -412,6 +412,46 @@ export const Corrections: FC<{ items: Correction[] }> = ({ items }) => (
   </Layout>
 );
 
+/** Collect this edition (R13): the page's script (collect.js) finds the reader's wallets, asks
+ * the action for the copy's transaction, and has the wallet sign and send it. action: the
+ * action's own description, as a Blink client would show it. page: this page's absolute URL,
+ * for the links that open it in a wallet app's browser. */
+export const CollectPage: FC<{
+  p: Published; page: string; image: string; free: boolean;
+  action: { title: string; description: string; label: string; disabled?: boolean; error?: { message: string } };
+}> = ({ p, page, image, free, action }) => {
+  const e = p.edition;
+  const ref = encodeURIComponent(new URL(page).origin);
+  return (
+    <Layout title={`Collect No. ${e.edition_number} · The Long Tail Times`} shareTitle={`Collect ${action.title}`} description={action.description} image={image}>
+      <Masthead p={p} compact />
+      <main class="prose collect-page">
+        <h1>Collect No. {e.edition_number}</h1>
+        <a href={`/edition/${e.edition_date}`}>
+          <img class="card" src={`/edition/${e.edition_date}/card.png`} width="1200" height="630" alt={`The front page of No. ${e.edition_number}, ${longDate(e.edition_date)}`} />
+        </a>
+        <p>{action.description}</p>
+        {action.disabled ? <p class="refused">{action.error?.message}</p> : (
+          <>
+            <div class="collect-box" data-collect="" data-date={e.edition_date} data-label={free ? "Collect free with" : "Collect with"} hidden>
+              <div class="wallets" data-wallets=""></div>
+              <p class="fine" data-none="" hidden>
+                No Solana wallet found in this browser. Install a wallet extension, or open this page in a wallet app's browser:{" "}
+                <a href={`https://phantom.app/ul/browse/${encodeURIComponent(page)}?ref=${ref}`} rel="noopener">Phantom</a>,{" "}
+                <a href={`https://solflare.com/ul/v1/browse/${encodeURIComponent(page)}?ref=${ref}`} rel="noopener">Solflare</a>.
+              </p>
+              <div class="out" data-out="" role="status" aria-live="polite"></div>
+            </div>
+            <noscript><p class="refused">Collecting needs JavaScript and a Solana wallet.</p></noscript>
+            <script type="module" src="/collect.js"></script>
+          </>
+        )}
+      </main>
+      <Footer />
+    </Layout>
+  );
+};
+
 export const NotFound: FC = () => (
   <Layout title="Not found · The Long Tail Times">
     <Masthead compact />

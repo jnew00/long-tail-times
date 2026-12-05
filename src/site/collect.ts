@@ -35,10 +35,6 @@ const MICRO_LAMPORTS = 20_000; // per unit: 0.0000016 SOL a mint, so it lands wh
 /** Whether the site can mint: a payer, a collection and an RPC are all set. */
 export const collecting = (env: CollectEnv) => Boolean(env.COLLECT_SECRET_KEY && env.COLLECT_COLLECTION && env.SOLANA_RPC);
 
-export const apiPath = (editionDate: string) => `/api/actions/collect/${editionDate}`;
-/** The page to send readers to: Dialect's Blink client, which wallets and X also understand. */
-export const blinkUrl = (origin: string, editionDate: string) =>
-  `https://dial.to/?action=${encodeURIComponent(`solana-action:${origin}${apiPath(editionDate)}`)}`;
 
 export const copyName = (p: Published) => `The Long Tail Times No. ${p.edition.edition_number}`;
 

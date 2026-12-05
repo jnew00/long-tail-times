@@ -3,9 +3,9 @@ import { Hono } from "hono";
 import type { Db } from "../db/types.ts";
 import { allStories, archive, around, byDate, corrections, latest, type Published, type Store } from "./data.ts";
 import { cardSvg } from "./card.tsx";
-import { ACTION_HEADERS, Refused, blinkUrl, collecting, dailyCap, describe, freeLeft, metadata, mintTransaction, type CollectEnv } from "./collect.ts";
+import { ACTION_HEADERS, Refused, collecting, dailyCap, describe, freeLeft, metadata, mintTransaction, type CollectEnv } from "./collect.ts";
 import { MiniDial, storyHours } from "./dial.tsx";
-import { Archive, Corrections, Front, Method, NotFound, StoryPage } from "./pages.tsx";
+import { Archive, CollectPage, Corrections, Front, Method, NotFound, StoryPage } from "./pages.tsx";
 
 type Env = { Bindings: { DB: Db; EDITIONS: Store } & CollectEnv };
 
@@ -200,10 +200,17 @@ app.post("/api/actions/collect/:date", async (c) => {
   }
 });
 
-/** The link the site shows: Dialect's Blink client, opened on this edition's action. */
+/** The link the site shows: the paper's own page for the action, where the reader's wallet signs.
+ * (A Blink client that reads actions.json unfurls the same URL.) Not cached: it says how many
+ * free copies are left. */
 app.get("/edition/:date/collect", async (c) => {
   const p = await edition(c, c.req.param("date"));
-  return p ? c.redirect(blinkUrl(new URL(c.req.url).origin, p.edition.edition_date)) : c.notFound();
+  if (!p) return c.notFound();
+  const origin = new URL(c.req.url).origin;
+  const left = collecting(c.env) ? await freeLeft(c.env, c.env.DB) : 0;
+  c.header("Cache-Control", "no-store");
+  return c.html(<CollectPage p={p} page={`${origin}/edition/${p.edition.edition_date}/collect`} image={cardUrl(c.req.url, p.edition.edition_date)}
+    free={left > 0} action={describe(p, origin, c.env, left)} />);
 });
 
 app.get("/edition/:date/collect.json", async (c) => {

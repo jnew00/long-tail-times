@@ -603,3 +603,20 @@ html { overflow-x: clip; }
   .tokens td:nth-child(6) { grid-column: 3; grid-row: 2; text-align: right; }
   .tokens .links a { margin: 0 0 0 0.75rem; }
 }
+
+/* Collect this edition: the page where the reader's wallet signs */
+.collect-page .card { display: block; width: 100%; max-width: 600px; height: auto; margin: 0 0 1.25rem; border: 1px solid var(--rule); }
+.collect-page .refused { color: var(--yellow); }
+.collect-box[hidden] { display: none; }
+.collect-box .wallets { display: flex; flex-wrap: wrap; gap: 10px; margin: 0.5rem 0 1rem; }
+.collect-box button {
+  display: inline-flex; align-items: center; gap: 8px; padding: 8px 16px; border: 1px solid var(--yellow); border-radius: 0;
+  background: none; font: 500 15px/1.2 var(--mono); color: var(--yellow); cursor: pointer;
+}
+.collect-box button img { width: 20px; height: 20px; }
+.collect-box button:hover { background: rgb(249 209 30 / 0.1); }
+.collect-box button:disabled { opacity: 0.5; cursor: wait; }
+.collect-box .out { font: 400 14px/1.5 var(--mono); color: var(--steel); overflow-wrap: anywhere; }
+.collect-box .out p { margin: 0 0 0.4rem; }
+.collect-box .out p:first-child { color: var(--cream); font-weight: 500; }
+.collect-box[data-state="error"] .out p:first-child { color: var(--yellow); }
