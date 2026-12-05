@@ -430,6 +430,7 @@ a.busiest:hover { background: rgb(255 210 58 / 0.12); }
 .story { padding-top: 1.75rem; }
 .story h1 { font: 600 clamp(2rem, 4.4vw, 3.1rem)/1.04 var(--semi); margin: 0 0 1rem; max-width: 20em; padding-top: 0.9rem; border-top: 3px solid var(--c); }
 .summary { font-size: 1.05rem; margin: 0 0 1rem; max-width: 40em; color: var(--steel); }
+.story .timeline + .summary { margin-top: 1.25rem; }
 .spellings { font-size: 0.95rem; color: var(--steel); max-width: 46em; }
 .num { text-align: right; font-variant-numeric: tabular-nums; }
 .mono { font-family: var(--mono); font-size: 0.85em; }

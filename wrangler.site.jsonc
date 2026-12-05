@@ -4,6 +4,7 @@
   "main": "src/site/worker.tsx",
   "compatibility_date": "2026-12-01",
   "assets": { "directory": "public" },
+  "rules": [{ "type": "Data", "globs": ["**/*.ttf"], "fallthrough": true }],
   "observability": { "enabled": true },
   "r2_buckets": [{ "binding": "EDITIONS", "bucket_name": "long-tail-times-editions" }],
   "d1_databases": [

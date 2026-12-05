@@ -44,7 +44,7 @@ P0 is what gets submitted. The collector is the one piece that cannot start late
 | R9 | Method and corrections page, and "Data by Coingecko API" on every page | P0 | Visible on front page, story page and archive | **Done** |
 | R10 | Video edition: a 45-second narrated short of each front page | P1 | One video per edition for the last five days before submission | Not started |
 | R11 | Mint lag: for the top three stories, the time between the first related news item and the first token | P1 | Labelled experimental, with both timestamps shown | **Done in another form.** Every story with chosen news shows each headline's posting time and the time to the first token. Not limited to the top three and not labelled experimental |
-| R12 | Share card: the front page as one image | P1 | Renders for any edition URL | Not started |
+| R12 | Share card: the front page as one image | P1 | Renders for any edition URL | **Built 5 Dec.** `/edition/DATE/card.png`, 1200 x 630: masthead, edition, the day's count, the lead headline, the next stories in their dial colours, the dial, and the attribution. Rendered in the site Worker with resvg's WebAssembly build from the edition alone, cached for a day, and set as `og:image` on edition and story pages. Fonts are the site's own, converted to TTF by `tools/card_fonts.py` |
 | R13 | Collect this edition: a Blink that mints a low-cost collectible of the day's front page | P1 | Mint works on mainnet from a test wallet | Not started |
 | R14 | Searched versus minted: CoinGecko trending searches beside the day's top minted themes | P1 | | Not started |
 | R15 | Archive search: how many tokens used a given word, by day | P2 | | Not started |
@@ -65,7 +65,7 @@ P0 is what gets submitted. The collector is the one piece that cannot start late
 4. R20, name context on the front page. Done 5 Dec.
 5. R14, searched versus minted.
 6. R21, the verify button. Done 5 Dec.
-7. R12, the share card. It ranks low for concept but first for reach.
+7. R12, the share card. It ranks low for concept but first for reach. Done 5 Dec.
 8. R22, the dial keyed to the story list. Done 5 Dec.
 9. R23, inner pages. Done 5 Dec.
 10. R10, the video edition.

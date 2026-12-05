@@ -110,7 +110,7 @@ const Wire: FC<{ x: News; theme: string; small?: boolean }> = ({ x, theme, small
 /** Stories that launched within a few hours show their times. */
 const BRIEF_MINUTES = 6 * 60;
 
-export const Front: FC<{ p: Published; around?: Around }> = ({ p, around }) => {
+export const Front: FC<{ p: Published; around?: Around; image?: string }> = ({ p, around, image }) => {
   const e = p.edition;
   const [lead, ...rest] = e.stories;
   const num = e.numbers;
@@ -123,7 +123,7 @@ export const Front: FC<{ p: Published; around?: Around }> = ({ p, around }) => {
   const rimNote = hourly ? "the red rim, all launches per hour" : `the red rim, tokens in these ${e.stories.length} stories per hour`;
   const dialLabel = `The day's stories as sprays of tracks from the centre, 00:00 at the top, each aimed at the story's busiest hour, one track per ${perTrack} tokens; ${rimNote}.`;
   return (
-    <Layout title={`The Long Tail Times, No. ${e.edition_number}`} description={lead?.headline}>
+    <Layout title={`The Long Tail Times, No. ${e.edition_number}`} description={lead?.headline} image={image}>
       <Masthead p={p} around={around} />
       <main class="front">
         <section class="event">
@@ -209,13 +209,13 @@ export const Front: FC<{ p: Published; around?: Around }> = ({ p, around }) => {
   );
 };
 
-export const StoryPage: FC<{ p: Published; s: Story; around?: Around }> = ({ p, s, around }) => {
+export const StoryPage: FC<{ p: Published; s: Story; around?: Around; image?: string }> = ({ p, s, around, image }) => {
   const e = p.edition;
   // The first names, and every name the front page prints, so its counts can be found here.
   const front = new Set(frontNames(s).map((v) => v.key));
   const listed = s.variants.filter((v, i) => i < NAMES_SHOWN || front.has(v.key));
   return (
-    <Layout title={`${s.headline} The Long Tail Times`} description={s.headline}>
+    <Layout title={`${s.headline} The Long Tail Times`} description={s.headline} image={image}>
       <Masthead p={p} compact around={around} note={e.regulars?.includes(s) ? "Regular" : `Story ${s.rank} of ${e.stories.length}`} />
       <main class="story" style={`--c:${SIGNALS[s.rank - 1] ?? "var(--steel)"}`}>
         <h1>{s.headline}</h1>

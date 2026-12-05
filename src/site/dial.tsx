@@ -263,14 +263,14 @@ export const Dial: FC<{ stories: Story[]; hourly: number[]; href: (s: Story) => 
 /** The day's dial alone as a standalone SVG for the archive: chamber, rim and sprays, drawn as
  * on the front page but without labels or hour figures. Colours are attributes, since an image
  * does not see the page's stylesheet. */
-export const MiniDial: FC<{ stories: Story[]; hourly: number[] }> = ({ stories, hourly }) => {
+export const MiniDial: FC<{ stories: Story[]; hourly: number[]; x?: number; y?: number; size?: number }> = ({ stories, hourly, x, y, size = 240 }) => {
   const step = tokensPerTrack(stories);
   const lead = Math.max(1, stories[0]?.count ?? 1);
   const dirs = aims(stories);
   const max = Math.max(1, ...hourly);
   const R = R_RIM + RIM + 6;
   return (
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox={`${CX - R} ${CY - R} ${2 * R} ${2 * R}`} width="240" height="240">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox={`${CX - R} ${CY - R} ${2 * R} ${2 * R}`} x={x} y={y} width={size} height={size}>
       <circle cx={CX} cy={CY} r={R_RING} fill="#0B1824" />
       <g fill="none" stroke="#24394F" stroke-width="1">
         {[60, 120, 180].map((r) => <circle cx={CX} cy={CY} r={r} />)}

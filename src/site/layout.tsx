@@ -7,7 +7,8 @@ export const ATTRIBUTION = "Data by Coingecko API";
 
 const PRELOAD = ["patua-one-400-latin", "barlow-condensed-800-latin", "barlow-semi-condensed-800-latin", "barlow-600-latin"];
 
-export const Layout: FC<{ title: string; description?: string; children?: Child }> = ({ title, description, children }) => (
+/** image: the absolute URL of the share card, for social sites' link previews. */
+export const Layout: FC<{ title: string; description?: string; image?: string; children?: Child }> = ({ title, description, image, children }) => (
   <>
     {raw("<!DOCTYPE html>")}
     <html lang="en">
@@ -18,6 +19,17 @@ export const Layout: FC<{ title: string; description?: string; children?: Child 
         <meta name="theme-color" content="#020A12" />
         <title>{title}</title>
         {description && <meta name="description" content={description} />}
+        <meta property="og:site_name" content="The Long Tail Times" />
+        <meta property="og:title" content={title} />
+        {description && <meta property="og:description" content={description} />}
+        {image && (
+          <>
+            <meta property="og:image" content={image} />
+            <meta property="og:image:width" content="1200" />
+            <meta property="og:image:height" content="630" />
+            <meta name="twitter:card" content="summary_large_image" />
+          </>
+        )}
         {PRELOAD.map((f) => <link rel="preload" href={`/fonts/${f}.woff2`} as="font" type="font/woff2" crossorigin="" />)}
         <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
         <link rel="stylesheet" href="/style.css" />

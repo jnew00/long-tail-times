@@ -1,0 +1,90 @@
+/** The share card: one edition's front page as a 1200 x 630 image, for links shared on social
+ * sites. Built as SVG from the edition alone, and turned into PNG by png.ts. */
+import type { FC } from "hono/jsx";
+import { WIDTHS } from "./card_metrics.ts";
+import type { Published } from "./data.ts";
+import { MiniDial, storyColor, storyHours } from "./dial.tsx";
+import { longDate, n } from "./format.ts";
+
+export const W = 1200;
+export const H = 630;
+const LEFT = 48;
+const TEXT_MAX = 580; // the text column's width
+const C = { vacuum: "#020A12", cream: "#F2EBDD", steel: "#A7B3C2", ice: "#8FC4EE", yellow: "#F9D11E", rule: "#7E858C" };
+const F = {
+  mast: "Patua One",
+  count: "Barlow Semi Condensed ExtraBold",
+  text: "Barlow SemiBold",
+  mono: "Lilex",
+};
+
+/** The width of text set in the card's text face at px, from its advance widths. */
+export function textWidth(text: string, px: number): number {
+  let em = 0;
+  for (const ch of text) em += WIDTHS.text[ch.codePointAt(0)!] ?? 0.6;
+  return em * px;
+}
+
+/** Greedy word wrap at px within max; null when it takes more than lines lines. */
+export function wrap(text: string, px: number, max: number, lines: number): string[] | null {
+  const out: string[] = [];
+  let line = "";
+  for (const word of text.split(" ")) {
+    const next = line ? `${line} ${word}` : word;
+    if (line && textWidth(next, px) > max) {
+      out.push(line);
+      line = word;
+    } else line = next;
+  }
+  if (line) out.push(line);
+  return out.length <= lines && out.every((l) => textWidth(l, px) <= max) ? out : null;
+}
+
+/** The headline at the largest size that fits in four lines. */
+function fit(text: string): { px: number; lines: string[] } {
+  for (const px of [42, 38, 34, 30, 26, 22]) {
+    const lines = wrap(text, px, TEXT_MAX, px >= 34 ? 3 : 4);
+    if (lines) return { px, lines };
+  }
+  return { px: 20, lines: wrap(text, 20, TEXT_MAX, 99) ?? [text] };
+}
+
+export const Card: FC<{ p: Published }> = ({ p }) => {
+  const e = p.edition;
+  const [lead, ...rest] = e.stories;
+  const head = fit(lead?.headline ?? `No theme reached ${e.method.min_story_tokens} tokens.`);
+  const headTop = 368;
+  // Further stories as chips in their dial colours, as many as fit on one line.
+  const chips: { x: number; color: string; theme: string; count: string }[] = [];
+  let x = LEFT;
+  for (const s of rest) {
+    const count = n(s.count);
+    const w = textWidth(`${s.theme}  ${count}`, 22) + 28;
+    if (x + w > LEFT + TEXT_MAX + 20) break;
+    chips.push({ x, color: storyColor(s.rank), theme: s.theme, count });
+    x += w;
+  }
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" width={W} height={H} viewBox={`0 0 ${W} ${H}`}>
+      <rect width={W} height={H} fill={C.vacuum} />
+      <text x={LEFT} y="78" font-family={F.mast} font-size="54" fill={C.cream}>The Long Tail Times</text>
+      <text x={LEFT} y="116" font-family={F.mono} font-size="19" fill={C.ice}>Edition No.{e.edition_number} · {longDate(e.edition_date)}</text>
+      <line x1={LEFT} y1="134" x2={W - LEFT} y2="134" stroke={C.rule} stroke-width="1" />
+      <text x={LEFT - 4} y="250" font-family={F.count} font-size="118" fill={C.yellow}>{n(e.numbers.tokens_seen)}</text>
+      <text x={LEFT} y="300" font-family={F.count} font-size="40" fill={C.cream} letter-spacing="1">TOKENS LAUNCHED</text>
+      <g font-family={F.text} font-size={head.px} fill={C.cream}>
+        {head.lines.map((l, i) => <text x={LEFT} y={headTop + i * Math.round(head.px * 1.1)}>{l}</text>)}
+      </g>
+      {chips.map((c) => (
+        <g>
+          <rect x={c.x} y="548" width="40" height="3" fill={c.color} />
+          <text x={c.x} y="580" font-family={F.text} font-size="22" fill={C.cream}>{c.theme} <tspan fill={C.steel}>{c.count}</tspan></text>
+        </g>
+      ))}
+      <MiniDial stories={e.stories} hourly={e.numbers.hourly_utc ?? storyHours(e.stories)} x={680} y={150} size={460} />
+      <text x={LEFT} y="614" font-family={F.mono} font-size="15" fill={C.steel}>Data by Coingecko API · Edition SHA-256 {p.sha256.slice(0, 16)}…</text>
+    </svg>
+  );
+};
+
+export const cardSvg = (p: Published) => (<Card p={p} />).toString();

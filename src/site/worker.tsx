@@ -2,6 +2,7 @@
 import { Hono } from "hono";
 import type { Db } from "../db/types.ts";
 import { allStories, archive, around, byDate, corrections, latest, type Store } from "./data.ts";
+import { cardSvg } from "./card.tsx";
 import { MiniDial, storyHours } from "./dial.tsx";
 import { Archive, Corrections, Front, Method, NotFound, StoryPage } from "./pages.tsx";
 
@@ -20,10 +21,31 @@ interface EdgeCache {
 
 export const app = new Hono<Env>();
 
+/** The absolute URL of an edition's share card. */
+const cardUrl = (requestUrl: string, editionDate: string) => `${new URL(requestUrl).origin}/edition/${editionDate}/card.png`;
+
+/** A response for an image drawn from an edition, kept in the edge cache for a day. Editions
+ * never change, so the body is read only when the image is not in the cache. */
+async function cachedImage(
+  c: { req: { raw: Request }; executionCtx: { waitUntil(p: Promise<unknown>): void } },
+  type: string, draw: () => Promise<string | Uint8Array | null>,
+): Promise<Response | null> {
+  const cache = (globalThis as { caches?: { default: EdgeCache } }).caches?.default ?? null;
+  const hit = await cache?.match(c.req.raw);
+  if (hit) return hit;
+  const body = await draw();
+  if (body === null) return null;
+  const resp = new Response(body, { headers: { "Content-Type": type, "Cache-Control": DAYLONG } });
+  if (cache) c.executionCtx.waitUntil(cache.put(c.req.raw, resp.clone()));
+  return resp;
+}
+
 app.get("/", async (c) => {
   const p = await latest(c.env.DB, c.env.EDITIONS);
   c.header("Cache-Control", SHORT);
-  return p ? c.html(<Front p={p} around={await around(c.env.DB, p.edition.edition_date)} />) : c.html(<Archive entries={[]} />);
+  return p
+    ? c.html(<Front p={p} around={await around(c.env.DB, p.edition.edition_date)} image={cardUrl(c.req.url, p.edition.edition_date)} />)
+    : c.html(<Archive entries={[]} />);
 });
 
 app.get("/edition/:file", async (c) => {
@@ -34,24 +56,33 @@ app.get("/edition/:file", async (c) => {
   if (!p) return c.notFound();
   c.header("Cache-Control", LONG);
   if (json) return c.body(p.body, 200, { "Content-Type": "application/json; charset=utf-8" });
-  return c.html(<Front p={p} around={await around(c.env.DB, day)} />);
+  return c.html(<Front p={p} around={await around(c.env.DB, day)} image={cardUrl(c.req.url, day)} />);
 });
 
-/** The edition's dial as an image for the archive. Editions never change, so a rendered dial is
- * kept in the cache for a day, and the edition body is read only when it is not there. */
+/** The edition's dial as an image, for the archive. */
 app.get("/edition/:date/dial.svg", async (c) => {
   const day = c.req.param("date");
   if (!DAY.test(day)) return c.notFound();
-  const cache = (globalThis as { caches?: { default: EdgeCache } }).caches?.default ?? null;
-  const hit = await cache?.match(c.req.raw);
-  if (hit) return hit;
-  const p = await byDate(c.env.DB, c.env.EDITIONS, day);
-  if (!p) return c.notFound();
-  const e = p.edition;
-  const svg = (<MiniDial stories={e.stories} hourly={e.numbers.hourly_utc ?? storyHours(e.stories)} />).toString();
-  const resp = new Response(svg, { headers: { "Content-Type": "image/svg+xml; charset=utf-8", "Cache-Control": DAYLONG } });
-  if (cache) c.executionCtx.waitUntil(cache.put(c.req.raw, resp.clone()));
-  return resp;
+  const resp = await cachedImage(c, "image/svg+xml; charset=utf-8", async () => {
+    const p = await byDate(c.env.DB, c.env.EDITIONS, day);
+    if (!p) return null;
+    return (<MiniDial stories={p.edition.stories} hourly={p.edition.numbers.hourly_utc ?? storyHours(p.edition.stories)} />).toString();
+  });
+  return resp ?? c.notFound();
+});
+
+/** The edition's share card: its front page as one 1200 x 630 PNG. The renderer and its fonts
+ * load only here, so other pages never pay for them. */
+app.get("/edition/:date/card.png", async (c) => {
+  const day = c.req.param("date");
+  if (!DAY.test(day)) return c.notFound();
+  const resp = await cachedImage(c, "image/png", async () => {
+    const p = await byDate(c.env.DB, c.env.EDITIONS, day);
+    if (!p) return null;
+    const [{ toPng }, { WASM, FONTS }] = await Promise.all([import("./png.ts"), import("./card_assets.ts")]);
+    return toPng(cardSvg(p), WASM, FONTS);
+  });
+  return resp ?? c.notFound();
 });
 
 app.get("/edition/:date/story/:rank", async (c) => {
@@ -60,7 +91,7 @@ app.get("/edition/:date/story/:rank", async (c) => {
   const s = p && allStories(p.edition).find((x) => String(x.rank) === c.req.param("rank"));
   if (!p || !s) return c.notFound();
   c.header("Cache-Control", LONG);
-  return c.html(<StoryPage p={p} s={s} around={await around(c.env.DB, day)} />);
+  return c.html(<StoryPage p={p} s={s} around={await around(c.env.DB, day)} image={cardUrl(c.req.url, day)} />);
 });
 
 app.get("/archive", async (c) => {

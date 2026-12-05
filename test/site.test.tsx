@@ -320,3 +320,26 @@ describe("inner pages", () => {
     expect(story.indexOf('class="timeline"')).toBeLessThan(story.indexOf('class="summary"'));
   });
 });
+
+describe("share card", () => {
+  const fonts = () => ["patua-one-400-latin", "barlow-600-latin", "barlow-600-latin-ext", "barlow-semi-condensed-800-latin",
+    "barlow-semi-condensed-800-latin-ext", "lilex-latin", "lilex-latin-ext"]
+    .map((f) => new Uint8Array(readFileSync(new URL(`../src/site/fonts/${f}.ttf`, import.meta.url))));
+
+  it("wraps the lead headline inside the text column and renders a 1200 x 630 PNG", async () => {
+    const { cardSvg, textWidth, wrap } = await import("../src/site/card.tsx");
+    const { toPng } = await import("../src/site/png.ts");
+    expect(textWidth("iiii", 10)).toBeLessThan(textWidth("WWWW", 10));
+    expect(wrap("a b c", 20, 1000, 1)).toEqual(["a b c"]);
+    expect(wrap("word ".repeat(40).trim(), 40, 300, 3)).toBeNull();
+    const p = { edition, body: BODY, sha256: sha(BODY), signature: null, published_at: "2026-12-04T00:20:00Z" };
+    const svg = cardSvg(p);
+    expect(svg).toContain(`>${edition.numbers.tokens_seen}<`);
+    expect(svg).toContain("Data by Coingecko API");
+    const png = await toPng(svg, readFileSync(new URL("../node_modules/@resvg/resvg-wasm/index_bg.wasm", import.meta.url)), fonts());
+    const view = new DataView(png.buffer, png.byteOffset);
+    expect([...png.slice(1, 4)].map((c) => String.fromCharCode(c)).join("")).toBe("PNG");
+    expect([view.getUint32(16), view.getUint32(20)]).toEqual([1200, 630]);
+    if (process.env.CARD_OUT) (await import("node:fs")).writeFileSync(process.env.CARD_OUT, png);
+  });
+});
