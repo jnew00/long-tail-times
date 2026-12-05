@@ -170,6 +170,41 @@ describe("day to day", () => {
   });
 });
 
+describe("name context", () => {
+  const hh = (h: number) => `${String(h).padStart(2, "0")}:00`;
+  const figures = async (s: any, peak: { hour: number; tokens: number }, names: any[]) => {
+    const front = (await get("/")).text;
+    const page = (await get(`/edition/2026-12-04/story/${s.rank}`)).text;
+    const li = s.rank === 1 ? front.split('class="tally"')[1].split('class="key"')[0] : front.split(`data-rank="${s.rank}">`)[1].split("</li>")[0];
+    expect(li).toContain(`${peak.tokens} in its busiest hour, <span class="t">${hh(peak.hour)}–${hh(peak.hour + 1)} UTC</span>`);
+    expect(page).toContain(`Its busiest hour, ${hh(peak.hour)} to ${hh(peak.hour + 1)} UTC, had ${peak.tokens} of them.`);
+    expect(li.includes('class="names"')).toBe(names.length > 0);
+    for (const v of names) {
+      expect(li).toContain(`<span class="n">${v.example} <span class="c">${v.count}</span></span>`);
+      expect(page).toContain(`${v.example} <span class="num">${v.count}</span>`);
+    }
+  };
+
+  it("shows each story's most common names and busiest hour, the figures on its page", async () => {
+    for (const s of edition.stories) {
+      const hours = new Array(24).fill(0);
+      for (const t of s.tokens) hours[Number(t.launched_at.slice(11, 13))]++;
+      const tokens = Math.max(...hours);
+      await figures(s, { hour: hours.indexOf(tokens), tokens }, s.variants.length > 1 ? s.variants.slice(0, 3) : []);
+    }
+  });
+
+  it("prints the names and hour an edition saved", async () => {
+    fresh();
+    const e = JSON.parse(BODY);
+    const s = e.stories.find((x: any) => x.variants.length > 2);
+    s.busiest_hour = { hour: 23, tokens: 2 };
+    s.names = [s.variants[1]];
+    publish(JSON.stringify(e, null, 2));
+    await figures(s, s.busiest_hour, s.names);
+  });
+});
+
 describe("news beside a story", () => {
   it("lists the outlet's headline with a link and its timing, and marks it on the timeline", async () => {
     fresh();

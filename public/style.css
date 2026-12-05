@@ -352,6 +352,15 @@ a.busiest:hover { background: rgb(255 210 58 / 0.12); }
 .run .chip.new { border-color: var(--yellow); color: var(--yellow); }
 .tally .run { margin-top: 10px; font-size: 15px; }
 
+/* A story's most common names and its busiest hour */
+.context { margin-top: 5px; font: 500 14px/18px var(--text); color: var(--steel); }
+.context .names { display: block; color: var(--cream); overflow-wrap: anywhere; }
+.context .names .n { display: inline-block; max-width: 100%; }
+.context .names .c { color: var(--steel); }
+.context .peak { display: block; }
+.context .t { font: 400 13px var(--mono); color: var(--ice); }
+.tally .context { margin-top: 8px; font-size: 15px; }
+
 /* Regulars and the follow-up */
 .regulars, .followup { margin: 0 -12px; padding: 10px 16px 14px; border-top: 1px solid var(--rule-strong); }
 .regulars h2, .followup h2 { font: 400 15px/1.2 var(--mono); color: var(--ice); }

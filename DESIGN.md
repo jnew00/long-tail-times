@@ -234,10 +234,11 @@ The page is a single column `max-width: 1024px` with 24px side padding (16px at 
 
 The front page cover, in order:
 1. Masthead: 105px tall with the title, motto and the ornament (four concentric arcs and a line ending in an Ice dot) at top right; then a 34px mono dateline ("Edition No.N · date" left, "Launches of D Month · UTC" right).
-2. The event, 596px tall: the tally column (352px wide: count, unit, tally rule ending in a small circle, lead headline, busiest-hour chip, key) over an absolutely positioned 674px dial on the right.
+2. The event, 596px tall: the tally column (352px wide: count, unit, tally rule ending in a small circle, lead headline, its context line, busiest-hour chip, key) over an absolutely positioned 674px dial on the right.
 3. The hour table: 24 cells in 12 columns (8 below 960px, 6 at 600px and below), mono, peak hour in yellow.
 4. Wires: up to three news headlines for the lead story in columns of 335fr / 339fr / 326fr, divided by Rule Soft.
 5. Further stories: two columns filled top to bottom (`grid-auto-flow: column`, `--rows` set from the count), 50px column gap, a Rule Soft centre line.
+   Each story, the lead included, has a context line under its headline: its three most common names in Cream with Steel counts (each name kept whole, the separator dot ending the line before), then "N in its busiest hour, HH:00–HH:00 UTC" in Steel with the time in Ice mono. The figures are those on the story page.
 6. Tallies: four figures in a row (stories of 5 or more, share in any story, most copied name at 1.5x width, names left out).
 7. Footer: centred mono nav separated by "·", then fine print (backfill note, edition SHA-256).
 

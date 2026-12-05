@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Blocklist } from "../../src/builder/blocklist.ts";
-import { type Analysis, type Edition, NotReady, build } from "../../src/builder/edition.ts";
+import { type Analysis, type Edition, NotReady, build, busiestHour, frontNames } from "../../src/builder/edition.ts";
 import { validate } from "../../src/builder/validate.ts";
 import { DAY, type TestDb, fileDb, loadBlocklist, memoryDb } from "./support.ts";
 
@@ -153,6 +153,22 @@ describe("edition", () => {
     expect((await validate(d, bad, bl)).some((p) => p.includes("from the saved counts"))).toBe(true);
     vi.useRealTimers();
     d.close();
+  });
+
+  it("each story's busiest hour is the earlier on a tie, and its names leave out death words without death news", () => {
+    const at = (t: string) => new Date(`2026-12-03T${t}:00Z`);
+    expect(busiestHour(["01:10", "01:50", "03:00", "03:20", "23:59"].map(at))).toEqual({ hour: 1, tokens: 2 });
+    const v = [
+      { key: "ripbob", count: 9, example: "RIP Bob" }, { key: "bob", count: 7, example: "Bob" },
+      { key: "bobinu", count: 5, example: "Bob Inu" }, { key: "bobcat", count: 4, example: "Bobcat" },
+    ];
+    expect(frontNames(v, [], bl).map((x) => x.example)).toEqual(["Bob", "Bob Inu", "Bobcat"]);
+    expect(frontNames(v, [{ title: "Bob died at 90" }], bl).map((x) => x.example)).toEqual(["RIP Bob", "Bob", "Bob Inu"]);
+    expect(frontNames(v.slice(1, 2), [], bl)).toEqual([]);
+    for (const s of edition.stories) {
+      expect(s.busiest_hour.tokens).toBe(s.tokens.filter((t) => Number(t.launched_at.slice(11, 13)) === s.busiest_hour.hour).length);
+      expect(s.names).toEqual(s.variants.length > 1 ? s.variants.slice(0, 3) : []);
+    }
   });
 
   it("end edits do not merge", () => {

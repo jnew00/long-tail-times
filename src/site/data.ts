@@ -27,10 +27,33 @@ export interface Story {
   half_window_minutes?: number;
   days_running?: number;
   previous?: { covers: string; count: number } | null;
-  variants: { key: string; count: number; example: string }[];
+  // From No. 4: the story's busiest UTC hour, and the names printed with it on the front page.
+  busiest_hour?: { hour: number; tokens: number };
+  variants: Variant[];
+  names?: Variant[];
   tokens: Token[];
   news?: News[];
 }
+
+export interface Variant {
+  key: string;
+  count: number;
+  example: string;
+}
+
+/** The story's busiest UTC hour and its count, the earlier hour on a tie. Editions before
+ * No. 4 did not save it, so it is counted from the story's tokens. */
+export function storyPeak(s: Story): { hour: number; tokens: number } {
+  if (s.busiest_hour) return s.busiest_hour;
+  const hours = new Array<number>(24).fill(0);
+  for (const t of s.tokens) hours[Number(t.launched_at.slice(11, 13))]++;
+  const tokens = Math.max(...hours);
+  return { hour: hours.indexOf(tokens), tokens };
+}
+
+/** The names printed with a story on the front page. Editions before No. 4 did not save them;
+ * their first three names were checked by hand on 5 Dec and carry no death word. */
+export const frontNames = (s: Story): Variant[] => s.names ?? (s.variants.length > 1 ? s.variants.slice(0, 3) : []);
 
 /** A saved headline chosen for a story: the outlet's own words. */
 export interface News {
@@ -84,6 +107,7 @@ export interface Edition {
     headline_window?: string;
     compare?: string;
     followup?: string;
+    names?: string;
     blocklist_sha256: string;
     collection_started: string;
     first_live_poll: string | null;

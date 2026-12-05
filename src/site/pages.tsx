@@ -1,5 +1,5 @@
 import type { FC } from "hono/jsx";
-import { type ArchiveEntry, type Correction, type Edition, type News, type Published, type Story } from "./data.ts";
+import { type ArchiveEntry, type Correction, type Edition, type News, type Published, type Story, frontNames, storyPeak } from "./data.ts";
 import { Footer, Layout, Masthead } from "./layout.tsx";
 import { Timeline } from "./timeline.tsx";
 import { Dial, SIGNALS, storyHours, tokensPerTrack } from "./dial.tsx";
@@ -18,15 +18,18 @@ function lag(seconds: number): string {
 const storyHref = (p: Published, s: Story) => `/edition/${p.edition.edition_date}/story/${s.rank}`;
 
 /** Sentences of times and counts only, from the story's validated fields. */
-const summary = (s: Story, e: Edition) =>
-  `The first launched at ${hm(s.first_launch)} UTC and the latest at ${hm(s.last_launch)} UTC. ` +
-  (s.half_start && s.half_end ? `The shortest stretch holding half of them ran from ${hm(s.half_start)} to ${hm(s.half_end)} UTC. ` : "") +
-  `The middle 80 percent launched within ${duration(s.span80_seconds)} of each other.` +
-  (e.compared?.length && s.days_running
-    ? s.previous
-      ? ` This is day ${s.days_running}${e.regulars?.includes(s) ? " or later" : ""} running as a story; the day before it had ${n(s.previous.count)} tokens.`
-      : " It was not a story the day before."
-    : "");
+function summary(s: Story, e: Edition): string {
+  const peak = storyPeak(s);
+  return `The first launched at ${hm(s.first_launch)} UTC and the latest at ${hm(s.last_launch)} UTC. ` +
+    (s.half_start && s.half_end ? `The shortest stretch holding half of them ran from ${hm(s.half_start)} to ${hm(s.half_end)} UTC. ` : "") +
+    `The middle 80 percent launched within ${duration(s.span80_seconds)} of each other. ` +
+    `Its busiest hour, ${hh(peak.hour)} to ${hh(peak.hour + 1)} UTC, had ${n(peak.tokens)} of them.` +
+    (e.compared?.length && s.days_running
+      ? s.previous
+        ? ` This is day ${s.days_running}${e.regulars?.includes(s) ? " or later" : ""} running as a story; the day before it had ${n(s.previous.count)} tokens.`
+        : " It was not a story the day before."
+      : "");
+}
 
 /** How a story stands against the day before: "New", or "Day 3" and that day's count. */
 const Run: FC<{ s: Story; e: Edition }> = ({ s, e }) => {
@@ -38,6 +41,20 @@ const Run: FC<{ s: Story; e: Edition }> = ({ s, e }) => {
 const label = (name: string | null, symbol: string | null) => `${name ?? "unnamed"}${symbol ? ` (${symbol})` : ""}`;
 
 const hh = (h: number) => `${String(h).padStart(2, "0")}:00`;
+
+/** A front-page story's most common names and its busiest hour, the figures its page gives. */
+const Context: FC<{ s: Story }> = ({ s }) => {
+  const names = frontNames(s);
+  const peak = storyPeak(s);
+  return (
+    <p class="context">
+      {names.length > 0 && (
+        <span class="names">{names.map((v, i) => <>{i > 0 && "\u00a0· "}<span class="n">{v.example} <span class="c">{n(v.count)}</span></span></>)}</span>
+      )}
+      <span class="peak">{n(peak.tokens)} in its busiest hour, <span class="t">{hh(peak.hour)}–{hh(peak.hour + 1)} UTC</span></span>
+    </p>
+  );
+};
 
 /** "18h 39m after the first Quantum token" */
 function gap(x: News, theme: string): string {
@@ -81,6 +98,7 @@ export const Front: FC<{ p: Published }> = ({ p }) => {
               ? <h2 class="lead-head"><a href={storyHref(p, lead)}>{lead.headline}</a></h2>
               : <h2 class="lead-head">No theme reached {e.method.min_story_tokens} tokens.</h2>}
             {lead && <Run s={lead} e={e} />}
+            {lead && <Context s={lead} />}
             {hourly
               ? <a class="busiest" href="#hours">Busiest {hh(busy)}–{hh(busy + 1)} UTC</a>
               : <p class="busiest">Busiest {hh(busy)}–{hh(busy + 1)} UTC</p>}
@@ -106,6 +124,7 @@ export const Front: FC<{ p: Published }> = ({ p }) => {
               <li class={i % Math.ceil(rest.length / 2) === 0 ? "top" : undefined} data-rank={s.rank}>
                 <h3><a href={storyHref(p, s)}>{s.headline}</a></h3>
                 <Run s={s} e={e} />
+                <Context s={s} />
                 {s.news?.[0]
                   ? <Wire x={s.news[0]} theme={s.theme} small />
                   : s.window_minutes < BRIEF_MINUTES && <p class="span">{hm(s.first_launch)}–{hm(s.last_launch)} UTC</p>}
@@ -285,6 +304,7 @@ export const Method: FC<{ p: Published | null }> = ({ p }) => {
               {m.headline_window && <><dt>Headline time</dt><dd>{m.headline_window}.</dd></>}
               {m.compare && <><dt>Day to day</dt><dd>{m.compare}.</dd></>}
               {m.followup && <><dt>Follow-up</dt><dd>{m.followup}.</dd></>}
+              {m.names && <><dt>Names</dt><dd>{m.names}.</dd></>}
               <dt>Ranking</dt><dd>{m.rank}</dd>
               <dt>Collection began</dt><dd>{m.collection_started.replace("T", " ").replace("Z", " UTC")}</dd>
               <dt>Blocklist SHA-256</dt><dd class="mono">{m.blocklist_sha256}</dd>

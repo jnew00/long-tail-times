@@ -90,6 +90,16 @@ describe("validate", () => {
     expect(p.some((x) => x.includes("headline differs from the template"))).toBe(true);
   });
 
+  it("re-counts each story's busiest hour in SQL and keeps death words out of its front-page names", async () => {
+    const hour = await problems((e) => { e.stories[0].busiest_hour = { hour: 0, tokens: 999 }; });
+    expect(hour.some((x) => /story 1 .*busiest_hour .* != SQL/.test(x)), hour.join("\n")).toBe(true);
+    const death = await problems((e) => {
+      const s = e.stories.find((x: any) => x.names.length && !x.news.length);
+      s.variants[0].example = s.names[0].example = `RIP ${s.names[0].example}`;
+    });
+    expect(death.some((x) => x.includes("front-page name has a death word")), death.join("\n")).toBe(true);
+  });
+
   it("blocks any altered or added value", async () => {
     const mutations: Record<string, (e: any) => unknown> = {
       "story count": (e) => { e.stories[0].count += 1; },
@@ -102,6 +112,8 @@ describe("validate", () => {
       "variant count": (e) => { e.stories[0].variants[0].count = 999999; },
       "span80": (e) => { e.stories[0].span80_seconds = 999999; },
       "half window": (e) => { e.stories[0].half_window_minutes += 1; },
+      "story busiest hour": (e) => { e.stories[0].busiest_hour.tokens += 1; },
+      "front-page name": (e) => { e.stories.find((s: any) => s.names.length).names.reverse(); },
       "days running": (e) => { e.stories[0].days_running = 2; },
       "follow-up invented": (e) => { e.followup = { covers: "2026-12-02", tokens: 5, tokens_with_pool_over: 5 }; },
       "tokens_seen": (e) => { e.numbers.tokens_seen += 1; },

@@ -2,7 +2,7 @@
  * at its busiest hour (00:00 at the top, clockwise), one track per the same number of tokens for
  * every story, so a bigger story is a denser, wider, longer spray. The red rim is launches per hour. */
 import type { FC } from "hono/jsx";
-import type { Story } from "./data.ts";
+import { storyPeak, type Story } from "./data.ts";
 import { n } from "./format.ts";
 
 const W = 674;
@@ -23,15 +23,6 @@ const SPREAD_MIN = 16;
 const SPREAD = 34;
 /** A labelled spray moves at most this far, in degrees, off its busiest hour to clear another. */
 const NUDGE_MAX = 30;
-
-const hourOf = (iso: string) => Number(iso.slice(11, 13));
-
-/** Tokens per hour for one story. */
-function hoursOf(s: Story): number[] {
-  const out = new Array<number>(24).fill(0);
-  for (const t of s.tokens) out[hourOf(t.launched_at)]++;
-  return out;
-}
 
 /** How many tokens each track stands for. */
 export const tokensPerTrack = (stories: Story[]) =>
@@ -55,12 +46,6 @@ interface Track { d: string; w: number; o: number; x: number; y: number; qx: num
 
 const RAD = Math.PI / 180;
 
-/** The story's busiest hour, the earlier one on a tie. */
-function busiest(s: Story): number {
-  const hours = hoursOf(s);
-  return hours.indexOf(Math.max(...hours));
-}
-
 interface Aim { centre: number; half: number } // degrees
 
 /** Each spray's direction and width. The labelled stories, in rank order, move up to NUDGE_MAX off
@@ -70,7 +55,7 @@ function aims(stories: Story[]): Aim[] {
   const placed: Aim[] = [];
   return stories.map((s, i) => {
     const half = SPREAD_MIN + SPREAD * Math.sqrt(s.count / lead);
-    const base = (busiest(s) + 0.5) * 15;
+    const base = (storyPeak(s).hour + 0.5) * 15;
     if (i >= SIGNALS.length) return { centre: base, half };
     const clash = (c: number) => Math.max(0, ...placed.map((p) => {
       const d = Math.abs(((c - p.centre + 540) % 360) - 180);

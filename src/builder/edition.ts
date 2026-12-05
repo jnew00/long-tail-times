@@ -17,6 +17,7 @@ export const COMPARE_DAYS = 3; // earlier days a story is compared with
 export const REGULAR_DAYS = COMPARE_DAYS + 1; // a story on this many days running is a regular
 export const REGULARS_SHOWN = 6;
 export const FOLLOWUP_USD = 5000; // an untraded launchpad pool already reports about $1,000 to $3,000
+export const FRONT_NAMES = 3; // most common names printed with a front-page story
 
 /** What a story is called from day to day: its theme word, or its name's key. */
 export const storyId = (s: { word: string | null; root_key: string }) => s.word ?? s.root_key.replace(/^theme:/, "");
@@ -107,7 +108,11 @@ export interface StoryJson {
   // the day before (null when it was not a story then, or no earlier day is saved).
   days_running: number;
   previous: { covers: Day; count: number } | null;
+  // The UTC hour with the most of the story's launches (the earlier on a tie) and its count.
+  busiest_hour: { hour: number; tokens: number };
   variants: Variant[];
+  // The names printed on the front page (see NAMES_RULE): empty for a story of one name.
+  names: Variant[];
   tokens: Pick<TokenRow, "mint" | "name" | "symbol" | "launched_at" | "dex" | "pool">[];
   // Saved headlines chosen for this story (src/news): the outlet's own words, never ours.
   news: StoryNews[];
@@ -254,7 +259,28 @@ export function analyse(rows: TokenRow[], blocklist: Blocklist, hidden: Set<stri
   };
 }
 
-export function storyJson(s: Story<Kept>, rank: number, news: db.NewsRow[] = [], earlier: Earlier[] = []): StoryJson {
+/** The UTC hour with the most of these launches, the earlier on a tie, and its count. */
+export function busiestHour(times: Date[]): { hour: number; tokens: number } {
+  const hours = new Array<number>(24).fill(0);
+  for (const t of times) hours[t.getUTCHours()]++;
+  const tokens = Math.max(...hours);
+  return { hour: hours.indexOf(tokens), tokens };
+}
+
+export const NAMES_RULE =
+  `a front-page story of more than one name prints its ${FRONT_NAMES} most common names with their counts; a name ` +
+  "with a death word is left out unless the story's news reports a death";
+
+/** The names printed with a story on the front page (see NAMES_RULE). */
+export function frontNames(variants: Variant[], news: { title: string }[], blocklist: Blocklist): Variant[] {
+  if (variants.length < 2) return [];
+  const death = reportsDeath(news, blocklist) ? null : deathWords(blocklist);
+  return variants.filter((v) => death === null || death.hit(v.example) === null).slice(0, FRONT_NAMES);
+}
+
+export function storyJson(
+  s: Story<Kept>, rank: number, blocklist: Blocklist, news: db.NewsRow[] = [], earlier: Earlier[] = [],
+): StoryJson {
   const id = storyId(s);
   const before = earlier[0]?.counts.get(id);
   const first = s.tokens[0].launched;
@@ -277,7 +303,9 @@ export function storyJson(s: Story<Kept>, rank: number, news: db.NewsRow[] = [],
     span80_seconds: s.span80_seconds,
     days_running: daysRunning(id, earlier),
     previous: before === undefined ? null : { covers: earlier[0].covers, count: before },
+    busiest_hour: busiestHour(s.tokens.map((t) => t.launched)),
     variants: s.variants,
+    names: frontNames(s.variants, news, blocklist),
     tokens: s.tokens.map((t) => ({
       mint: t.mint, name: t.name, symbol: t.symbol, launched_at: t.launched_at, dex: t.dex, pool: t.pool,
     })),
@@ -297,7 +325,7 @@ function shape(
   const start = db.dayStart(day);
   const { front, regulars } = frontPage(a.stories, keep, blocklist, news.links, earlier);
   return {
-    schema: 4,
+    schema: 5,
     covers: day,
     edition_date: db.addDays(day, 1),
     edition_number: db.daysBetween(day, FIRST_EDITION_DAY) + 1,
@@ -325,13 +353,14 @@ function shape(
       headline_window: HEADLINE_RULE,
       compare: COMPARE_RULE,
       followup: FOLLOWUP_RULE,
+      names: NAMES_RULE,
     },
     // The earlier days whose saved story counts this edition was compared with, nearest first.
     compared: earlier.map((e) => e.covers),
     followup,
     // Front page (see frontPage). Every story still counts in numbers.
-    stories: front.map((s, i) => storyJson(s, i + 1, news.links.get(s.root_key), earlier)),
-    regulars: regulars.map((s, i) => storyJson(s, front.length + i + 1, news.links.get(s.root_key), earlier)),
+    stories: front.map((s, i) => storyJson(s, i + 1, blocklist, news.links.get(s.root_key), earlier)),
+    regulars: regulars.map((s, i) => storyJson(s, front.length + i + 1, blocklist, news.links.get(s.root_key), earlier)),
   };
 }
 
