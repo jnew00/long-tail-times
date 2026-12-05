@@ -254,6 +254,36 @@ export async function nsfwChecks(db: Db, pairs: [string, string][]): Promise<Map
   return out;
 }
 
+/** mint -> image URL, for the tokens that have one. */
+export async function imageUrls(db: Db, mints: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  for (let i = 0; i < mints.length; i += CHUNK) {
+    const chunk = mints.slice(i, i + CHUNK);
+    const rows = await all<{ mint: string; image_url: string }>(db,
+      `SELECT mint, image_url FROM tokens WHERE mint IN (${marks(chunk.length)}) AND image_url IS NOT NULL AND image_url <> ''`, ...chunk);
+    for (const r of rows) out.set(r.mint, r.image_url);
+  }
+  return out;
+}
+
+/** A token's image as the publisher saw it (see migrations/0011_image_checks.sql). */
+export interface ImageCheck {
+  ok: number | null;
+  sha256: string | null;
+}
+
+/** mint -> its image check, for the tokens whose image has been looked at. */
+export async function imageChecks(db: Db, mints: string[]): Promise<Map<string, ImageCheck>> {
+  const out = new Map<string, ImageCheck>();
+  for (let i = 0; i < mints.length; i += CHUNK) {
+    const chunk = mints.slice(i, i + CHUNK);
+    const rows = await all<ImageCheck & { mint: string }>(db,
+      `SELECT mint, ok, sha256 FROM image_checks WHERE mint IN (${marks(chunk.length)})`, ...chunk);
+    for (const r of rows) out.set(r.mint, { ok: r.ok, sha256: r.sha256 });
+  }
+  return out;
+}
+
 /** story -> token count for one day's saved stories; empty when the day has none saved. */
 export async function storyCounts(db: Db, day: Day): Promise<Map<string, number>> {
   const rows = await all<{ story: string; count: number }>(db, "SELECT story, count FROM story_counts WHERE covers = ?", day);

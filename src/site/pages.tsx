@@ -92,6 +92,20 @@ const Context: FC<{ s: Story; deg: number }> = ({ s, deg }) => {
   );
 };
 
+/** A front-page story's first token images, in launch order, each named for its token. */
+const Strip: FC<{ s: Story }> = ({ s }) => {
+  if (!s.images?.length) return null;
+  const names = new Map(s.tokens.map((t) => [t.mint, t.name ?? t.symbol ?? ""]));
+  return (
+    <ul class="strip" aria-label={`Images of the first ${s.theme} tokens`}>
+      {s.images.map((im) => {
+        const name = names.get(im.mint) ?? "";
+        return <li><img src={`/img/${im.sha256}.png`} width="40" height="40" alt={name} title={name} loading="lazy" decoding="async" /></li>;
+      })}
+    </ul>
+  );
+};
+
 /** "18h 39m after the first Quantum token" */
 function gap(x: News, theme: string): string {
   const s = x.before_first_seconds;
@@ -137,6 +151,7 @@ export const Front: FC<{ p: Published; around?: Around; image?: string }> = ({ p
               : <h2 class="lead-head">No theme reached {e.method.min_story_tokens} tokens.</h2>}
             {lead && <Run s={lead} e={e} />}
             {lead && <Context s={lead} deg={dirs[0]} />}
+            {lead && <Strip s={lead} />}
             {hourly
               ? <a class="busiest" href="#hours">Busiest {hh(busy)}–{hh(busy + 1)} UTC</a>
               : <p class="busiest">Busiest {hh(busy)}–{hh(busy + 1)} UTC</p>}
@@ -163,6 +178,7 @@ export const Front: FC<{ p: Published; around?: Around; image?: string }> = ({ p
                 <h3><a href={storyHref(p, s)}>{s.headline}</a></h3>
                 <Run s={s} e={e} />
                 <Context s={s} deg={dirs[i + 1]} />
+                <Strip s={s} />
                 {s.news?.[0]
                   ? <Wire x={s.news[0]} theme={s.theme} small />
                   : s.window_minutes < BRIEF_MINUTES && <p class="span">{hm(s.first_launch)}–{hm(s.last_launch)} UTC</p>}
@@ -353,6 +369,13 @@ export const Method: FC<{ p: Published | null }> = ({ p }) => {
           A launchpad pool that nobody has traded already reports about $1,000 to $3,000, so the line sits above that.
         </p>
         <p>
+          From No. 4, each front-page story shows the images of its first tokens launched, up to eight different ones; a copy
+          of an image already shown is skipped. While the edition is being published, the images are fetched from GeckoTerminal
+          and Claude (Sonnet) looks at them. It passes only those free of sexual content, violence, hate symbols, drugs, children,
+          photographs of real people and offensive text, and anything it is unsure of is left out. Each image that passes is
+          copied as an 80-pixel PNG named by its SHA-256, which the edition records, so the anchored hash covers the images too.
+        </p>
+        <p>
           Headlines state counts, themes and times only. Before an edition is published, a validator rebuilds it from the database
           and re-counts every number with its own queries. An edition that fails is not published. Names on a blocklist of slurs,
           sexual terms, violence and death are left out before anything is shown.
@@ -376,6 +399,7 @@ export const Method: FC<{ p: Published | null }> = ({ p }) => {
               {m.followup && <><dt>Follow-up</dt><dd>{m.followup}.</dd></>}
               {m.names && <><dt>Names</dt><dd>{m.names}.</dd></>}
               {m.searched && <><dt>Searched</dt><dd>{m.searched}.</dd></>}
+              {m.images && <><dt>Images</dt><dd>{m.images}.</dd></>}
               <dt>Ranking</dt><dd>{m.rank}</dd>
               <dt>Collection began</dt><dd>{m.collection_started.replace("T", " ").replace("Z", " UTC")}</dd>
               <dt>Blocklist SHA-256</dt><dd class="mono">{m.blocklist_sha256}</dd>

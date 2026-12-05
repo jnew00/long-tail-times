@@ -16,7 +16,7 @@
 import type { Db } from "../db/types.ts";
 import { deathWords, namesBlocklist, type Blocklist } from "./blocklist.ts";
 import * as db from "./db.ts";
-import { ATTRIBUTION, COMPARE_DAYS, FIRST_EDITION_DAY, FOLLOWUP_USD, FRONT_NAMES, FRONT_PAGE_STORIES, REGULARS_SHOWN, REGULAR_DAYS, SEARCHED_CATEGORIES, SEARCHED_SHOWN, TRENDING_WINDOW_MS, build } from "./edition.ts";
+import { ATTRIBUTION, COMPARE_DAYS, FIRST_EDITION_DAY, FOLLOWUP_USD, FRONT_NAMES, FRONT_PAGE_STORIES, IMAGES_SHOWN, IMAGE_CANDIDATES, REGULARS_SHOWN, REGULAR_DAYS, SEARCHED_CATEGORIES, SEARCHED_SHOWN, TRENDING_WINDOW_MS, build } from "./edition.ts";
 import * as headline from "./headline.ts";
 import { near } from "./group.ts";
 import { NEWS_PER_STORY, candidates, mentions, newsTerm, printable } from "../news/match.ts";
@@ -158,6 +158,7 @@ export async function validate(
     p.push(...(await checkFollowup(conn, day, at(edition, "followup"))));
     p.push(...(await checkSearched(conn, day, at(edition, "searched"), blocklist)));
     if (requireNsfw) p.push(...(await checkNsfw(conn, [...stories, ...regulars, { tokens: analysis.mostCopied }])));
+    p.push(...(await checkImages(conn, stories, regulars)));
     // The regulars strip prints no headlines, so no theme with a death word may stand in it.
     for (const s of regulars) if (deathWords(blocklist).hit(at(s, "theme"))) p.push(`regular ${repr(at(s, "theme"))} has a death word`);
   } catch (e) {
@@ -179,6 +180,37 @@ async function checkNsfw(conn: Db, stories: unknown): Promise<string[]> {
   for (const [k, [name, symbol]] of pairs) {
     if (!checks.has(k)) p.push(`token ${repr(name)} (${repr(symbol)}) was not checked for is_nsfw`);
     else if (checks.get(k) !== 0) p.push(`token ${repr(name)} (${repr(symbol)}) is shown but not cleared by is_nsfw`);
+  }
+  return p.slice(0, 50);
+}
+
+/** Each strip from the saved image checks alone: at most IMAGES_SHOWN images, of the story's own
+ * tokens, in launch order, among its first IMAGE_CANDIDATES with an image, each one passed with
+ * that SHA-256 and shown once; and none in the regulars strip. */
+async function checkImages(conn: Db, stories: unknown[], regulars: unknown[]): Promise<string[]> {
+  const p: string[] = [];
+  for (const s of regulars) if (list(at(s, "images")).length) p.push(`regular ${repr(at(s, "theme"))} has images`);
+  for (const s of stories) {
+    const images = list(at(s, "images"));
+    if (!images.length) continue;
+    const label = `story ${repr(at(s, "rank"))}`;
+    if (images.length > IMAGES_SHOWN) p.push(`${label} has ${images.length} images, more than ${IMAGES_SHOWN}`);
+    const order = list(at(s, "tokens")).map((t) => at(t, "mint") as string);
+    const urls = await db.imageUrls(conn, order);
+    const allowed = order.filter((m) => urls.has(m)).slice(0, IMAGE_CANDIDATES);
+    const mints = images.map((i) => at(i, "mint") as string);
+    const checks = await db.imageChecks(conn, mints);
+    let last = -1;
+    for (const [k, mint] of mints.entries()) {
+      const at_ = allowed.indexOf(mint);
+      if (at_ < 0) p.push(`${label} image ${repr(mint)} is not among its first ${IMAGE_CANDIDATES} tokens with an image`);
+      else if (at_ <= last) p.push(`${label} images are not in launch order`);
+      last = Math.max(last, at_);
+      const c = checks.get(mint);
+      if (!c || c.ok !== 1) p.push(`${label} image ${repr(mint)} did not pass the image check`);
+      else if (c.sha256 !== at(images[k], "sha256")) p.push(`${label} image ${repr(mint)} is not the image that passed`);
+      else if (images.slice(0, k).some((i) => at(i, "sha256") === c.sha256)) p.push(`${label} shows image ${c.sha256} twice`);
+    }
   }
   return p.slice(0, 50);
 }

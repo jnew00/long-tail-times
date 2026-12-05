@@ -13,12 +13,14 @@ import { pickNews, type Ask } from "../news/pick.ts";
 import { bodyKey } from "../site/data.ts";
 import * as followup from "./followup.ts";
 import { check, unchecked } from "./nsfw.ts";
+import { look, unlooked, type ImageStore, type See, type Thumb } from "./images.ts";
 import * as trending from "./trending.ts";
 import { anchor, memoText, type Rpc, type Signer } from "./solana.ts";
 
 const LEASE_MS = 16 * 60_000; // longer than the 15 minutes a scheduled run may last, so runs never overlap
 const NSFW_PER_RUN = 1500; // token info calls per run, about 4 minutes at 3 at a time
-const NEWS_GRACE_MS = 3 * 3600_000; // after the day ends, keep retrying a failed news choice or follow-up this long
+const NEWS_GRACE_MS = 3 * 3600_000; // after the day ends, keep retrying a failed news choice, follow-up or image check this long
+const IMAGE_GROUPS_PER_RUN = 24; // image checks per run, one Claude request each
 
 /** Where edition bodies go: R2Bucket satisfies this. */
 export interface Store {
@@ -32,6 +34,7 @@ export interface Deps {
   blocklist: Blocklist;
   cg: Api | null; // CoinGecko, for is_nsfw
   ask: Ask | null; // the news choice; null publishes without news
+  images?: { store: ImageStore; see: See; thumb: Thumb; fetch?: typeof fetch } | null; // the image strips; null publishes without them
   solana: { rpc: Rpc; signer: Signer; sleep?: (ms: number) => Promise<void> } | null; // null leaves editions unanchored
   dryRun: boolean; // do everything but write the edition and its memo
   keep?: number;
@@ -172,6 +175,31 @@ export async function runOnce(d: Deps): Promise<string> {
       if (f && f.left > 0) {
         if (now.getTime() < db.parse(db.dayBounds(day)[1]).getTime() + NEWS_GRACE_MS) return `${day}: follow-up has ${f.left} pools left to check next run`;
         log(`${day}: follow-up still unfinished; publishing without it`);
+      }
+    }
+
+    // The image strips (R16): each story's first images, fetched and looked at by Claude. Past
+    // the grace period a failing check is skipped and the strips show what passed so far.
+    if (d.images) {
+      const im = d.images;
+      let groups = IMAGE_GROUPS_PER_RUN;
+      images: for (;;) {
+        const todo = await unlooked(d.db, day, d.blocklist, keep);
+        if (!todo.length) break;
+        if (groups <= 0) return `${day}: ${todo.length} image strips left to check next run`;
+        for (const g of todo.slice(0, groups)) {
+          groups--;
+          try {
+            const [looked, passed] = await look(d.db, im.store, im.see, im.thumb, g, { fetch: im.fetch, now: d.now?.() });
+            log(`${day}: images looked at ${looked}, passed ${passed}`);
+          } catch (e) {
+            if (now.getTime() < db.parse(db.dayBounds(day)[1]).getTime() + NEWS_GRACE_MS) {
+              return `${day}: image check failed (${(e as Error).message}); next run tries again`;
+            }
+            log(`${day}: image check failed again (${(e as Error).message}); publishing the strips as they are`);
+            break images;
+          }
+        }
       }
     }
 

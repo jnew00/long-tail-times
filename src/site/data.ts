@@ -33,6 +33,8 @@ export interface Story {
   names?: Variant[];
   tokens: Token[];
   news?: News[];
+  // From No. 4: the strip of token images, each an 80-pixel PNG at /img/SHA256.png.
+  images?: { mint: string; sha256: string }[];
 }
 
 export interface Variant {
@@ -122,6 +124,7 @@ export interface Edition {
     followup?: string;
     names?: string;
     searched?: string;
+    images?: string;
     blocklist_sha256: string;
     collection_started: string;
     first_live_poll: string | null;
@@ -151,7 +154,7 @@ export interface Published {
 
 /** Where edition bodies live: R2Bucket satisfies this. */
 export interface Store {
-  get(key: string): Promise<{ text(): Promise<string> } | null>;
+  get(key: string): Promise<{ text(): Promise<string>; arrayBuffer(): Promise<ArrayBuffer> } | null>;
 }
 
 export const bodyKey = (editionDate: string) => `editions/${editionDate}.json`;

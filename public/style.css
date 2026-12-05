@@ -337,8 +337,8 @@ a.busiest:hover { background: rgb(255 210 58 / 0.12); }
   column-gap: 50px; border-top: 1px solid var(--rule-strong);
 }
 .stories::after { content: ""; position: absolute; left: 50%; top: 14px; bottom: 10px; border-left: 1px solid var(--rule-soft); }
-.stories li { padding: 2px 4px 10px; border-top: 1px solid var(--rule-soft); }
-.stories li.top { border-top: 0; }
+.stories > li { padding: 2px 4px 10px; border-top: 1px solid var(--rule-soft); }
+.stories > li.top { border-top: 0; }
 .stories h3 { font: 600 25px/25px var(--text); letter-spacing: 0.004em; color: var(--cream); }
 .stories h3 a { text-decoration: none; }
 .stories .span { margin-top: 6px; font: 400 20px/1 var(--mono); color: var(--cream); }
@@ -354,6 +354,8 @@ a.busiest:hover { background: rgb(255 210 58 / 0.12); }
 
 /* A story's most common names and its busiest hour */
 .context { margin-top: 5px; font: 500 14px/18px var(--text); color: var(--steel); }
+.strip { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; list-style: none; padding: 0; }
+.strip img { display: block; width: 40px; height: 40px; border: 1px solid var(--rule); background: var(--rule); }
 .context .names { display: block; color: var(--cream); overflow-wrap: anywhere; }
 .context .names .n { display: inline-block; max-width: 100%; }
 .context .names .c { color: var(--steel); }
@@ -368,8 +370,8 @@ a.busiest:hover { background: rgb(255 210 58 / 0.12); }
 .spark rect { fill: var(--c); opacity: 0.5; }
 .spark rect.peak { opacity: 1; }
 /* A story row is one link to its page, so a tap anywhere on it opens the story. */
-.stories li { position: relative; }
-.stories li::before { content: ""; display: block; width: 48px; height: 3px; margin: -3px 0 6px -4px; background: var(--c); }
+.stories > li { position: relative; }
+.stories > li::before { content: ""; display: block; width: 48px; height: 3px; margin: -3px 0 6px -4px; background: var(--c); }
 .stories h3 a::after { content: ""; position: absolute; inset: 0; }
 .stories .wire a { position: relative; z-index: 1; }
 .tally .context { margin-top: 8px; font-size: 15px; }
@@ -540,8 +542,8 @@ html { overflow-x: clip; }
   .wire h3 { max-width: 34em; }
   .stories { grid-template-columns: 1fr; grid-template-rows: none; grid-auto-flow: row; }
   .stories::after { display: none; }
-  .stories li, .stories li.top { border-top: 1px solid var(--rule-soft); }
-  .stories li:first-child { border-top: 0; }
+  .stories > li, .stories > li.top { border-top: 1px solid var(--rule-soft); }
+  .stories > li:first-child { border-top: 0; }
   .tallies { flex-wrap: wrap; row-gap: 18px; }
   .tallies div { flex: 1 1 40%; }
   .tallies .copied { flex: 1 1 100%; order: 4; border-left: 0; padding-left: 14px; }

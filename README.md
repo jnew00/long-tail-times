@@ -20,7 +20,8 @@ Three Cloudflare Workers share one D1 database:
   before the previous one began. It also saves
   CoinGecko's news feed at :15 and :45.
 - **Publisher** (`src/publisher/`): runs every 10 minutes. Once a UTC day is complete, it checks
-  `is_nsfw` for every token that could be shown, chooses news headlines, builds the edition,
+  `is_nsfw` for every token that could be shown, chooses news headlines, checks each story's
+  first token images and copies the ones that pass, builds the edition,
   validates it, stores the edition JSON in R2 and its index row in D1, and writes the edition's
   SHA-256 to Solana. The first edition, No. 1, covers 2 Dec 2026.
 - **Site** (`src/site/`, Hono): renders the front page, story pages, archive, method and
@@ -66,6 +67,12 @@ All of it adds up to about 7,000 calls a day, about 210,000 a month.
 Claude (Sonnet) chooses which saved news headlines report what a story's token names refer to.
 It chooses only among candidates matched from the feed, and never writes text that appears on
 the page. Headlines come from the template.
+
+Claude also looks at each front-page story's first token images, about a dozen per story in one
+request. It passes only images free of sexual content, violence, hate symbols, drugs, children,
+photographs of real people and offensive text, and refuses anything it is unsure of. A story
+shows up to eight different images that passed, in launch order, each copied as an 80-pixel PNG
+named by its SHA-256 and recorded in the edition, so the anchored hash covers them.
 
 ## Running it
 

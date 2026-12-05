@@ -97,6 +97,15 @@ app.get("/edition/:file", async (c) => {
   return c.html(<Front p={p} around={await around(c.env.DB, day)} image={cardUrl(c.req.url, day)} />);
 });
 
+/** A token image from a story's strip, named by its SHA-256, so it never changes. */
+app.get("/img/:file", async (c) => {
+  const file = c.req.param("file");
+  if (!/^[0-9a-f]{64}\.png$/.test(file)) return c.notFound();
+  const obj = await c.env.EDITIONS.get(`images/${file}`);
+  if (!obj) return c.notFound();
+  return c.body(await obj.arrayBuffer(), 200, { "Content-Type": "image/png", "Cache-Control": "public, max-age=31536000, immutable" });
+});
+
 /** The edition's dial as an image, for the archive. */
 app.get("/edition/:date/dial.svg", async (c) => {
   const day = c.req.param("date");

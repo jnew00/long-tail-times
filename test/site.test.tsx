@@ -12,7 +12,7 @@ const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 
 let db: ReturnType<typeof localDb>;
 let bodies: Map<string, string>;
-const store = { get: async (k: string) => (bodies.has(k) ? { text: async () => bodies.get(k)! } : null) };
+const store = { get: async (k: string) => (bodies.has(k) ? { text: async () => bodies.get(k)!, arrayBuffer: async () => new TextEncoder().encode(bodies.get(k)!).buffer as ArrayBuffer } : null) };
 
 function publish(body: string) {
   const e = JSON.parse(body);
@@ -224,6 +224,28 @@ describe("news beside a story", () => {
     const front = (await get("/")).text;
     expect(front).toContain('href="https://news.example/a"');
     expect(front).toContain(`2m after the first ${s.theme} token`);
+  });
+});
+
+describe("image strip", () => {
+  it("shows each front-page story's images under their token names, served by hash", async () => {
+    fresh();
+    const e = JSON.parse(BODY);
+    const [a, b] = e.stories;
+    const hash = "ab".repeat(32);
+    a.images = [{ mint: a.tokens[0].mint, sha256: hash }];
+    b.images = [{ mint: b.tokens[1].mint, sha256: hash }];
+    publish(JSON.stringify(e, null, 2));
+    bodies.set(`images/${hash}.png`, "png bytes");
+    const front = (await get("/")).text;
+    expect(front.match(/class="strip"/g)).toHaveLength(2);
+    expect(front).toContain(`<img src="/img/${hash}.png" width="40" height="40" alt="${a.tokens[0].name}"`);
+
+    const r = await app.request(`/img/${hash}.png`, {}, { DB: db, EDITIONS: store });
+    expect([r.status, r.headers.get("content-type"), await r.text()]).toEqual([200, "image/png", "png bytes"]);
+    expect(r.headers.get("cache-control")).toContain("immutable");
+    expect((await get(`/img/${"cd".repeat(32)}.png`)).status).toBe(404);
+    expect((await get("/img/..%2Feditions%2F2026-12-04.json")).status).toBe(404);
   });
 });
 

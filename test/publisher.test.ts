@@ -180,6 +180,27 @@ describe("publish job", () => {
     d3.close();
   });
 
+  it("puts the image strips in the edition, and waits for a failing image check", async () => {
+    const objects = new Map<string, Uint8Array>();
+    const images = {
+      store: { put: async (k: string, v: Uint8Array) => void objects.set(k, v) },
+      see: async (ims: unknown[]) => ({ model: "test-model", ok: ims.map(() => true) }),
+      thumb: async (b: Uint8Array) => b,
+      fetch: (async (url: string) => new Response(Uint8Array.from([0x89, 0x50, 0x4e, 0x47, ...new TextEncoder().encode(url)]))) as typeof fetch,
+    };
+    const failing = await deps({ images: { ...images, see: async () => { throw new Error("overloaded"); } } });
+    expect(await runOnce(failing.deps)).toBe("2026-12-03: image check failed (overloaded); next run tries again");
+    failing.d.close();
+
+    const { d, store, deps: dp } = await deps({ images });
+    expect(await runOnce(dp)).toBe("published No. 2 (2026-12-03)");
+    const e = JSON.parse(store.objects.get("editions/2026-12-04.json")!);
+    expect(e.stories.every((s: any) => s.images.length === Math.min(8, s.tokens.length))).toBe(true);
+    expect(objects.has(`images/${e.stories[0].images[0].sha256}.png`)).toBe(true);
+    expect(await validate(d, e, bl, 9, true)).toEqual([]);
+    d.close();
+  });
+
   it("follows up the lead of the edition before with a fresh look at its pools", async () => {
     const { d, store, deps: dp } = await deps();
     expect(await runOnce(dp)).toBe("published No. 2 (2026-12-03)");

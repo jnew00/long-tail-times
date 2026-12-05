@@ -22,6 +22,42 @@ export const FRONT_NAMES = 3; // most common names printed with a front-page sto
 export const SEARCHED_SHOWN = 10; // coins in the searched box
 export const SEARCHED_CATEGORIES = 5; // categories in the searched box
 export const TRENDING_WINDOW_MS = 3600_000; // after the day ends, its trending list may be taken this long
+export const IMAGES_SHOWN = 8; // token images in a front-page story's strip
+export const IMAGE_CANDIDATES = 24; // a story's first tokens with an image that may be looked at for its strip
+
+export const IMAGES_RULE =
+  "each front-page story shows the first eight different images among its first 24 tokens launched with an image, " +
+  "counting only images Claude passed as free of sexual content, violence, hate symbols, drugs, children, " +
+  "photographs of real people and offensive text; each image is copied when the edition is published, as an " +
+  "80-pixel PNG named by its SHA-256";
+
+/** A token image in a story's strip: its PNG is images/SHA256.png in the editions bucket. */
+export interface StoryImage {
+  mint: string;
+  sha256: string;
+}
+
+/** The tokens whose image may go in a story's strip, in launch order: its first IMAGE_CANDIDATES with an image. */
+export const imageCandidates = (tokens: { mint: string }[], urls: Map<string, string>): string[] =>
+  tokens.filter((t) => urls.has(t.mint)).slice(0, IMAGE_CANDIDATES).map((t) => t.mint);
+
+/** A story's strip: the first IMAGES_SHOWN different images that passed, in launch order; a
+ * copy of an image already in the strip is skipped. The walk stops at a candidate not looked at
+ * yet, so an unfinished check shows fewer images, never later ones in their place. */
+export function storyImages(candidates: string[], checks: Map<string, db.ImageCheck>): StoryImage[] {
+  const out: StoryImage[] = [];
+  const seen = new Set<string>();
+  for (const mint of candidates) {
+    if (out.length >= IMAGES_SHOWN) break;
+    const c = checks.get(mint);
+    if (!c) break;
+    if (c.ok === 1 && c.sha256 && !seen.has(c.sha256)) {
+      seen.add(c.sha256);
+      out.push({ mint, sha256: c.sha256 });
+    }
+  }
+  return out;
+}
 
 /** What a story is called from day to day: its theme word, or its name's key. */
 export const storyId = (s: { word: string | null; root_key: string }) => s.word ?? s.root_key.replace(/^theme:/, "");
@@ -162,6 +198,8 @@ export interface StoryJson {
   tokens: Pick<TokenRow, "mint" | "name" | "symbol" | "launched_at" | "dex" | "pool">[];
   // Saved headlines chosen for this story (src/news): the outlet's own words, never ours.
   news: StoryNews[];
+  // The strip of token images (see IMAGES_RULE): empty in the regulars strip.
+  images: StoryImage[];
 }
 
 export interface StoryNews {
@@ -361,7 +399,7 @@ export function frontNames(variants: Variant[], blocklist: Blocklist): Variant[]
 }
 
 export function storyJson(
-  s: Story<Kept>, rank: number, blocklist: Blocklist, news: db.NewsRow[] = [], earlier: Earlier[] = [],
+  s: Story<Kept>, rank: number, blocklist: Blocklist, news: db.NewsRow[] = [], earlier: Earlier[] = [], images: StoryImage[] = [],
 ): StoryJson {
   const id = storyId(s);
   const before = earlier[0]?.counts.get(id);
@@ -395,6 +433,7 @@ export function storyJson(
       title: n.title, url: n.url, source: n.source_name, posted_at: n.posted_at,
       before_first_seconds: Math.round((first.getTime() - db.parse(n.posted_at).getTime()) / 1000),
     })),
+    images,
   };
 }
 
@@ -402,14 +441,15 @@ function shape(
   day: Day, now: Date, rows: TokenRow[], a: Analysis, hour: [string, number], hourly: number[], keep: number,
   blocklist: Blocklist, coverage: [string | null, string | null], dex: Record<string, number>, coinIds: number,
   news: NewsChoice, earlier: Earlier[], followup: Followup | null, trendingRows: db.TrendingRow[],
+  pictures: Map<string, StoryImage[]>,
 ) {
   const [earliest, firstLive] = coverage;
   const start = db.dayStart(day);
   const { front, regulars } = frontPage(a.stories, keep, blocklist, news.links, earlier);
-  const stories = front.map((s, i) => storyJson(s, i + 1, blocklist, news.links.get(s.root_key), earlier));
+  const stories = front.map((s, i) => storyJson(s, i + 1, blocklist, news.links.get(s.root_key), earlier, pictures.get(s.root_key)));
   const regularsJson = regulars.map((s, i) => storyJson(s, front.length + i + 1, blocklist, news.links.get(s.root_key), earlier));
   return {
-    schema: 6,
+    schema: 7,
     covers: day,
     edition_date: db.addDays(day, 1),
     edition_number: db.daysBetween(day, FIRST_EDITION_DAY) + 1,
@@ -439,6 +479,7 @@ function shape(
       followup: FOLLOWUP_RULE,
       names: NAMES_RULE,
       searched: SEARCHED_RULE,
+      images: IMAGES_RULE,
     },
     // The earlier days whose saved story counts this edition was compared with, nearest first.
     compared: earlier.map((e) => e.covers),
@@ -518,6 +559,14 @@ export async function build(
   const news = { pick, links };
   const earlier = await earlierDays(conn, day);
   const followup = await readFollowup(conn, day);
-  const edition = shape(day, now ?? new Date(), rows, a, hour, hourly, keep, blocklist, [earliest, firstLive], dex, coinIds, news, earlier, followup, await db.trending(conn, day));
+  // The front page's image strips, from the images the publisher has looked at.
+  const pictures = new Map<string, StoryImage[]>();
+  const { front } = frontPage(a.stories, keep, blocklist, links, earlier);
+  const urls = await db.imageUrls(conn, front.flatMap((s) => s.tokens.map((t) => t.mint)));
+  for (const s of front) {
+    const candidates = imageCandidates(s.tokens, urls);
+    pictures.set(s.root_key, storyImages(candidates, await db.imageChecks(conn, candidates)));
+  }
+  const edition = shape(day, now ?? new Date(), rows, a, hour, hourly, keep, blocklist, [earliest, firstLive], dex, coinIds, news, earlier, followup, await db.trending(conn, day), pictures);
   return [edition, a];
 }
