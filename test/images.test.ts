@@ -103,6 +103,25 @@ describe("image strips", () => {
     if (story.images.length > 1) expect(await tampered((s) => s.images.reverse())).toMatch(/not in launch order/);
   });
 
+  it("fetches only from CoinGecko's image hosts, follows no redirect and stops reading an oversized body", async () => {
+    const [g] = await unlooked(conn, DAY, bl, 9);
+    const asked: [string, RequestInit | undefined][] = [];
+    let pulled = 0;
+    const endless = new ReadableStream<Uint8Array>({ pull: (c) => { pulled++; c.enqueue(new Uint8Array(500_000)); } });
+    const fetchFn = (async (url: string, init?: RequestInit) => {
+      asked.push([url, init]);
+      if (url === g[1].url) return new Response(null, { status: 302, headers: { location: "https://elsewhere.example/a.png" } });
+      if (url === g[2].url) return new Response(endless);
+      return new Response(PNG);
+    }) as typeof fetch;
+    const elsewhere = { mint: g[0].mint, url: "https://elsewhere.example/a.png" };
+    const [looked, passed] = await look(conn, bucket(), passAll, THUMB, [elsewhere, g[1], g[2], g[3]], { fetch: fetchFn });
+    expect([looked, passed]).toEqual([4, 1]);
+    expect(asked.map(([url]) => url)).toEqual([g[1].url, g[2].url, g[3].url]);
+    expect(asked.every(([, init]) => init?.redirect === "manual")).toBe(true);
+    expect(pulled).toBeLessThan(10); // 2 MB and no further
+  });
+
   it("saves nothing when an image cannot be fetched for now, so the next run asks again", async () => {
     const [g] = await unlooked(conn, DAY, bl, 9);
     await expect(look(conn, bucket(), passAll, THUMB, g, { fetch: server({ [g[1].url]: 503 }) })).rejects.toThrow(/503/);

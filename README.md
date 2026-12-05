@@ -14,7 +14,7 @@ Data & Media track.
 
 Three Cloudflare Workers share one D1 database:
 
-- **Collector** (`src/collector/`): reads CoinGecko's Solana new-pools feed every 10 minutes and
+- **Collector** (`src/collector/`): reads CoinGecko's Solana new-pools feed every 30 minutes and
   stores each new base token once, with the time its first pool was created. The feed is sorted
   by creation time, but some pools are listed minutes late, so each poll reads back to 15 minutes
   before the previous one began. It also saves
@@ -44,13 +44,13 @@ the corrections page.
 
 | Endpoint | Use |
 | --- | --- |
-| `/onchain/networks/solana/new_pools` | The census of launches: polled every 10 minutes, about 6,000 calls a day |
+| `/onchain/networks/solana/new_pools` | The census of launches: polled every 30 minutes, about 3,300 calls a day |
 | `/news` | Headlines shown beside a story, saved every 30 minutes, about 200 calls a day |
 | `/onchain/networks/solana/tokens/{address}/info` | The `is_nsfw` flag, checked for every name and symbol before it is shown, about 750 calls a day |
 | `/onchain/networks/solana/pools/multi/{addresses}` | The follow-up box: how many of yesterday's lead-story tokens have a pool holding more than $5,000 |
 | `/search/trending` | Searched versus minted: what people searched for on the covered day |
 
-All of it adds up to about 7,000 calls a day, about 210,000 a month.
+All of it adds up to about 4,300 calls a day, about 130,000 a month.
 
 ## How Solana is used
 

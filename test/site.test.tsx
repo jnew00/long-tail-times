@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { localDb } from "../src/db/local.ts";
+import { forget } from "../src/site/data.ts";
 import { useBlocklist } from "../src/site/death.ts";
 import { app } from "../src/site/worker.tsx";
 
@@ -12,7 +13,8 @@ const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 
 let db: ReturnType<typeof localDb>;
 let bodies: Map<string, string>;
-const store = { get: async (k: string) => (bodies.has(k) ? { text: async () => bodies.get(k)!, arrayBuffer: async () => new TextEncoder().encode(bodies.get(k)!).buffer as ArrayBuffer } : null) };
+let reads = 0; // bodies read from storage
+const store = { get: async (k: string) => (reads++, bodies.has(k)) ? { text: async () => bodies.get(k)!, arrayBuffer: async () => new TextEncoder().encode(bodies.get(k)!).buffer as ArrayBuffer } : null };
 
 function publish(body: string) {
   const e = JSON.parse(body);
@@ -24,6 +26,7 @@ function publish(body: string) {
 function fresh() {
   db = localDb();
   bodies = new Map();
+  forget();
   db.exec(read("../migrations/0001_schema.sql"));
   db.exec(read("../migrations/0002_editions.sql"));
 }
@@ -115,6 +118,44 @@ describe("integrity", () => {
     bodies.set("editions/2026-12-04.json", BODY.replace(String(edition.stories[0].count), "999999"));
     const r = await app.request("/edition/2026-12-04", {}, { DB: db, EDITIONS: store });
     expect(r.status).toBe(500);
+  });
+});
+
+describe("speed", () => {
+  it("reads an edition's body from storage once, then keeps it", async () => {
+    reads = 0;
+    for (const path of ["/", "/edition/2026-12-04", "/edition/2026-12-04/story/1", "/method"]) expect((await get(path)).status).toBe(200);
+    expect(reads).toBe(1);
+  });
+
+  it("keeps pages in the edge cache under their own path and the deployed version, 404s left out", async () => {
+    const kept = new Map<string, Response>();
+    const g = globalThis as { caches?: unknown };
+    g.caches = { default: { match: async (r: Request) => kept.get(r.url)?.clone(), put: async (r: Request, res: Response) => void kept.set(r.url, res) } };
+    const env = { DB: db, EDITIONS: store, CF_VERSION_METADATA: { id: "abcdef0123456789" } };
+    const ctx = { waitUntil: () => {}, passThroughOnException: () => {}, props: {} };
+    try {
+      const first = await app.request("/edition/2026-12-03?utm=x", {}, env, ctx);
+      expect(await first.text()).toContain('<link rel="stylesheet" href="/style.css?v=abcdef01"/>');
+      expect([...kept.keys()]).toEqual(["http://localhost/edition/2026-12-03?v=abcdef01"]);
+      reads = 0;
+      forget();
+      expect((await app.request("/edition/2026-12-03", {}, env, ctx)).status).toBe(200);
+      expect(reads).toBe(0); // from the cache
+      expect((await app.request("/edition/2026-12-09", {}, env, ctx)).status).toBe(404);
+      expect((await app.request("/edition/2026-12-04/story/99", {}, env, ctx)).status).toBe(404);
+      expect(kept.size).toBe(1);
+    } finally {
+      delete g.caches;
+    }
+  });
+
+  it("keeps an edition's pages for an hour only once it is anchored and has a next edition", async () => {
+    const age = async (path: string) => (await app.request(path, {}, { DB: db, EDITIONS: store })).headers.get("cache-control");
+    expect(await age("/edition/2026-12-03")).toBe("public, max-age=300"); // not anchored
+    db.prepare("UPDATE editions SET signature = 'sig' WHERE signature IS NULL").run();
+    expect([await age("/edition/2026-12-03"), await age("/edition/2026-12-03/story/1")]).toEqual(["public, max-age=3600", "public, max-age=3600"]);
+    expect(await age("/edition/2026-12-04")).toBe("public, max-age=300"); // the latest: its next link is to come
   });
 });
 
@@ -475,6 +516,7 @@ describe("security headers", () => {
     const { CSP } = await import("../src/site/worker.tsx");
     const { RPCS } = await import(new URL("../public/verify.js", import.meta.url).href);
     for (const rpc of RPCS) expect(CSP).toContain(rpc);
+    for (const d of ["object-src 'none'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'"]) expect(CSP.split("; ")).toContain(d);
     const page = await app.request("/edition/2026-12-04", {}, { DB: db, EDITIONS: store });
     expect(page.headers.get("content-security-policy")).toBe(CSP);
     expect(page.headers.get("x-frame-options")).toBe("DENY");
@@ -503,7 +545,7 @@ describe("collect this edition (R13)", () => {
   const fresh32 = async () => (await (await core()).seedSigner(crypto.getRandomValues(new Uint8Array(32)))).address;
   let READER = "";
 
-  async function setup(over: Record<string, string> = {}, accounts: unknown[] = [null]) {
+  async function setup(over: Record<string, string> = {}, accounts: unknown[] = [null], lamports = 1_000_000_000) {
     const { seedSigner } = await core();
     const { base58encode } = await import("../src/publisher/solana.ts");
     const seed = new Uint8Array(32).fill(9);
@@ -516,7 +558,12 @@ describe("collect this edition (R13)", () => {
     vi.stubGlobal("fetch", async (_url: string, init: { body: string }) => {
       const { method } = JSON.parse(init.body);
       rpcCalls.push(method);
-      if (method === "getMultipleAccounts") return Response.json({ result: { value: accounts } });
+      // The copy's addresses as given, then the paper's own account, last.
+      if (method === "getMultipleAccounts") {
+        const { params: [addresses] } = JSON.parse(init.body);
+        const value = addresses.map((_: string, i: number) => (i === addresses.length - 1 ? { owner: "11111111111111111111111111111111", lamports } : accounts[i] ?? null));
+        return Response.json({ result: { value } });
+      }
       if (method === "getLatestBlockhash") return Response.json({ result: { value: { blockhash: BLOCKHASH } } });
       return Response.json({ error: { message: `${method} at https://rpc.test/?api-key=secret` } });
     });
@@ -616,6 +663,17 @@ describe("collect this edition (R13)", () => {
     const mine = await fresh32();
     expect(decode((await busy.post(mine, { ip: "198.51.100.1" })).body.transaction).keys[0]).toBe(mine); // past the requester's three
     expect(decode((await busy.post(await fresh32(), { ip: "198.51.100.2" })).body.transaction).keys[0]).toBe(busy.payer.address);
+    // One home connection has every address under its IPv6 /64: they are one requester.
+    for (let i = 0; i < 3; i++) await busy.post(await fresh32(), { ip: `2001:db8:1:2:${i}::7` });
+    const sixth = await fresh32();
+    expect(decode((await busy.post(sixth, { ip: "2001:DB8:1:2:ffff::1" })).body.transaction).keys[0]).toBe(sixth);
+    expect(decode((await busy.post(await fresh32(), { ip: "2001:db8:1:3::1" })).body.transaction).keys[0]).toBe(busy.payer.address);
+    // A wallet too low to pay: the reader's pays, and the message says why.
+    const poor = await setup({}, [null], 1_000_000);
+    const unpaid = await poor.post(READER);
+    expect(unpaid.body.message).toMatch(/^The paper cannot pay for copies right now\. /);
+    expect(decode(unpaid.body.transaction).keys[0]).toBe(READER);
+    expect((await db.prepare("SELECT COUNT(*) AS n FROM collect_issues WHERE wallet = ?").bind(READER).first<{ n: number }>())!.n).toBe(0);
     const broken = await setup({ COLLECT_DAILY_CAP: "100/day" });
     expect(decode((await broken.post(READER)).body.transaction).keys[0]).toBe(READER); // a bad setting makes nothing free
     const limited = await setup();

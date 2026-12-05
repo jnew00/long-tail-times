@@ -13,6 +13,9 @@ import { base64 } from "../site/png.ts";
 export const THUMB_PX = 80; // shown at 40 CSS pixels
 const SPARE = 4; // images looked at beyond those a strip still needs, so a refusal rarely costs another request
 const MAX_BYTES = 2_000_000; // GeckoTerminal serves token images at 250 pixels, at most about 150 KB
+// CoinGecko's own image hosts, which serve a 250-pixel copy of what a token's creator uploaded.
+// An image anywhere else would be the creator's own file, of any size, from any server.
+const IMAGE_HOSTS = new Set(["assets.geckoterminal.com", "coin-images.coingecko.com"]);
 
 export const imageKey = (sha256: string) => `images/${sha256}.png`;
 
@@ -60,13 +63,44 @@ export function sniff(b: Uint8Array): string | null {
 /** The image's bytes and type, or null when there is none to show (refused, not an image, too
  * big). A network error or a server error throws, so the next run asks again. */
 async function fetchImage(url: string, fetchFn: typeof fetch): Promise<{ bytes: Uint8Array; type: string } | null> {
-  if (!url.startsWith("https://")) return null;
-  const r = await fetchFn(url, { signal: AbortSignal.timeout(15_000) });
+  if (!allowed(url)) return null;
+  // A redirect is not followed: it would leave the hosts above. It comes back as a 3xx, not ok.
+  const r = await fetchFn(url, { redirect: "manual", signal: AbortSignal.timeout(15_000) });
   if (r.status >= 500 || r.status === 429) throw new Error(`HTTP ${r.status} for a token image`);
   if (!r.ok || Number(r.headers.get("content-length") ?? 0) > MAX_BYTES) return null;
-  const bytes = new Uint8Array(await r.arrayBuffer());
-  const type = bytes.length <= MAX_BYTES ? sniff(bytes) : null;
-  return type ? { bytes, type } : null;
+  const bytes = await firstBytes(r, MAX_BYTES);
+  const type = bytes && sniff(bytes);
+  return bytes && type ? { bytes, type } : null;
+}
+
+function allowed(url: string): boolean {
+  try {
+    const u = new URL(url);
+    return u.protocol === "https:" && IMAGE_HOSTS.has(u.hostname);
+  } catch {
+    return false;
+  }
+}
+
+/** The response's body, or null past max bytes, read no further than that. */
+async function firstBytes(r: Response, max: number): Promise<Uint8Array | null> {
+  if (!r.body) return new Uint8Array(0);
+  const reader = r.body.getReader();
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.length;
+    if (size > max) {
+      await reader.cancel();
+      return null;
+    }
+    parts.push(value);
+  }
+  const all = new Uint8Array(size);
+  parts.reduce((at, part) => (all.set(part, at), at + part.length), 0);
+  return all;
 }
 
 async function sha256Bytes(bytes: Uint8Array): Promise<string> {

@@ -173,18 +173,52 @@ export async function sha256Hex(text: string): Promise<string> {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+/** The last few bodies read, by SHA-256, so a warm Worker does not fetch, hash and parse a
+ * 2 MB body for every page. A body is kept only after it hashed to its key, and editions never
+ * change, so a kept one is the body its row names. */
+const KEPT = 3;
+const kept = new Map<string, { edition: Edition; body: string }>();
+
+/** Forget the kept bodies (tests that swap what storage holds). */
+export const forget = () => kept.clear();
+
 /** The body from R2, refused unless it hashes to the published SHA-256. */
 async function load(store: Store, row: Row | null): Promise<Published | null> {
   if (!row) return null;
-  const obj = await store.get(bodyKey(row.edition_date));
-  if (!obj) throw new Error(`edition ${row.edition_date}: body missing from storage`);
-  const body = await obj.text();
-  if ((await sha256Hex(body)) !== row.sha256) throw new Error(`edition ${row.edition_date}: body does not match its SHA-256`);
-  return { edition: JSON.parse(body) as Edition, body, sha256: row.sha256, signature: row.signature, published_at: row.published_at };
+  let have = kept.get(row.sha256);
+  if (have) kept.delete(row.sha256); // put back below as the newest
+  else {
+    const obj = await store.get(bodyKey(row.edition_date));
+    if (!obj) throw new Error(`edition ${row.edition_date}: body missing from storage`);
+    const body = await obj.text();
+    if ((await sha256Hex(body)) !== row.sha256) throw new Error(`edition ${row.edition_date}: body does not match its SHA-256`);
+    have = { edition: JSON.parse(body) as Edition, body };
+  }
+  kept.set(row.sha256, have);
+  for (const oldest of kept.keys()) {
+    if (kept.size <= KEPT) break;
+    kept.delete(oldest);
+  }
+  return { ...have, sha256: row.sha256, signature: row.signature, published_at: row.published_at };
 }
 
 export async function latest(db: Db, store: Store): Promise<Published | null> {
   return load(store, await db.prepare(`SELECT ${COLUMNS} FROM editions ORDER BY covers DESC LIMIT 1`).first<Row>());
+}
+
+/** The latest edition and the one before it, from one query. */
+export async function latestAround(db: Db, store: Store): Promise<{ p: Published; around: Around } | null> {
+  const { results: [row, before] } = await db.prepare(`SELECT ${COLUMNS}, edition_number, lead FROM editions ORDER BY covers DESC LIMIT 2`).all<Row & ArchiveEntry>();
+  const p = await load(store, row ?? null);
+  if (!p) return null;
+  const prev = before ? { edition_date: before.edition_date, edition_number: before.edition_number, lead: before.lead } : null;
+  return { p, around: { prev, next: null } };
+}
+
+/** An edition by date and its neighbours, the lookups sent together. */
+export async function byDateAround(db: Db, store: Store, editionDate: string): Promise<{ p: Published; around: Around } | null> {
+  const [p, a] = await Promise.all([byDate(db, store, editionDate), around(db, editionDate)]);
+  return p ? { p, around: a } : null;
 }
 
 export async function byDate(db: Db, store: Store, editionDate: string): Promise<Published | null> {

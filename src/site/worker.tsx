@@ -1,20 +1,23 @@
 /** The Long Tail Times site: pages rendered from published editions in D1. */
 import { Hono } from "hono";
 import type { Db } from "../db/types.ts";
-import { allStories, archive, around, byDate, corrections, latest, wordDays, type Published, type Store } from "./data.ts";
+import { allStories, archive, byDate, byDateAround, corrections, latest, latestAround, wordDays, type Published, type Store } from "./data.ts";
 import { notCounted } from "./death.ts";
 import { MAX_WORD_CHARS, normalise } from "../builder/normalise.ts";
 import { cardSvg } from "./card.tsx";
-import { ACTION_HEADERS, Refused, collecting, dailyCap, describe, freeLeft, metadata, mintTransaction, type CollectEnv } from "./collect.ts";
+import { ACTION_HEADERS, Refused, collecting, dailyCap, describe, freeLeft, metadata, mintTransaction, network, type CollectEnv } from "./collect.ts";
+import { useAssetVersion } from "./layout.tsx";
 import { MiniDial, storyHours } from "./dial.tsx";
 import { Archive, CollectPage, Corrections, Front, Method, NotFound, Search, StoryPage } from "./pages.tsx";
 
-type Env = { Bindings: { DB: Db; EDITIONS: Store } & CollectEnv };
+// CF_VERSION_METADATA: the deployed version, so a deploy starts with an empty edge cache and new asset URLs.
+type Env = { Bindings: { DB: Db; EDITIONS: Store; CF_VERSION_METADATA?: { id?: string } } & CollectEnv };
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const SHORT = "public, max-age=300";
 const LONG = "public, max-age=3600";
 const DAYLONG = "public, max-age=86400";
+const FOREVER = "public, max-age=31536000, immutable";
 
 /** The Workers edge cache (caches.default), absent under Node. */
 interface EdgeCache {
@@ -28,10 +31,14 @@ export const app = new Hono<Env>();
  * Solana RPCs. Charts set inline style attributes, so those are allowed. No page may be framed. */
 export const CSP = [
   "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data:", "font-src 'self'",
-  "connect-src 'self' https://solana-rpc.publicnode.com https://solana-mainnet.gateway.tatum.io", // verify.js RPCS "object-src 'none'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'",
+  "connect-src 'self' https://solana-rpc.publicnode.com https://solana-mainnet.gateway.tatum.io", // verify.js RPCS
+  "object-src 'none'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'",
 ].join("; ");
 
+const version = (env: Env["Bindings"]) => env.CF_VERSION_METADATA?.id?.slice(0, 8) ?? "";
+
 app.use("*", async (c, next) => {
+  useAssetVersion(version(c.env));
   await next();
   // A copy: a response from the edge cache has headers that cannot be changed.
   const res = new Response(c.res.body, c.res);
@@ -60,52 +67,70 @@ function collectable(p: Published, env: CollectEnv) {
 /** The absolute URL of an edition's share card. */
 const cardUrl = (requestUrl: string, editionDate: string) => `${new URL(requestUrl).origin}/edition/${editionDate}/card.png`;
 
-/** A response for an image drawn from an edition, kept in the edge cache for a day. Editions
- * never change, so the body is read only when the image is not in the cache. */
-async function cachedImage(
-  c: { req: { raw: Request }; executionCtx: { waitUntil(p: Promise<unknown>): void } },
-  path: string, type: string, draw: () => Promise<string | Uint8Array | null>,
-): Promise<Response | null> {
+type Ctx = { env: Env["Bindings"]; req: { raw: Request }; executionCtx: { waitUntil(p: Promise<unknown>): void } };
+
+/** A response from the edge cache, or made now and kept there for as long as its Cache-Control
+ * says. Keyed on the given path, built from checked parts, so no other spelling of the URL (a
+ * query string, an encoded character) makes the Worker do the work again, and on the deployed
+ * version. Only a 200 is kept. */
+async function cached(c: Ctx, path: string, make: () => Promise<Response | null>): Promise<Response | null> {
   const cache = (globalThis as { caches?: { default: EdgeCache } }).caches?.default ?? null;
-  // Keyed on the image's own path, built from the checked date, so no other spelling of the
-  // URL (a query string, an encoded character) makes the Worker draw it again.
-  const key = new Request(new URL(path, c.req.raw.url).href);
+  const key = new Request(new URL(`${path}?v=${version(c.env)}`, c.req.raw.url).href);
   const hit = await cache?.match(key);
   if (hit) return hit;
-  const body = await draw();
-  if (body === null) return null;
-  const resp = new Response(body, { headers: { "Content-Type": type, "Cache-Control": DAYLONG } });
-  if (cache) c.executionCtx.waitUntil(cache.put(key, resp.clone()));
+  const resp = await make();
+  if (cache && resp?.status === 200) c.executionCtx.waitUntil(cache.put(key, resp.clone()));
   return resp;
 }
 
+/** An image drawn from an edition, cached. Editions never change, so the body is read only when
+ * the image is not in the cache. */
+const cachedImage = (c: Ctx, path: string, type: string, draw: () => Promise<string | Uint8Array | ArrayBuffer | null>, keep = DAYLONG) =>
+  cached(c, path, async () => {
+    const body = await draw();
+    return body === null ? null : new Response(body, { headers: { "Content-Type": type, "Cache-Control": keep } });
+  });
+
+/** How long a page of an edition is kept: an hour once nothing on it will change, five minutes
+ * while it waits for its anchor or for the next edition's link. */
+const keepFor = (p: Published, next: unknown) => (p.signature && next ? LONG : SHORT);
+
 app.get("/", async (c) => {
-  const p = await latest(c.env.DB, c.env.EDITIONS);
-  if (p) collectable(p, c.env);
-  c.header("Cache-Control", SHORT);
-  return p
-    ? c.html(<Front p={p} around={await around(c.env.DB, p.edition.edition_date)} image={cardUrl(c.req.url, p.edition.edition_date)} />)
-    : c.html(<Archive entries={[]} />);
+  const resp = await cached(c, "/", async () => {
+    const r = await latestAround(c.env.DB, c.env.EDITIONS);
+    c.header("Cache-Control", SHORT);
+    if (!r) return c.html(<Archive entries={[]} />);
+    collectable(r.p, c.env);
+    return c.html(<Front p={r.p} around={r.around} image={cardUrl(c.req.url, r.p.edition.edition_date)} />);
+  });
+  return resp ?? c.notFound();
 });
 
 app.get("/edition/:file", async (c) => {
   const file = c.req.param("file");
   const json = file.endsWith(".json");
   const day = json ? file.slice(0, -5) : file;
-  const p = await edition(c, day);
-  if (!p) return c.notFound();
-  c.header("Cache-Control", LONG);
-  if (json) return c.body(p.body, 200, { "Content-Type": "application/json; charset=utf-8" });
-  return c.html(<Front p={p} around={await around(c.env.DB, day)} image={cardUrl(c.req.url, day)} />);
+  if (!DAY.test(day)) return c.notFound();
+  const resp = await cached(c, `/edition/${day}${json ? ".json" : ""}`, async () => {
+    if (json) {
+      const p = await byDate(c.env.DB, c.env.EDITIONS, day);
+      return p && c.body(p.body, 200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": LONG });
+    }
+    const r = await byDateAround(c.env.DB, c.env.EDITIONS, day);
+    if (!r) return null;
+    collectable(r.p, c.env);
+    c.header("Cache-Control", keepFor(r.p, r.around.next));
+    return c.html(<Front p={r.p} around={r.around} image={cardUrl(c.req.url, day)} />);
+  });
+  return resp ?? c.notFound();
 });
 
 /** A token image from a story's strip, named by its SHA-256, so it never changes. */
 app.get("/img/:file", async (c) => {
   const file = c.req.param("file");
   if (!/^[0-9a-f]{64}\.png$/.test(file)) return c.notFound();
-  const obj = await c.env.EDITIONS.get(`images/${file}`);
-  if (!obj) return c.notFound();
-  return c.body(await obj.arrayBuffer(), 200, { "Content-Type": "image/png", "Cache-Control": "public, max-age=31536000, immutable" });
+  const resp = await cachedImage(c, `/img/${file}`, "image/png", async () => (await c.env.EDITIONS.get(`images/${file}`))?.arrayBuffer() ?? null, FOREVER);
+  return resp ?? c.notFound();
 });
 
 /** The edition's dial as an image, for the archive. */
@@ -136,11 +161,17 @@ app.get("/edition/:date/card.png", async (c) => {
 
 app.get("/edition/:date/story/:rank", async (c) => {
   const day = c.req.param("date");
-  const p = await edition(c, day);
-  const s = p && allStories(p.edition).find((x) => String(x.rank) === c.req.param("rank"));
-  if (!p || !s) return c.notFound();
-  c.header("Cache-Control", LONG);
-  return c.html(<StoryPage p={p} s={s} around={await around(c.env.DB, day)} image={cardUrl(c.req.url, day)} />);
+  const rank = c.req.param("rank");
+  if (!DAY.test(day) || !/^\d{1,3}$/.test(rank)) return c.notFound();
+  const resp = await cached(c, `/edition/${day}/story/${rank}`, async () => {
+    const r = await byDateAround(c.env.DB, c.env.EDITIONS, day);
+    const s = r && allStories(r.p.edition).find((x) => String(x.rank) === rank);
+    if (!r || !s) return null;
+    collectable(r.p, c.env);
+    c.header("Cache-Control", keepFor(r.p, r.around.next));
+    return c.html(<StoryPage p={r.p} s={s} around={r.around} image={cardUrl(c.req.url, day)} />);
+  });
+  return resp ?? c.notFound();
 });
 
 // Collect this edition (R13): a Solana Action, the protocol behind Blinks.
@@ -191,7 +222,7 @@ async function smallBody(req: Request): Promise<string | null> {
 
 app.post("/api/actions/collect/:date", async (c) => {
   try {
-    const ip = c.req.header("cf-connecting-ip") ?? "unknown";
+    const ip = network(c.req.header("cf-connecting-ip") ?? "unknown");
     if (c.env.COLLECT_LIMIT && !(await c.env.COLLECT_LIMIT.limit({ key: ip })).success) {
       return c.json({ message: "Too many requests from here. Try again in a minute." }, 429, ACTION_HEADERS);
     }
@@ -241,10 +272,10 @@ app.get("/collection.json", (c) => {
   }, 200, { "Access-Control-Allow-Origin": "*", "Cache-Control": LONG });
 });
 
-app.get("/archive", async (c) => {
+app.get("/archive", async (c) => (await cached(c, "/archive", async () => {
   c.header("Cache-Control", SHORT);
   return c.html(<Archive entries={await archive(c.env.DB)} />);
-});
+}))!);
 
 /** R15: a word's count in token names on each published day, from the saved word counts. */
 app.get("/search", async (c) => {
@@ -261,15 +292,15 @@ app.get("/search", async (c) => {
   return c.html(<Search q={q} word={word} days={await wordDays(c.env.DB, word)} />);
 });
 
-app.get("/method", async (c) => {
+app.get("/method", async (c) => (await cached(c, "/method", async () => {
   c.header("Cache-Control", SHORT);
   return c.html(<Method p={await latest(c.env.DB, c.env.EDITIONS)} />);
-});
+}))!);
 
-app.get("/corrections", async (c) => {
+app.get("/corrections", async (c) => (await cached(c, "/corrections", async () => {
   c.header("Cache-Control", SHORT);
   return c.html(<Corrections items={await corrections(c.env.DB)} />);
-});
+}))!);
 
 app.notFound((c) => c.html(<NotFound />, 404));
 

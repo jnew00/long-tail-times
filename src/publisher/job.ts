@@ -226,7 +226,8 @@ export async function runOnce(d: Deps): Promise<string> {
       return `${day}: validation failed with ${problems.length} problems; nothing published`;
     }
     edition.validation = { passed: true, checked_at: db.iso(now) };
-    const body = JSON.stringify(edition, null, 2) + "\n";
+    // One line: indented, an edition is half as large again, and the site reads the whole body.
+    const body = JSON.stringify(edition) + "\n";
     const label = `No. ${edition.edition_number} (${day})`;
     if (d.dryRun) {
       for (const s of edition.stories) log(`  ${s.rank}. ${s.headline}${s.news.length ? ` [${s.news.length} news]` : ""}`);

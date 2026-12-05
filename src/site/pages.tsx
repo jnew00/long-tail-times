@@ -1,7 +1,7 @@
 import type { FC } from "hono/jsx";
 import { type ArchiveEntry, type Around, type Correction, type Edition, type News, type Published, type Story, type WordDay, frontNames, storyHourly, storyPeak } from "./data.ts";
 import { hasDeathWord } from "./death.ts";
-import { Footer, Layout, Masthead } from "./layout.tsx";
+import { Footer, Layout, Masthead, asset } from "./layout.tsx";
 import { Timeline } from "./timeline.tsx";
 import { Dial, SIGNALS, aims, storyColor, storyHours, tokensPerTrack } from "./dial.tsx";
 import { dayMonth, duration, hm, hms, longDate, n, pct, shortDate, shortDuration } from "./format.ts";
@@ -517,7 +517,7 @@ export const CollectPage: FC<{
               <div class="out" data-out="" role="status" aria-live="polite"></div>
             </div>
             <noscript><p class="refused">Collecting needs JavaScript and a Solana wallet.</p></noscript>
-            <script type="module" src="/collect.js"></script>
+            <script type="module" src={asset("/collect.js")}></script>
           </>
         )}
       </main>

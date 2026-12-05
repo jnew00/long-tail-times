@@ -85,6 +85,9 @@ export class Refused extends Error {}
 
 export const DEFAULT_DAILY_CAP = 25;
 export const PER_REQUESTER = 3; // free copies per requester per UTC day
+// Below this the paper's wallet cannot be relied on to pay for a copy (about 0.003 SOL) and stay
+// rent-exempt itself, so the reader's wallet pays.
+export const PAYER_FLOOR_LAMPORTS = 5_000_000;
 // A blockhash stays valid for 150 blocks, at least 60 seconds. For 45 seconds after a transaction
 // is signed the same one is handed out again; after that a new one is signed and counted.
 export const LIVE_MS = 45_000;
@@ -118,7 +121,21 @@ function wallet(account: unknown): string | null {
   }
 }
 
-/** Who asked, for the per-requester limit: a hash of their IP address and the day, not the address itself. */
+/** The network a request came from, for the limits: an IPv4 address as it is, an IPv6 address's
+ * first 64 bits, since one home connection has every address under them. Anything that does not
+ * read as IPv6 is returned unchanged. */
+export function network(ip: string): string {
+  if (!ip.includes(":") || ip.includes(".")) return ip;
+  const [head, tail, more] = ip.toLowerCase().split("::");
+  if (more !== undefined) return ip;
+  const h = head ? head.split(":") : [];
+  const t = tail ? tail.split(":") : [];
+  const groups = tail === undefined ? h : [...h, ...new Array<string>(Math.max(0, 8 - h.length - t.length)).fill("0"), ...t];
+  if (groups.length !== 8 || !groups.every((g) => /^[0-9a-f]{1,4}$/.test(g))) return ip;
+  return `${groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, "")).join(":")}::/64`;
+}
+
+/** Who asked, for the per-requester limit: a hash of their network (see network) and the day, not the address itself. */
 async function requesterOf(ip: string, day: string): Promise<string> {
   const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${ip} ${day}`));
   return [...new Uint8Array(d)].slice(0, 16).map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -141,11 +158,11 @@ export async function mintTransaction(p: Published, account: unknown, origin: st
   if (reader === null || own.includes(reader)) throw new Refused("That is not a Solana wallet address.");
   const date = p.edition.edition_date;
   const n = p.edition.edition_number;
-  const reply = (tx: string, asset: string, free: boolean) => ({
+  const reply = (tx: string, asset: string, free: boolean, why = "Today's free copies are taken.") => ({
     type: "transaction", transaction: tx,
     message: free
       ? `Your copy of No. ${n} will be ${asset}. The Long Tail Times pays the fees.`
-      : `Today's free copies are taken. Your copy of No. ${n} will be ${asset}. Your wallet pays only Solana's storage and network fees, ${COPY_COST}; the paper charges nothing.`,
+      : `${why} Your copy of No. ${n} will be ${asset}. Your wallet pays only Solana's storage and network fees, ${COPY_COST}; the paper charges nothing.`,
   });
   const liveSince = (t: Date) => iso(new Date(t.getTime() - LIVE_MS));
 
@@ -161,14 +178,15 @@ export async function mintTransaction(p: Published, account: unknown, origin: st
   }
 
   // Already collected: a Core asset at any address this copy can have, or was issued at before
-  // (the payer may have changed). Otherwise the first of its addresses with no account.
+  // (the payer may have changed). Otherwise the first of its addresses with no account. The
+  // paper's own account rides along, last, for its balance.
   const candidates = await Promise.all(Array.from({ length: ASSET_ATTEMPTS }, (_, i) => assetSigner(env.COLLECT_SECRET_KEY!, date, reader, i)));
   const { results: before } = await db.prepare("SELECT DISTINCT asset FROM collect_issues WHERE edition_date = ? AND wallet = ?")
     .bind(date, reader).all<{ asset: string }>();
-  const addresses = [...new Set([...candidates.map((a) => a.address), ...before.map((r) => r.asset)])];
+  const addresses = [...new Set([...candidates.map((a) => a.address), ...before.map((r) => r.asset)]), payer.address];
   const call = rpc(env.SOLANA_RPC!);
   const { value: accounts } = (await call("getMultipleAccounts", [addresses, { encoding: "base64", commitment: "confirmed", dataSlice: { offset: 0, length: 0 } }])) as
-    { value: ({ owner: string } | null)[] };
+    { value: ({ owner: string; lamports?: number } | null)[] };
   if (accounts.some((a) => a?.owner === CORE_PROGRAM)) throw new Refused(`This wallet already holds its copy of No. ${n}.`);
   const asset = candidates.find((a, i) => !accounts[i] && a.address !== reader);
   if (!asset) throw new Refused("Other accounts already sit at this copy's addresses, so it cannot be minted.");
@@ -187,6 +205,9 @@ export async function mintTransaction(p: Published, account: unknown, origin: st
     return btoa(String.fromCharCode(...(await partiallySigned(message, signers, [payer, asset]))));
   };
   if (!free) return reply(await mint(reader), asset.address, false);
+  if ((accounts[addresses.length - 1]?.lamports ?? 0) < PAYER_FLOOR_LAMPORTS) {
+    return reply(await mint(reader), asset.address, false, "The paper cannot pay for copies right now.");
+  }
   const tx = await mint(payer.address);
   // The reservation, in one statement so two requests cannot both take the last place, and on
   // the clock at this moment so it counts against the day the signature is handed out. A

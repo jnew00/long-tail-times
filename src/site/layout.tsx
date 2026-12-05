@@ -5,6 +5,12 @@ import { dayMonth, hm, longDate, shortDate } from "./format.ts";
 
 export const ATTRIBUTION = "Data by Coingecko API";
 
+/** The deployed version, added to the stylesheet's and scripts' URLs so a deploy is not met by
+ * a cached copy of the old file. The Worker sets it; empty elsewhere. */
+let assetVersion = "";
+export const useAssetVersion = (v: string) => { assetVersion = v; };
+export const asset = (path: string) => (assetVersion ? `${path}?v=${assetVersion}` : path);
+
 const PRELOAD = ["patua-one-400-latin", "barlow-condensed-800-latin", "barlow-semi-condensed-800-latin", "barlow-600-latin"];
 
 /** image: the absolute URL of the share card, for social sites' link previews. shareTitle: the
@@ -33,7 +39,7 @@ export const Layout: FC<{ title: string; shareTitle?: string; description?: stri
         )}
         {PRELOAD.map((f) => <link rel="preload" href={`/fonts/${f}.woff2`} as="font" type="font/woff2" crossorigin="" />)}
         <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-        <link rel="stylesheet" href="/style.css" />
+        <link rel="stylesheet" href={asset("/style.css")} />
       </head>
       <body>
         <div class="page">{children}</div>
@@ -104,7 +110,7 @@ export const Footer: FC<{ p?: Published }> = ({ p }) => {
             <label>Check a copy<input type="file" accept=".json,application/json" data-file="" /></label>
             <div class="out" data-out="" role="status" aria-live="polite"></div>
           </div>
-          <script type="module" src="/verify.js"></script>
+          <script type="module" src={asset("/verify.js")}></script>
           {p.collectable && (
             <p class="collect">
               <a href={`/edition/${p.edition.edition_date}/collect`}>Collect this edition on Solana</a>
