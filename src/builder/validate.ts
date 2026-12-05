@@ -247,15 +247,17 @@ async function checkSearched(conn: Db, day: db.Day, s: unknown, blocklist: Block
   if (!eq(list(at(s, "categories")).map((c) => [at(c, "rank"), at(c, "name")]), cats.map((r) => [r.rank, r.name]))) {
     p.push("searched: categories are not the saved list less the blocked ones");
   }
-  // Launches per name, over the day's tokens that are not blocked or flagged by is_nsfw.
+  // Launches per name, counted in SQL per name and symbol, then summed per normalised name over
+  // the pairs that are not blocked or flagged by is_nsfw.
   const hidden = await db.nsfwHidden(conn);
-  const { results: tokens } = await conn.prepare("SELECT name, symbol FROM tokens WHERE first_pool_created_at >= ? AND first_pool_created_at < ?")
-    .bind(...db.dayBounds(day)).all<{ name: string | null; symbol: string | null }>();
+  const { results: pairs } = await conn.prepare(
+    "SELECT name, symbol, COUNT(*) AS n FROM tokens WHERE first_pool_created_at >= ? AND first_pool_created_at < ? GROUP BY name, symbol",
+  ).bind(...db.dayBounds(day)).all<{ name: string | null; symbol: string | null; n: number }>();
   const perKey = new Map<string, number>();
-  for (const t of tokens) {
+  for (const t of pairs) {
     if (names.hit(t.name, t.symbol) !== null || hidden.has(db.pairKey(t.name, t.symbol))) continue;
     const k = key(normalise(t.name));
-    perKey.set(k, (perKey.get(k) ?? 0) + 1);
+    perKey.set(k, (perKey.get(k) ?? 0) + t.n);
   }
   for (const c of coins) {
     const keys = new Set([key(normalise(at(c, "name"))), key(normalise(at(c, "symbol")))].filter(Boolean));

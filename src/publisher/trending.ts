@@ -34,20 +34,26 @@ export function parseTrending(body: unknown): Row[] {
   return rows;
 }
 
+/** The day that ended at the last midnight UTC before now. */
+export const justEnded = (now: Date): db.Day => db.addDays(db.iso(now).slice(0, 10), -1);
+
 /** Save the day's list if it is not saved yet. "saved" once it is (now or earlier), "late"
  * when the hour after the day has passed with no list, "failed" when the call failed (the next
- * run tries again). */
-export async function capture(conn: Db, a: Api, day: db.Day, now: Date, o: Options = {}): Promise<"saved" | "late" | "failed"> {
+ * run tries again). clock is read again when the answer arrives: that is when the list was taken. */
+export async function capture(conn: Db, a: Api, day: db.Day, clock: () => Date, o: Options = {}): Promise<"saved" | "late" | "failed"> {
   const have = await conn.prepare("SELECT COUNT(*) AS n FROM trending WHERE covers = ?").bind(day).first<{ n: number }>();
   if (have && have.n > 0) return "saved";
   const end = db.parse(db.dayBounds(day)[1]).getTime();
-  if (now.getTime() < end) throw new RangeError(`${day} has not ended`);
-  if (now.getTime() > end + TRENDING_WINDOW_MS) return "late";
+  const inHour = (t: Date) => t.getTime() >= end && t.getTime() <= end + TRENDING_WINDOW_MS;
+  if (clock().getTime() < end) throw new RangeError(`${day} has not ended`);
+  if (!inHour(clock())) return "late";
   const [status, body] = await get(a, "/search/trending", { show_max: "coins,categories" }, o);
+  const taken = clock();
+  if (!inHour(taken)) return "late";
   if (status !== 200) return "failed";
   const rows = parseTrending(body);
   if (!rows.some((r) => r.kind === "coin")) return "failed";
-  const at = db.iso(now);
+  const at = db.iso(taken);
   await conn.batch(rows.map((r) =>
     conn.prepare("INSERT OR IGNORE INTO trending (covers, kind, rank, id, name, symbol, taken_at) VALUES (?,?,?,?,?,?,?)")
       .bind(day, r.kind, r.rank, r.id, r.name, r.symbol, at)));

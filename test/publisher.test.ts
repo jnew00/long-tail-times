@@ -169,6 +169,13 @@ describe("publish job", () => {
     expect(await validate(d2, dropped, bl)).toContain("searched: left out, though a trending list is saved for this day");
     await expect(d2.prepare("UPDATE trending SET name = 'x'").run()).rejects.toThrow(/fixed/);
     d2.close();
+
+    // Publishing behind: the list for the day that just ended is still taken in its hour.
+    const { d: d3, deps: dp3 } = await deps({ solana: null, now: () => new Date("2026-12-05T00:20:00Z") });
+    await runOnce(dp3);
+    const days = await d3.prepare("SELECT DISTINCT covers, taken_at FROM trending").all();
+    expect(days.results).toEqual([{ covers: "2026-12-04", taken_at: "2026-12-05T00:20:00Z" }]);
+    d3.close();
   });
 
   it("follows up the lead of the edition before with a fresh look at its pools", async () => {

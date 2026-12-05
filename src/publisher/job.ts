@@ -102,16 +102,15 @@ export async function runOnce(d: Deps): Promise<string> {
   if (!(await acquire(d.db, holder, now))) return "skipped: another run holds the lease";
   try {
     await anchorPending(d, log);
+    // CoinGecko's trending searches cover the past 24 hours and keep no history, so the list
+    // for the day that just ended is taken in the hour after midnight, whichever day is being
+    // published. A failed call holds that day's edition for the next run while the hour lasts.
+    const ended = trending.justEnded(now);
+    const caught = d.cg ? await trending.capture(d.db, d.cg, ended, () => d.now?.() ?? new Date(), d.fetchOptions) : null;
+
     const day = await nextDay(d.db, now, d.from ?? FIRST_EDITION_DAY);
     if (!day) return "up to date";
-
-    // CoinGecko's trending searches, first: the list covers the past 24 hours, so it is taken as
-    // soon as the day ends. A failed call holds the edition for the next run while the hour lasts.
-    if (d.cg) {
-      const t = await trending.capture(d.db, d.cg, day, now, d.fetchOptions);
-      if (t === "failed") return `${day}: trending searches failed; next run tries again`;
-      if (t === "late") log(`${day}: no trending list was taken in the hour after the day; publishing without it`);
-    }
+    if (day === ended && caught === "failed") return `${day}: trending searches failed; next run tries again`;
     try {
       await checkReady(d.db, day);
     } catch (e) {

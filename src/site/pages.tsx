@@ -196,13 +196,13 @@ export const Front: FC<{ p: Published; around?: Around; image?: string }> = ({ p
             </p>
           </section>
         )}
-        {sr && sr.coins.length > 0 && (
+        {sr && (sr.coins.length > 0 || sr.categories.length > 0) && (
           <section class="searched" aria-label="Searched on CoinGecko">
             <h2>
               Searched and launched <span>the coins most searched on CoinGecko in the 24 hours to {hm(sr.taken_at)} UTC
               on {dayMonth(sr.taken_at.slice(0, 10))}, and the tokens launched on {dayMonth(e.covers)} under each one's name or symbol</span>
             </h2>
-            <ol>
+            {sr.coins.length > 0 && <ol>
               {sr.coins.map((c) => (
                 <li value={c.rank}>
                   <span class="name">{c.name}</span>
@@ -211,7 +211,7 @@ export const Front: FC<{ p: Published; around?: Around; image?: string }> = ({ p
                   {c.story !== null && <a href={`/edition/${e.edition_date}/story/${c.story}`}>story {c.story}</a>}
                 </li>
               ))}
-            </ol>
+            </ol>}
             {sr.categories.length > 0 && <p class="cats">Categories most searched: {sr.categories.map((c) => c.name).join(" · ")}</p>}
           </section>
         )}
