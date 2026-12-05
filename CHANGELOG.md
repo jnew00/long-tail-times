@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - Pages, edition data and token images are kept in the edge cache; a warm Worker keeps the last edition bodies it read.
-- Fonts are cached for a year and the stylesheet and scripts for an hour, with the deployed version in their URLs.
+- Fonts are cached for a year, and the stylesheet for an hour with the deployed version in its URL.
 - The collector polls new pools every 30 minutes instead of every 10, for about half the calls.
 - Edition bodies are stored on one line from the next edition.
 - Collect counts a requester by IPv6 /64, hands out reader-paid copies when the paper's wallet is low, and allows 10 RPC lookups a minute.

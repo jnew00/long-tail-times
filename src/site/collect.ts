@@ -42,19 +42,21 @@ export const COPY_COST = "about 0.003 SOL"; // a copy's rent, 0.00305 SOL for No
 
 /** The action's description, for GET, with the free copies left today. disabled with a reason
  * when this edition cannot be collected. */
-export function describe(p: Published, origin: string, env: CollectEnv, left: number) {
+export function describe(p: Published, origin: string, env: CollectEnv, left: number, funded = true) {
   const e = p.edition;
   const why = !collecting(env) ? "Collecting is not open yet." : !p.signature ? "This edition is not anchored on Solana yet." : null;
   const cap = dailyCap(env) ?? 0;
   const own = `you pay only Solana's own costs, ${COPY_COST} for storage and network fees. None of it goes to the paper, which never charges for a copy.`;
-  const terms = cap > 0 ? `The paper pays for the first ${cap} copies each day, across all editions: ${left} left today. After that ${own}` : `To collect, ${own}`;
+  const terms = cap <= 0 ? `To collect, ${own}`
+    : funded ? `The paper pays for the first ${cap} copies each day, across all editions: ${left} left today. After that ${own}`
+    : `The paper pays for the first ${cap} copies each day, but its wallet cannot pay right now: ${own}`;
   return {
     type: "action",
     icon: `${origin}/edition/${e.edition_date}/card.png`,
     title: copyName(p),
     description: `The front page for ${longDate(e.edition_date)}, built from the names of ${e.numbers.tokens_seen.toLocaleString("en-US")} Solana tokens launched on ` +
       `${longDate(e.covers)}, as a collectible in your wallet. It carries the edition's SHA-256. ${terms}`,
-    label: left > 0 ? "Collect, free" : "Collect, Solana fees only",
+    label: left > 0 && funded ? "Collect, free" : "Collect, Solana fees only",
     ...(why ? { disabled: true, error: { message: why } } : {}),
   };
 }
@@ -109,6 +111,33 @@ export async function freeLeft(env: CollectEnv, db: Db, now = new Date()): Promi
   const cap = dailyCap(env) ?? 0;
   const issued = await db.prepare("SELECT COUNT(*) AS n FROM collect_issues WHERE issued_at >= ?").bind(dayOf(now)).first<{ n: number }>();
   return Math.max(0, cap - (issued?.n ?? 0));
+}
+
+// The paper's balance as last read, for the offer: read at most once a minute by each running
+// Worker, and whenever a mint is prepared. An unreadable balance counts as enough: the offer
+// then says free, and the mint, which reads the balance itself, decides.
+const BALANCE_FOR_MS = 60_000;
+const BALANCE_TIMEOUT_MS = 3_000;
+let balance: { at: number; lamports: number } | null = null;
+
+/** Forget the balance (tests). */
+export const forgetBalance = () => { balance = null; };
+
+/** Whether the paper's wallet can pay for a copy now. */
+export async function funded(env: CollectEnv, now = Date.now()): Promise<boolean> {
+  if (!collecting(env)) return true;
+  if (!balance || now - balance.at >= BALANCE_FOR_MS) {
+    let lamports = Infinity;
+    try {
+      const quick: typeof fetch = (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(BALANCE_TIMEOUT_MS) });
+      const r = (await rpc(env.SOLANA_RPC!, quick)("getBalance", [(await signer(env.COLLECT_SECRET_KEY!)).address, { commitment: "confirmed" }])) as { value?: unknown };
+      if (typeof r?.value === "number") lamports = r.value;
+    } catch {
+      // unreadable
+    }
+    balance = { at: now, lamports };
+  }
+  return balance.lamports >= PAYER_FLOOR_LAMPORTS;
 }
 
 /** A wallet address a reader can sign for: base58 of 32 bytes on the Ed25519 curve. */
@@ -205,7 +234,8 @@ export async function mintTransaction(p: Published, account: unknown, origin: st
     return btoa(String.fromCharCode(...(await partiallySigned(message, signers, [payer, asset]))));
   };
   if (!free) return reply(await mint(reader), asset.address, false);
-  if ((accounts[addresses.length - 1]?.lamports ?? 0) < PAYER_FLOOR_LAMPORTS) {
+  balance = { at: Date.now(), lamports: accounts[addresses.length - 1]?.lamports ?? 0 };
+  if (balance.lamports < PAYER_FLOOR_LAMPORTS) {
     return reply(await mint(reader), asset.address, false, "The paper cannot pay for copies right now.");
   }
   const tx = await mint(payer.address);

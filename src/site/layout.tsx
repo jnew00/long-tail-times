@@ -5,8 +5,9 @@ import { dayMonth, hm, longDate, shortDate } from "./format.ts";
 
 export const ATTRIBUTION = "Data by Coingecko API";
 
-/** The deployed version, added to the stylesheet's and scripts' URLs so a deploy is not met by
- * a cached copy of the old file. The Worker sets it; empty elsewhere. */
+/** The deployed version, added to the stylesheet's URL so a deploy is not met by a cached copy
+ * of the old file. The Worker sets it; empty elsewhere. The scripts are not versioned: one
+ * imports the other by its plain path, so browsers revalidate them instead. */
 let assetVersion = "";
 export const useAssetVersion = (v: string) => { assetVersion = v; };
 export const asset = (path: string) => (assetVersion ? `${path}?v=${assetVersion}` : path);
@@ -110,7 +111,7 @@ export const Footer: FC<{ p?: Published }> = ({ p }) => {
             <label>Check a copy<input type="file" accept=".json,application/json" data-file="" /></label>
             <div class="out" data-out="" role="status" aria-live="polite"></div>
           </div>
-          <script type="module" src={asset("/verify.js")}></script>
+          <script type="module" src="/verify.js"></script>
           {p.collectable && (
             <p class="collect">
               <a href={`/edition/${p.edition.edition_date}/collect`}>Collect this edition on Solana</a>

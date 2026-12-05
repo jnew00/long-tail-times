@@ -5,7 +5,7 @@ import { allStories, archive, byDate, byDateAround, corrections, latest, latestA
 import { notCounted } from "./death.ts";
 import { MAX_WORD_CHARS, normalise } from "../builder/normalise.ts";
 import { cardSvg } from "./card.tsx";
-import { ACTION_HEADERS, Refused, collecting, dailyCap, describe, freeLeft, metadata, mintTransaction, network, type CollectEnv } from "./collect.ts";
+import { ACTION_HEADERS, Refused, collecting, dailyCap, describe, freeLeft, funded, metadata, mintTransaction, network, type CollectEnv } from "./collect.ts";
 import { useAssetVersion } from "./layout.tsx";
 import { MiniDial, storyHours } from "./dial.tsx";
 import { Archive, CollectPage, Corrections, Front, Method, NotFound, Search, StoryPage } from "./pages.tsx";
@@ -194,7 +194,7 @@ async function action(c: { env: Env["Bindings"]; req: { param(k: string): string
 }
 
 app.get("/api/actions/collect/:date", (c) =>
-  action(c, async (p) => describe(p, new URL(c.req.url).origin, c.env, collecting(c.env) ? await freeLeft(c.env, c.env.DB) : 0)));
+  action(c, async (p) => describe(p, new URL(c.req.url).origin, c.env, collecting(c.env) ? await freeLeft(c.env, c.env.DB) : 0, await funded(c.env))));
 
 const MAX_BODY = 2048;
 
@@ -250,9 +250,10 @@ app.get("/edition/:date/collect", async (c) => {
   if (!p) return c.notFound();
   const origin = new URL(c.req.url).origin;
   const left = collecting(c.env) ? await freeLeft(c.env, c.env.DB) : 0;
+  const pays = await funded(c.env);
   c.header("Cache-Control", "no-store");
   return c.html(<CollectPage p={p} page={`${origin}/edition/${p.edition.edition_date}/collect`} image={cardUrl(c.req.url, p.edition.edition_date)}
-    free={left > 0} action={describe(p, origin, c.env, left)} />);
+    free={left > 0 && pays} action={describe(p, origin, c.env, left, pays)} />);
 });
 
 app.get("/edition/:date/collect.json", async (c) => {

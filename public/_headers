@@ -4,11 +4,5 @@
 /style.css
   Cache-Control: public, max-age=3600
 
-/verify.js
-  Cache-Control: public, max-age=3600
-
-/collect.js
-  Cache-Control: public, max-age=3600
-
 /*
   X-Content-Type-Options: nosniff

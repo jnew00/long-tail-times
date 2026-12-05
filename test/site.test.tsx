@@ -553,6 +553,7 @@ describe("collect this edition (R13)", () => {
     READER = (await seedSigner(new Uint8Array(32).fill(3))).address;
     db.exec(read("../migrations/0010_collects.sql"));
     db.exec("DELETE FROM collect_issues");
+    (await import("../src/site/collect.ts")).forgetBalance();
     db.prepare("UPDATE editions SET signature = 'sig2' WHERE edition_number = 2").run();
     const rpcCalls: string[] = [];
     vi.stubGlobal("fetch", async (_url: string, init: { body: string }) => {
@@ -564,6 +565,7 @@ describe("collect this edition (R13)", () => {
         const value = addresses.map((_: string, i: number) => (i === addresses.length - 1 ? { owner: "11111111111111111111111111111111", lamports } : accounts[i] ?? null));
         return Response.json({ result: { value } });
       }
+      if (method === "getBalance") return Response.json({ result: { value: lamports } });
       if (method === "getLatestBlockhash") return Response.json({ result: { value: { blockhash: BLOCKHASH } } });
       return Response.json({ error: { message: `${method} at https://rpc.test/?api-key=secret` } });
     });
@@ -670,6 +672,11 @@ describe("collect this edition (R13)", () => {
     expect(decode((await busy.post(await fresh32(), { ip: "2001:db8:1:3::1" })).body.transaction).keys[0]).toBe(busy.payer.address);
     // A wallet too low to pay: the reader's pays, and the message says why.
     const poor = await setup({}, [null], 1_000_000);
+    const offer = (await poor.call("/api/actions/collect/2026-12-04")).body;
+    expect(offer.label).toBe("Collect, Solana fees only");
+    expect(offer.description).toContain("The paper pays for the first 25 copies each day, but its wallet cannot pay right now: you pay only Solana's own costs");
+    expect((await poor.call("/edition/2026-12-04/collect")).body).toContain('data-label="Collect with"');
+    expect(poor.rpcCalls).toEqual(["getBalance"]); // read once, then kept for a minute
     const unpaid = await poor.post(READER);
     expect(unpaid.body.message).toMatch(/^The paper cannot pay for copies right now\. /);
     expect(decode(unpaid.body.transaction).keys[0]).toBe(READER);

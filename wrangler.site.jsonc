@@ -6,7 +6,7 @@
   "assets": { "directory": "public" },
   // Every page reads D1, so the Worker runs near it when Cloudflare sees that is faster.
   "placement": { "mode": "smart" },
-  // The deployed version: the edge cache and the stylesheet's and scripts' URLs are keyed on it.
+  // The deployed version: the edge cache and the stylesheet's URL are keyed on it.
   "version_metadata": { "binding": "CF_VERSION_METADATA" },
   "rules": [{ "type": "Data", "globs": ["**/*.ttf"], "fallthrough": true }],
   "observability": { "enabled": true },
