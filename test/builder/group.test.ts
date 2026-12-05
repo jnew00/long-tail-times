@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildStories, merge, near } from "../../src/builder/group.ts";
-import { key, normalise } from "../../src/builder/normalise.ts";
+import { key, normalise, printableTheme } from "../../src/builder/normalise.ts";
 
 const T0 = Date.UTC(2026, 11, 3);
 
@@ -63,6 +63,19 @@ describe("buildStories", () => {
 
 describe("themes", () => {
   const named = (name: string, n: number, startMin = 0) => tokens(key(normalise(name)), n, { startMin, name });
+
+  it("a shared word that mixes scripts is no theme, so its names stay apart", () => {
+    const toks = [...named("Pe\u0440es North", 5), ...named("Pe\u0440es South", 5, 60), ...named("Pe\u0440es West", 5, 120)];
+    const stories = buildStories(toks);
+    expect(stories.every((s) => s.word === null)).toBe(true);
+    expect(stories.every((s) => s.theme === null || printableTheme(s.theme) === s.theme)).toBe(true);
+  });
+
+  it("takes theme words where the keys split, not where display() joins them", () => {
+    const toks = [...named("coin\u200bFalcon North", 5), ...named("coin\u200bFalcon South", 5, 60), ...named("coin\u200bFalcon West", 5, 120)];
+    const [s] = buildStories(toks);
+    expect([s.word, s.theme, s.count]).toEqual(["falcon", "Falcon", 15]);
+  });
 
   it("names sharing a word merge into one story about the word", () => {
     const toks = [...named("Quantum Coin", 9), ...named("Quantum Inu", 7, 60), ...named("Post-Quantum Cat", 6, 120), ...named("QuantumCoin Pepe", 2, 200)];

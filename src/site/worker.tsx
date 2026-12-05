@@ -22,6 +22,27 @@ interface EdgeCache {
 
 export const app = new Hono<Env>();
 
+/** The pages load only the site's own script, styles, fonts and images; verify.js also reads two
+ * Solana RPCs. Charts set inline style attributes, so those are allowed. No page may be framed. */
+export const CSP = [
+  "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data:", "font-src 'self'",
+  "connect-src 'self' https://solana-rpc.publicnode.com https://solana-mainnet.gateway.tatum.io", // verify.js RPCS "object-src 'none'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'",
+].join("; ");
+
+app.use("*", async (c, next) => {
+  await next();
+  // A copy: a response from the edge cache has headers that cannot be changed.
+  const res = new Response(c.res.body, c.res);
+  res.headers.set("X-Content-Type-Options", "nosniff");
+  res.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  if (res.headers.get("content-type")?.startsWith("text/html")) {
+    res.headers.set("Content-Security-Policy", CSP);
+    res.headers.set("X-Frame-Options", "DENY");
+  }
+  c.res = undefined;
+  c.res = res;
+});
+
 /** An edition by date, marked collectable when the site can mint copies of it. */
 async function edition(c: { env: Env["Bindings"] }, day: string) {
   const p = DAY.test(day) ? await byDate(c.env.DB, c.env.EDITIONS, day) : null;

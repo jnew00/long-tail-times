@@ -50,4 +50,18 @@ describe("normalise", () => {
       expect(printableTheme(prose), prose).toBeNull();
     }
   });
+
+  it("prints no invisible or run-reversing characters, and refuses disguised or overlong names", () => {
+    expect(printableTheme("Gl\u200bova\u202e Cat\u00ad")).toBe("Glova Cat");
+    expect(printableTheme("Gl\u200bova\u202e Cat\u00ad")).toBe(display("Glova Cat"));
+    expect(printableTheme("Z\u0301\u0302\u0303\u0304alg\u0301o")).toBe("Z\u0301\u0302alg\u0301o".normalize("NFKC"));
+    expect(printableTheme("Tеther USDT")).toBeNull(); // a Cyrillic e among Latin letters
+    expect(printableTheme("Ρepe")).toBeNull(); // a Greek capital rho
+    expect(printableTheme("Привет Мир")).toBe("Привет Мир"); // one script is fine
+    expect(printableTheme("Moo Deng 猫")).toBe("Moo Deng 猫");
+    expect(printableTheme("a".repeat(61))).toBeNull();
+    expect(printableTheme("\u200e")).toBeNull();
+    // Grouping keys keep the old split, so a story keeps its id from day to day.
+    expect(normalise("Glova\u200bCoin")).toBe("glova");
+  });
 });

@@ -8,6 +8,7 @@ export const FILLER = new Set(["coin", "token", "official"]);
 export const APOSTROPHES = new Set(["'", "’", "`"]);
 
 export const MAX_THEME_WORDS = 8;
+export const MAX_THEME_CHARS = 60;
 export const ABBREVIATIONS = new Set("mr mrs ms dr st jr sr vs mt ft no".split(" "));
 // Python: r"(\S*?)([.!?;:])\s", with re's Unicode \s and \S.
 const SENTENCE_BREAK = new RegExp(`(${RE_NONSPACE}*?)([.!?;:])${RE_SPACE}`, "gu");
@@ -28,6 +29,34 @@ export function normalise(name: string | null | undefined, dropQuotes = false): 
   return t.split(" ").filter((w) => w && !FILLER.has(w)).join(" ");
 }
 
+const HIDDEN = /[\p{Cf}\p{Cc}]/u;
+const MARK = /\p{M}/u;
+
+/** For display and the blocklist's respelled forms; normalise() keeps such characters, which
+ * part words there, so grouping keys stay as they were. The text without what a reader cannot see or what changes how it runs: format and control
+ * characters (zero-width spaces and joiners, bidi overrides and isolates, soft hyphens, tag
+ * characters) are dropped, line breaks and tabs become spaces, and a letter keeps at most two
+ * combining marks. */
+export function visible(text: string): string {
+  let out = "";
+  let marks = 0;
+  for (const c of text) {
+    if (HIDDEN.test(c)) {
+      if (c === "\t" || c === "\n" || c === "\r") out += " ";
+      continue;
+    }
+    if (MARK.test(c)) {
+      if (++marks > 2) continue;
+    } else marks = 0;
+    out += c;
+  }
+  return out;
+}
+
+/** Scripts whose letters pass for one another: a word that mixes them is a disguise. */
+const LOOKALIKE_SCRIPTS = [/\p{Script=Latin}/u, /\p{Script=Cyrillic}/u, /\p{Script=Greek}/u];
+export const mixesScripts = (word: string) => LOOKALIKE_SCRIPTS.filter((r) => r.test(word)).length > 1;
+
 /** Exact-match key: the normalised name without spaces. */
 export const key = (normalised: string) => normalised.replaceAll(" ", "");
 
@@ -39,7 +68,7 @@ export function hasQuotation(text: string | null | undefined): boolean {
 
 /** A token name as a reader sees it: no quotation marks, single spaces. */
 export function display(name: string | null | undefined): string {
-  const s = Array.from(normalize("NFKC", name || ""));
+  const s = Array.from(normalize("NFKC", visible(name || "")));
   const kept = s.filter((c, i) => !(isQuote(c) && !(APOSTROPHES.has(c) && inWord(s, i))));
   return split(kept.join("")).join(" ");
 }
@@ -50,7 +79,7 @@ export function display(name: string | null | undefined): string {
  * is dropped. */
 export function printableTheme(name: string | null | undefined): string | null {
   const s = rstrip(display(name), ".!?,;: ");
-  if (!s || split(s).length > MAX_THEME_WORDS) return null;
+  if (!s || split(s).length > MAX_THEME_WORDS || len(s) > MAX_THEME_CHARS || split(s).some(mixesScripts)) return null;
   for (const m of s.matchAll(SENTENCE_BREAK)) {
     // re.sub(r"\W", "", ...): keep str.isalnum() characters and the underscore.
     const last = Array.from(m[1].split(".").at(-1)!).filter((c) => c === "_" || isAlnum(c)).join("");

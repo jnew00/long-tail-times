@@ -16,14 +16,14 @@ import { check, unchecked } from "./nsfw.ts";
 import * as trending from "./trending.ts";
 import { anchor, memoText, type Rpc, type Signer } from "./solana.ts";
 
-const LEASE_MS = 14 * 60_000; // a scheduled run lasts at most 15 minutes
+const LEASE_MS = 16 * 60_000; // longer than the 15 minutes a scheduled run may last, so runs never overlap
 const NSFW_PER_RUN = 1500; // token info calls per run, about 4 minutes at 3 at a time
 const NEWS_GRACE_MS = 3 * 3600_000; // after the day ends, keep retrying a failed news choice or follow-up this long
 
 /** Where edition bodies go: R2Bucket satisfies this. */
 export interface Store {
   get(key: string): Promise<{ text(): Promise<string> } | null>;
-  put(key: string, value: string, options: { onlyIf: Headers; httpMetadata: { contentType: string } }): Promise<unknown>;
+  put(key: string, value: string, options: { onlyIf?: Headers; httpMetadata: { contentType: string } }): Promise<unknown>;
 }
 
 export interface Deps {
@@ -59,13 +59,17 @@ async function nextDay(conn: Db, now: Date, from: db.Day): Promise<db.Day | null
   return db.parse(db.dayBounds(day)[1]) <= now ? day : null;
 }
 
-/** Send the memo for editions without a signature, oldest first. Failures wait for the next run. */
-async function anchorPending(d: Deps, log: (l: string) => void): Promise<void> {
+/** Send the memo for editions without a signature, oldest first. Failures wait for the next run.
+ * sent: editions whose memo this run has sent unconfirmed, which it does not send again. */
+async function anchorPending(d: Deps, log: (l: string) => void, sent: Set<string>): Promise<void> {
   if (!d.solana || d.dryRun) return;
   const { results } = await d.db.prepare(
     "SELECT covers, edition_date, edition_number, sha256 FROM editions WHERE signature IS NULL ORDER BY covers LIMIT 3",
   ).all<{ covers: string; edition_date: string; edition_number: number; sha256: string }>();
   for (const e of results) {
+    if (sent.has(e.covers)) continue;
+    // Marked before sending: a memo sent before a status check failed is not sent twice in a run.
+    sent.add(e.covers);
     try {
       const signature = await anchor(d.solana.rpc, d.solana.signer, memoText(e.edition_number, e.edition_date, e.sha256), { sleep: d.solana.sleep });
       if (!signature) {
@@ -100,8 +104,9 @@ export async function runOnce(d: Deps): Promise<string> {
   const keep = checkKeep(d.keep ?? FRONT_PAGE_STORIES);
   const holder = crypto.randomUUID();
   if (!(await acquire(d.db, holder, now))) return "skipped: another run holds the lease";
+  const sent = new Set<string>();
   try {
-    await anchorPending(d, log);
+    await anchorPending(d, log, sent);
     // CoinGecko's trending searches cover the past 24 hours and keep no history, so the list
     // for the day that just ended is taken in the hour after midnight, whichever day is being
     // published. A failed call holds that day's edition for the next run while the hour lasts.
@@ -193,18 +198,34 @@ export async function runOnce(d: Deps): Promise<string> {
       httpMetadata: { contentType: "application/json; charset=utf-8" },
     });
     if (put === null) {
+      // No row names that body, so it was never published or anchored. If the rows it was built
+      // from have changed since, it no longer validates: replace it rather than stop for good.
       published = (await (await d.store.get(key))?.text()) ?? "";
-      const again = await validate(d.db, JSON.parse(published), d.blocklist, keep, true);
-      if (again.length) throw new Error(`${key} already holds a body that fails the validator: ${again[0]}`);
-      log(`${day}: R2 already held ${key}; publishing that body`);
+      let again: string[];
+      try {
+        again = await validate(d.db, JSON.parse(published), d.blocklist, keep, true);
+      } catch (e) {
+        again = [`unreadable: ${(e as Error).message}`];
+      }
+      // Runs never overlap (LEASE_MS), and this run found no row for the day, so nothing
+      // published names this body.
+      if (again.length) {
+        log(`${day}: R2 held an unpublished body for ${key} that fails the validator (${again[0]}); replacing it`);
+        await d.store.put(key, body, { httpMetadata: { contentType: "application/json; charset=utf-8" } });
+        published = body;
+      } else log(`${day}: R2 already held ${key}; publishing that body`);
     }
     const sha = await sha256Hex(published);
     const kept = JSON.parse(published);
-    await db.saveStoryCounts(d.db, day, storyCounts(analysis.stories));
-    await d.db.prepare("INSERT INTO editions (covers, edition_date, edition_number, lead, sha256, signature, published_at) VALUES (?,?,?,?,?,NULL,?)")
-      .bind(day, kept.edition_date, kept.edition_number, kept.stories[0]?.headline ?? null, sha, db.iso(now)).run();
+    // The counts and the row in one transaction: counts saved without a row would stand (they are
+    // fixed) after a replaced body changed them.
+    await d.db.batch([
+      ...db.storyCountStatements(d.db, day, storyCounts(analysis.stories)),
+      d.db.prepare("INSERT INTO editions (covers, edition_date, edition_number, lead, sha256, signature, published_at) VALUES (?,?,?,?,?,NULL,?)")
+        .bind(day, kept.edition_date, kept.edition_number, kept.stories[0]?.headline ?? null, sha, db.iso(now)),
+    ]);
     log(`${day}: published ${label}, sha256 ${sha}`);
-    await anchorPending(d, log);
+    await anchorPending(d, log, sent);
     return `published ${label}`;
   } finally {
     await release(d.db, holder);

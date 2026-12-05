@@ -121,7 +121,7 @@ export async function validate(
   if (generated === null || !(dayEnd <= generated && generated.getTime() <= Date.now() + 60_000)) {
     p.push(`generated_at ${repr(edition.generated_at)} is not between the end of the day and now`);
   }
-  const [expected] = await build(conn, day, blocklist, keep, generated);
+  const [expected, analysis] = await build(conn, day, blocklist, keep, generated);
   const { validation: _, ...candidate } = edition;
   p.push(...diff(expected, candidate));
 
@@ -157,7 +157,7 @@ export async function validate(
     p.push(...(await checkCompared(conn, day, at(edition, "compared"), stories, regulars)));
     p.push(...(await checkFollowup(conn, day, at(edition, "followup"))));
     p.push(...(await checkSearched(conn, day, at(edition, "searched"), blocklist)));
-    if (requireNsfw) p.push(...(await checkNsfw(conn, [...stories, ...regulars])));
+    if (requireNsfw) p.push(...(await checkNsfw(conn, [...stories, ...regulars, { tokens: analysis.mostCopied }])));
     // The regulars strip prints no headlines, so no theme with a death word may stand in it.
     for (const s of regulars) if (deathWords(blocklist).hit(at(s, "theme"))) p.push(`regular ${repr(at(s, "theme"))} has a death word`);
   } catch (e) {

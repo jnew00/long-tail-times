@@ -423,6 +423,32 @@ describe("searched and launched", () => {
   });
 });
 
+describe("security headers", () => {
+  it("sends a content security policy on pages that allows verify.js and its RPCs, and nosniff everywhere", async () => {
+    const { CSP } = await import("../src/site/worker.tsx");
+    const { RPCS } = await import(new URL("../public/verify.js", import.meta.url).href);
+    for (const rpc of RPCS) expect(CSP).toContain(rpc);
+    const page = await app.request("/edition/2026-12-04", {}, { DB: db, EDITIONS: store });
+    expect(page.headers.get("content-security-policy")).toBe(CSP);
+    expect(page.headers.get("x-frame-options")).toBe("DENY");
+    expect(page.headers.get("x-content-type-options")).toBe("nosniff");
+    const json = await app.request("/actions.json", {}, { DB: db, EDITIONS: store });
+    expect([json.headers.get("content-security-policy"), json.headers.get("x-content-type-options")]).toEqual([null, "nosniff"]);
+  });
+
+  it("adds them to a response from the edge cache, whose headers cannot be changed", async () => {
+    const g = globalThis as { caches?: unknown };
+    // Response.redirect's headers are immutable, as a cache hit's are.
+    g.caches = { default: { match: async () => Response.redirect("http://localhost/cached", 302), put: async () => {} } };
+    try {
+      const r = await app.request("/edition/2026-12-04/card.png", {}, { DB: db, EDITIONS: store }, { waitUntil: () => {}, passThroughOnException: () => {}, props: {} });
+      expect([r.status, r.headers.get("x-content-type-options")]).toEqual([302, "nosniff"]);
+    } finally {
+      delete g.caches;
+    }
+  });
+});
+
 describe("collect this edition (R13)", () => {
   const core = () => import("../src/collect/core.ts");
   const BLOCKHASH = "9xQeWvG816bUx9EPjHmaT23yvVM2ZWbrrpZb9PusVFin";

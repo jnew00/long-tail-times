@@ -168,6 +168,14 @@ function span80(times: Date[]): number {
 }
 
 /** Most common display form; ties go to the earliest (names are time-ordered). */
+/** A name as it was launched, spelled as the most common display() spelling: theme words come
+ * from it, so they split where the grouping keys split (display() joins words an invisible
+ * character parted). */
+function rawExample(names: (string | null)[]): string | null {
+  const shown = example(names);
+  return names.find((n) => display(n) === shown) ?? null;
+}
+
 function example(names: Iterable<string | null>): string {
   const counts = new Counter<string>();
   for (const n of names) counts.add(display(n));
@@ -250,7 +258,9 @@ export function chooseThemes(groups: { count: number; words: Set<string> }[], al
 /** How the word is most often written in the names, or capitalised if it never stands alone. */
 function themeLabel(word: string, names: (string | null)[]): string {
   const counts = new Counter<string>();
-  for (const n of names) for (const piece of display(n).split(/[^\p{L}\p{N}]+/u)) if (piece && normalise(piece) === word) counts.add(piece);
+  for (const n of names) {
+    for (const piece of display(n).split(/[^\p{L}\p{N}]+/u)) if (piece && normalise(piece) === word && printableTheme(piece) === piece) counts.add(piece);
+  }
   return counts.size ? counts.mostCommon(1)[0][0] : word[0].toUpperCase() + word.slice(1);
 }
 
@@ -263,7 +273,7 @@ export function buildStories<T extends GroupToken>(tokens: T[], allowWord: (w: s
     const group = byTime(keys.flatMap((k) => keyed.get(k) ?? []));
     // A group is filed under its root key's words: every other key in it is one typo from the
     // root, so every token of a theme is named with the word or one typo from a name that is.
-    groups.push({ root, keys, tokens: group, words: themeWords(example((keyed.get(root) ?? []).map((t) => t.name))) });
+    groups.push({ root, keys, tokens: group, words: themeWords(rawExample((keyed.get(root) ?? []).map((t) => t.name))) });
   }
   const variant = (k: string) => ({
     key: k,
@@ -272,7 +282,9 @@ export function buildStories<T extends GroupToken>(tokens: T[], allowWord: (w: s
   });
   const stories: Omit<Story<T>, "rank">[] = [];
   const themed = new Set<number>();
-  for (const [word, members] of chooseThemes(groups.map((g) => ({ count: g.tokens.length, words: g.words })), allowWord)) {
+  // A shared word that would not print as a theme (letters of two scripts, too long) is no theme.
+  const printable = (w: string) => allowWord(w) && printableTheme(w[0].toUpperCase() + w.slice(1)) !== null;
+  for (const [word, members] of chooseThemes(groups.map((g) => ({ count: g.tokens.length, words: g.words })), printable)) {
     for (const i of members) themed.add(i);
     const group = byTime(members.flatMap((i) => groups[i].tokens));
     stories.push({
@@ -302,12 +314,12 @@ export function buildStories<T extends GroupToken>(tokens: T[], allowWord: (w: s
     .map((s, i) => ({ ...s, rank: i + 1 }));
 }
 
-/** The largest exact-key group with a printable name: [name, count]. Ties go to the key. */
-export function mostCopied(tokens: GroupToken[]): [string | null, number] {
+/** The largest exact-key group with a printable name: [name, its tokens]. Ties go to the key. */
+export function mostCopied<T extends GroupToken>(tokens: T[]): [string | null, T[]] {
   const keyed = byKey(tokens);
   for (const k of sortedBy(keyed.keys(), (k) => [-keyed.get(k)!.length, k])) {
     const t = theme(keyed.get(k)!.map((x) => x.name));
-    if (t) return [t, keyed.get(k)!.length];
+    if (t) return [t, keyed.get(k)!];
   }
-  return [null, 0];
+  return [null, []];
 }

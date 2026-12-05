@@ -4,6 +4,10 @@
 # Stems are only for strings that are unambiguous inside other words.
 # Editorial rules: no stories on deaths, violence, minors or slurs; no profanity
 # or sexual content on the page. Reviewed by eye against each day's drops.
+# The TypeScript builder also matches respellings (src/builder/blocklist.ts): invisible
+# characters, look-alike letters, digits and signs for letters, spaced or dotted letters,
+# stretched letters (slurs, sexual, profanity) and glued endings. It refuses this file unless
+# the last line is "# end of blocklist" and there are at least 150 entries (MIN_ENTRIES).
 
 # --- slurs ---
 slur  stem  nigger
@@ -184,3 +188,5 @@ violence  stem  neonazi
 violence  word  isis
 violence  word  jihad
 violence  word  holocaust
+
+# end of blocklist

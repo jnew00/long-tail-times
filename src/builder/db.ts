@@ -195,6 +195,16 @@ export async function coverage(db: Db): Promise<[string | null, string | null, s
   return [e!.earliest, p!.first_live, p!.latest];
 }
 
+export interface PollRow {
+  started_at: string;
+  note: string | null;
+}
+
+/** The pools polls started since from, oldest first. */
+export function polls(db: Db, from: string): Promise<PollRow[]> {
+  return all<PollRow>(db, "SELECT started_at, note FROM polls WHERE kind = 'poll' AND started_at >= ? ORDER BY started_at", from);
+}
+
 export const NEWS_LOOKBACK_HOURS = 72;
 
 export interface NewsRow {
@@ -252,6 +262,12 @@ export async function storyCounts(db: Db, day: Day): Promise<Map<string, number>
 
 /** Save a day's story counts. Rows already saved stand. */
 export async function saveStoryCounts(db: Db, day: Day, counts: Map<string, number>): Promise<void> {
+  const statements = storyCountStatements(db, day, counts);
+  if (statements.length) await db.batch(statements);
+}
+
+/** The statements that save a day's story counts, to batch with the edition row. */
+export function storyCountStatements(db: Db, day: Day, counts: Map<string, number>) {
   const rows = [...counts];
   const step = Math.floor(CHUNK / 3);
   const statements = [];
@@ -260,7 +276,7 @@ export async function saveStoryCounts(db: Db, day: Day, counts: Map<string, numb
     statements.push(db.prepare(`INSERT OR IGNORE INTO story_counts (covers, story, count) VALUES ${chunk.map(() => "(?,?,?)").join(",")}`)
       .bind(...chunk.flatMap(([story, count]) => [day, story, count])));
   }
-  if (statements.length) await db.batch(statements);
+  return statements;
 }
 
 export interface FollowupRow {

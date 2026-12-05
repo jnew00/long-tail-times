@@ -7,6 +7,7 @@ import * as group from "./group.ts";
 import type { Story, Variant } from "./group.ts";
 import * as headline from "./headline.ts";
 import { key, normalise } from "./normalise.ts";
+import { NO_OVERLAP, READ_BACK, UNFINISHED } from "../collector/poll.ts";
 import { int, round } from "./py.ts";
 
 export const FIRST_EDITION_DAY: Day = "2026-12-02"; // first complete UTC day in launches.db
@@ -130,6 +131,8 @@ export interface Analysis {
     most_copied: { name: string | null; count: number };
   };
   filtered: { blocklisted: number; nsfw: number; unnamed: number };
+  /** The tokens behind the most-copied name: the numbers box prints it, so they need is_nsfw like a story's. */
+  mostCopied: Kept[];
 }
 
 export interface StoryJson {
@@ -186,9 +189,28 @@ export async function checkReady(conn: Db, day: Day): Promise<[string | null, st
   if (earliest === null || db.parse(earliest) > start) {
     throw new NotReady(`collection starts at ${earliest ?? "None"}, after ${db.iso(start)}`);
   }
+  // Complete: a poll that read the feed to the end of what is new, with nothing failed, started
+  // after the day settled. A poll that failed part-way is caught up by the next finished one.
   const settled = new Date(end.getTime() + SETTLE_MS);
-  if (latest === null || db.parse(latest) < settled) {
-    throw new NotReady(`latest poll started at ${latest ?? "None"}; need one after ${db.iso(settled)}`);
+  const polls = await db.polls(conn, db.iso(new Date(start.getTime() - 86_400_000)));
+  const clean = polls.find((p) => !p.note && db.parse(p.started_at) >= settled);
+  if (!clean) {
+    throw new NotReady(`latest poll started at ${latest ?? "None"}; need one that finished cleanly, started after ${db.iso(settled)}`);
+  }
+  // A poll that read as far as it may leaves a hole if it did not read back to where the finished
+  // poll before it is sure to have seen everything: that poll's start less SETTLE_MS, the most a
+  // pool takes to reach the feed. No later poll fills the hole, from there to where the reading
+  // stopped, and a day it touches is not complete.
+  let before: string | null = null;
+  for (const p of polls) {
+    if (NO_OVERLAP.test(p.note ?? "")) {
+      const back = db.parse(READ_BACK.exec(p.note!)?.[1] ?? p.started_at).getTime();
+      const seen = before === null ? -Infinity : db.parse(before).getTime() - SETTLE_MS;
+      if (back > seen && back > start.getTime() && seen < end.getTime()) {
+        throw new NotReady(`collection has a hole: the poll at ${p.started_at} read back to ${db.iso(new Date(back))}, not to the poll at ${before ?? "None"}`);
+      }
+    }
+    if (!UNFINISHED.test(p.note ?? "")) before = p.started_at;
   }
   return [earliest, firstLive, latest];
 }
@@ -287,7 +309,7 @@ export function analyse(rows: TokenRow[], blocklist: Blocklist, hidden: Set<stri
   const inStories = stories.reduce((n, s) => n + s.count, 0);
   // The numbers box prints a name without a story's news beside it, so no death names there.
   const death = deathWords(blocklist);
-  const [mcName, mcCount] = group.mostCopied(kept.filter((t) => death.hit(t.name) === null));
+  const [mcName, mcTokens] = group.mostCopied(kept.filter((t) => death.hit(t.name) === null));
   return {
     rows: rows.length,
     kept,
@@ -298,9 +320,10 @@ export function analyse(rows: TokenRow[], blocklist: Blocklist, hidden: Set<stri
       stories: stories.length,
       tokens_in_stories: inStories,
       share_in_stories: rows.length ? round(inStories / rows.length, 4) : 0.0,
-      most_copied: { name: mcName, count: mcCount },
+      most_copied: { name: mcName, count: mcTokens.length },
     },
     filtered: { blocklisted: blocked.length, nsfw, unnamed: unnamed.length },
+    mostCopied: mcTokens,
   };
 }
 

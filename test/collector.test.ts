@@ -106,6 +106,49 @@ describe("poll", () => {
     expect(r.note).toMatch(/^WARNING: no overlap after 2 pages/);
   });
 
+  it("after a poll that failed part-way, reads back past where the last finished poll began", async () => {
+    const d = db();
+    const t = (min: number) => new Date(Date.now() + min * 60_000).toISOString().slice(0, 19) + "Z";
+    // One pool a page, ten minutes apart. The last finished poll began 30 minutes ago and saved
+    // pages 4 to 6; the poll after it saved pages 1 and 2 and failed on page 3.
+    const pages = [1, 2, 3, 4, 5, 6].map((n) => page(pool(`P${n}`, `M${n}`, t(-10 * n))));
+    for (const pg of [...pages.slice(0, 2), ...pages.slice(3)]) {
+      const { pools, tokens } = parsePage(pg);
+      await store(d, pools, tokens, "t");
+    }
+    await d.prepare("INSERT INTO polls VALUES (?,?,?,?,?,?,?)").bind(t(-30), "poll", 1, 1, 1, 1, "").run();
+    await d.prepare("INSERT INTO polls VALUES (?,?,?,?,?,?,?)").bind(t(-20), "poll", 2, 2, 2, 2, "page 3 status 503: upstream").run();
+    const f = feed(pages);
+    const r = await poll(d, KEY, f.opts);
+    // Pages 1 and 2 hold nothing new, but it reads on until a saved page older than 45 minutes ago.
+    expect(f.calls).toEqual([1, 2, 3, 4, 5]);
+    expect(r).toMatchObject({ newPools: 1, note: "" });
+    const again = feed(pages);
+    await poll(d, KEY, again.opts);
+    expect(again.calls).toEqual([1]); // that poll finished, so the next stops at the first saved page
+  });
+
+  it("leaves its row behind when it fails, so the next poll catches up", async () => {
+    const d = db();
+    const down = Object.assign(Object.create(d), { batch: async () => { throw new Error("D1 is down"); } });
+    await expect(poll(down, KEY, feed([page(pool("P1", "M1", "2026-12-03T10:00:00Z"))]).opts)).rejects.toThrow("D1 is down");
+    expect(await d.prepare("SELECT note FROM polls").first()).toEqual({ note: "ERROR: D1 is down" });
+    await d.prepare("UPDATE polls SET note = 'RUNNING'").run(); // a run that died before it could write
+    const f = feed([page(pool("P1", "M1", "2026-12-03T10:00:00Z"))]);
+    expect((await poll(d, KEY, f.opts)).note).toBe("");
+    expect(f.calls).toEqual([1, 2]); // no finished poll before it: it reads until the feed ends
+  });
+
+  it("takes a page without its data list for a failed read, and stops reading in time with a note of how far back it read", async () => {
+    const d = db();
+    const bad = (async () => Response.json({})) as unknown as typeof fetch;
+    expect((await poll(d, KEY, { fetch: bad, sleep: async () => {} })).note).toMatch(/^page 1 status 200/);
+    const f = feed([page(pool("P1", "M1", "2026-12-03T10:00:00Z")), page(pool("P2", "M2", "2026-12-03T09:50:00Z"))]);
+    const r = await poll(d, KEY, { ...f.opts, budgetMs: -1 });
+    expect(f.calls).toEqual([1]);
+    expect(r.note).toBe("WARNING: no overlap after 1 pages (read back to 2026-12-03T10:00:00Z); some launches may be missing");
+  });
+
   it("sends the key in the header for the plan", async () => {
     let headers: Headers | undefined;
     const fetch = (async (url: string, init: RequestInit) => {
@@ -124,7 +167,8 @@ describe("lease", () => {
     const t = new Date("2026-12-04T00:00:00Z");
     expect(await acquire(d, "a", t)).toBe(true);
     expect(await acquire(d, "b", t)).toBe(false);
-    expect(await acquire(d, "b", new Date(t.getTime() + 15 * 60_000))).toBe(true); // expired
+    expect(await acquire(d, "b", new Date(t.getTime() + 15 * 60_000))).toBe(false); // a run may still be going
+    expect(await acquire(d, "b", new Date(t.getTime() + 17 * 60_000))).toBe(true); // expired
     await release(d, "b");
     expect(await acquire(d, "c", t)).toBe(true);
   });

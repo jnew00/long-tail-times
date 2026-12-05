@@ -4,6 +4,8 @@ import { build } from "../src/builder/edition.ts";
 import { validate } from "../src/builder/validate.ts";
 import { api } from "../src/collector/feed.ts";
 import { runOnce, type Deps, type Store } from "../src/publisher/job.ts";
+import { check, unchecked } from "../src/publisher/nsfw.ts";
+import { key, normalise } from "../src/builder/normalise.ts";
 import { anchor, base58decode, base58encode, findMemo, memoTransaction, signer, type Rpc } from "../src/publisher/solana.ts";
 import { DAY, fixture, loadBlocklist, memoryDb } from "./builder/support.ts";
 
@@ -27,7 +29,7 @@ function memStore(): Store & { objects: Map<string, string> } {
       return v === undefined ? null : { text: async () => v };
     },
     async put(k, v, o) {
-      if (o.onlyIf.get("If-None-Match") === "*" && objects.has(k)) return null;
+      if (o.onlyIf?.get("If-None-Match") === "*" && objects.has(k)) return null;
       objects.set(k, v);
       return {};
     },
@@ -210,6 +212,46 @@ describe("publish job", () => {
     expect(store.objects.size).toBe(0);
     expect((await d.prepare("SELECT COUNT(*) n FROM editions").first())?.n).toBe(0);
     expect(chain.sent).toHaveLength(0);
+    d.close();
+  });
+
+  it("replaces a body R2 holds without a row when it no longer validates, instead of stopping for good", async () => {
+    const { d, store, deps: dp } = await deps();
+    store.objects.set("editions/2026-12-04.json", "{\"edition_date\": \"2026-12-04\", \"stale\": true}\n");
+    const lines: string[] = [];
+    expect(await runOnce({ ...dp, log: (l) => lines.push(l) })).toBe("published No. 2 (2026-12-03)");
+    expect(lines.some((l) => l.includes("fails the validator") && l.includes("replacing it"))).toBe(true);
+    const body = store.objects.get("editions/2026-12-04.json")!;
+    expect(await validate(d, JSON.parse(body), bl, 9, true)).toEqual([]);
+    expect((await d.prepare("SELECT sha256 FROM editions").first())?.sha256).toBe(await sha256Hex(body));
+    d.close();
+  });
+
+  it("sends an unconfirmed anchor memo once a run, not again after publishing", async () => {
+    const { d, chain, store, deps: dp } = await deps();
+    const earlier = JSON.stringify({ edition_date: "2026-12-03", covers: "2026-12-02", stories: [], regulars: [] });
+    store.objects.set("editions/2026-12-03.json", earlier);
+    await d.prepare("INSERT INTO editions (covers, edition_date, edition_number, lead, sha256, signature, published_at) VALUES (?,?,?,?,?,NULL,?)")
+      .bind("2026-12-02", "2026-12-03", 1, null, await sha256Hex(earlier), "2026-12-03T00:10:00Z").run();
+    // Nothing confirms: the memos sent are not yet listed for the wallet either.
+    const pending: Rpc = async (method, params) =>
+      method === "getSignatureStatuses" ? { value: [null] } : method === "getSignaturesForAddress" ? [] : chain.call(method, params);
+    expect(await runOnce({ ...dp, solana: { ...dp.solana!, rpc: pending } })).toBe("published No. 2 (2026-12-03)");
+    expect(chain.sent.map((s) => s.memo.slice(0, 26))).toEqual(["The Long Tail Times No. 1,", "The Long Tail Times No. 2,"]);
+    d.close();
+  });
+
+  it("checks is_nsfw for the most-copied name's tokens, and saves an answer without the flag as no info", async () => {
+    const d = await memoryDb();
+    // With no front-page stories kept, what is left to check is the numbers box's name alone.
+    const todo = await unchecked(d, DAY, bl, 0);
+    const [e] = await build(d, DAY, bl, 9, NOW);
+    const k = key(normalise(e.numbers.most_copied.name));
+    expect(todo.length).toBeGreaterThan(0);
+    expect(todo.every((t) => key(normalise(t.name)) === k)).toBe(true);
+    const bare = (async () => Response.json({ data: { attributes: {} } })) as unknown as typeof fetch;
+    expect(await check(d, api("k"), todo.slice(0, 1), { fetch: bare, sleep: quiet })).toEqual([1, 0]);
+    expect(await d.prepare("SELECT is_nsfw FROM nsfw_checks").first()).toEqual({ is_nsfw: null });
     d.close();
   });
 

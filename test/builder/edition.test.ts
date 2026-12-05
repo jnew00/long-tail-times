@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Blocklist } from "../../src/builder/blocklist.ts";
-import { type Analysis, type Edition, NotReady, build, busiestHour, frontNames, frontPage } from "../../src/builder/edition.ts";
+import { type Analysis, type Edition, NotReady, build, busiestHour, checkReady, frontNames, frontPage } from "../../src/builder/edition.ts";
 import { validate } from "../../src/builder/validate.ts";
 import { DAY, type TestDb, fileDb, loadBlocklist, memoryDb } from "./support.ts";
 
@@ -194,6 +194,45 @@ describe("edition", () => {
     expect([edition.covers, edition.edition_date, edition.edition_number]).toEqual(["2026-12-03", "2026-12-04", 2]);
     expect(edition.backfilled).toBe(true);
     expect(edition.attribution).toBe("Data by Coingecko API");
+  });
+
+  it("waits for a poll that finished cleanly after the day, and refuses a day with a hole", async () => {
+    const d = await memoryDb();
+    const day = "2026-12-05";
+    const poll = (at: string, note: string) => d.prepare("INSERT INTO polls (started_at, kind, note) VALUES (?, 'poll', ?)").bind(at, note).run();
+    await poll("2026-12-05T23:58:00Z", "");
+    await poll("2026-12-06T00:12:00Z", "page 1 status 503: upstream");
+    await expect(checkReady(d, day)).rejects.toThrow(/need one that finished cleanly/);
+    await poll("2026-12-06T00:14:00Z", "RUNNING");
+    await expect(checkReady(d, day)).rejects.toThrow(NotReady);
+    await d.prepare("UPDATE polls SET note = '' WHERE started_at = '2026-12-06T00:14:00Z'").run();
+    await expect(checkReady(d, day)).resolves.toBeTruthy();
+    // A poll at 03:00 the next day that never reached saved pools: the hole runs back to the
+    // finished poll before it, which began inside the day.
+    const late = await memoryDb();
+    const at = (t: string, note: string) => late.prepare("INSERT INTO polls (started_at, kind, note) VALUES (?, 'poll', ?)").bind(t, note).run();
+    await at("2026-12-05T20:00:00Z", "");
+    await at("2026-12-05T20:02:00Z", "page 4 status 429: limit");
+    await at("2026-12-06T03:00:00Z", "WARNING: no overlap after 400 pages; some launches may be missing");
+    await at("2026-12-06T03:02:00Z", "");
+    await expect(checkReady(late, day)).rejects.toThrow(/hole: the poll at 2026-12-06T03:00:00Z read back to 2026-12-06T03:00:00Z, not to the poll at 2026-12-05T20:00:00Z/);
+    await expect(checkReady(late, "2026-12-07")).rejects.toThrow(/need one that finished cleanly/); // not the next day's hole: only not finished yet
+    // One that ran out of pages after reading back to where that poll had seen everything (its
+    // start less the 10 minutes a pool may take to appear) left no hole.
+    const back = (t: string) => late.prepare("UPDATE polls SET note = ? WHERE started_at = '2026-12-06T03:00:00Z'")
+      .bind(`WARNING: no overlap after 400 pages (read back to ${t}); some launches may be missing`).run();
+    await back("2026-12-05T19:55:00Z");
+    await expect(checkReady(late, day)).rejects.toThrow(/hole/);
+    await back("2026-12-05T19:50:00Z");
+    await expect(checkReady(late, day)).resolves.toBeTruthy();
+    // A hole that starts after the day, less the 10 minutes, leaves the day complete.
+    const next = await memoryDb();
+    const n = (t: string, note: string) => next.prepare("INSERT INTO polls (started_at, kind, note) VALUES (?, 'poll', ?)").bind(t, note).run();
+    await n("2026-12-06T00:10:00Z", "");
+    await n("2026-12-06T05:00:00Z", "WARNING: no overlap after 400 pages (read back to 2026-12-06T00:20:00Z); some launches may be missing");
+    await expect(checkReady(next, day)).resolves.toBeTruthy();
+    await n("2026-12-07T00:12:00Z", "");
+    await expect(checkReady(next, "2026-12-06")).rejects.toThrow(/hole/);
   });
 
   it("refuses incomplete or early days", async () => {

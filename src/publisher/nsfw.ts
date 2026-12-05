@@ -16,7 +16,8 @@ export interface Pair {
 export async function unchecked(conn: Db, day: db.Day, blocklist: Blocklist, keep: number): Promise<Pair[]> {
   const a = analyse(await db.tokensForDay(conn, day), blocklist, await db.nsfwHidden(conn));
   const pairs = new Map<string, Pair>();
-  for (const s of frontPageCandidates(a.stories, keep, blocklist, await earlierDays(conn, day))) {
+  // The front-page candidates' tokens, and those behind the most-copied name the numbers box prints.
+  for (const s of [...frontPageCandidates(a.stories, keep, blocklist, await earlierDays(conn, day)), { tokens: a.mostCopied }]) {
     for (const t of s.tokens) {
       const k = db.pairKey(t.name, t.symbol);
       if (!pairs.has(k)) pairs.set(k, { name: t.name ?? "", symbol: t.symbol ?? "", mint: t.mint });
@@ -39,11 +40,9 @@ export async function check(conn: Db, a: Api, pairs: Pair[], o: Options & { conc
       let flag: number | null;
       if (status === 200) {
         const v = (body as { data?: { attributes?: { is_nsfw?: unknown } } })?.data?.attributes?.is_nsfw;
-        if (typeof v !== "boolean") {
-          failed++;
-          continue;
-        }
-        flag = v ? 1 : 0;
+        // An answer without the flag counts as no info, which hides the pair, rather than
+        // leaving it unchecked and holding the edition run after run.
+        flag = typeof v === "boolean" ? (v ? 1 : 0) : null;
       } else if (status === 404) {
         flag = null;
       } else {
