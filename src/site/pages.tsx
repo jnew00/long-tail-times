@@ -1,5 +1,6 @@
 import type { FC } from "hono/jsx";
 import { type ArchiveEntry, type Around, type Correction, type Edition, type News, type Published, type Story, frontNames, storyHourly, storyPeak } from "./data.ts";
+import { hasDeathWord } from "./death.ts";
 import { Footer, Layout, Masthead } from "./layout.tsx";
 import { Timeline } from "./timeline.tsx";
 import { Dial, SIGNALS, aims, storyColor, storyHours, tokensPerTrack } from "./dial.tsx";
@@ -123,7 +124,7 @@ export const Front: FC<{ p: Published; around?: Around; image?: string }> = ({ p
   const rimNote = hourly ? "the red rim, all launches per hour" : `the red rim, tokens in these ${e.stories.length} stories per hour`;
   const dialLabel = `The day's stories as sprays of tracks from the centre, 00:00 at the top, each aimed at the story's busiest hour, one track per ${perTrack} tokens; ${rimNote}.`;
   return (
-    <Layout title={`The Long Tail Times, No. ${e.edition_number}`} description={lead?.headline} image={image}>
+    <Layout title={`The Long Tail Times, No. ${e.edition_number}`} description={e.stories.find((s) => !hasDeathWord(s.theme))?.headline} image={image}>
       <Masthead p={p} around={around} />
       <main class="front">
         <section class="event">
@@ -186,7 +187,9 @@ export const Front: FC<{ p: Published; around?: Around; image?: string }> = ({ p
             <h2>Follow-up <span>the lead of No. {f.edition_number}, a day later</span></h2>
             <p class="figure"><b>{n(f.tokens_with_pool_over)}</b> of {n(f.tokens)}</p>
             <p class="text">
-              tokens named for <a href={`/edition/${f.edition_date}/story/1`}>{f.theme}</a>, launched on {dayMonth(f.covers)}, had a
+              tokens {hasDeathWord(f.theme)
+                ? <>in <a href={`/edition/${f.edition_date}/story/1`}>that story</a></>
+                : <>named for <a href={`/edition/${f.edition_date}/story/1`}>{f.theme}</a></>}, launched on {dayMonth(f.covers)}, had a
               pool holding more than ${n(f.threshold_usd)} when checked at {hm(f.checked_at)} UTC on {dayMonth(f.checked_at.slice(0, 10))}.
               <span class="fine"> {n(f.pools_checked)} pools checked.</span>
             </p>
@@ -215,7 +218,12 @@ export const StoryPage: FC<{ p: Published; s: Story; around?: Around; image?: st
   const front = new Set(frontNames(s).map((v) => v.key));
   const listed = s.variants.filter((v, i) => i < NAMES_SHOWN || front.has(v.key));
   return (
-    <Layout title={`${s.headline} The Long Tail Times`} description={s.headline} image={image}>
+    <Layout
+      title={`${s.headline} The Long Tail Times`}
+      // A link preview shows no news, so a death-word story's preview leaves its theme out.
+      {...(hasDeathWord(s.theme) ? { shareTitle: `The Long Tail Times, No. ${e.edition_number}, story ${s.rank}` } : { description: s.headline })}
+      image={image}
+    >
       <Masthead p={p} compact around={around} note={e.regulars?.includes(s) ? "Regular" : `Story ${s.rank} of ${e.stories.length}`} />
       <main class="story" style={`--c:${SIGNALS[s.rank - 1] ?? "var(--steel)"}`}>
         <h1>{s.headline}</h1>
@@ -288,7 +296,7 @@ export const Archive: FC<{ entries: ArchiveEntry[] }> = ({ entries }) => (
                 <img src={`/edition/${a.edition_date}/dial.svg`} alt={`The dial of No. ${a.edition_number}`} width="240" height="240" loading="lazy" />
                 <span class="no">No. {a.edition_number}, {longDate(a.edition_date)}</span>
               </a>
-              {a.lead && <p>{a.lead}</p>}
+              {a.lead && !hasDeathWord(a.lead) && <p>{a.lead}</p>}
             </li>
           ))}
         </ol>

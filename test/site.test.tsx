@@ -2,9 +2,11 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it } from "vitest";
 import { localDb } from "../src/db/local.ts";
+import { useBlocklist } from "../src/site/death.ts";
 import { app } from "../src/site/worker.tsx";
 
 const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), "utf8");
+useBlocklist(read("../builder/blocklist.txt")); // as the Worker's entry does
 const BODY = read("./fixtures/edition-2026-12-04.json");
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 
@@ -243,7 +245,7 @@ describe("verify button", () => {
     const v = await load();
     const a = await v.anchorOf(realTx, SIG);
     expect(a).toMatchObject({ payer: v.WALLET, asked: true, signed: true, ok: true, memo: `The Long Tail Times No. 3, 2026-12-05, sha256:${HASH}` });
-    expect(v.verdict(HASH, a, NO3, [`[110] ${a.memo}`])).toEqual({ match: true, problems: [] });
+    expect(v.verdict(HASH, a, NO3, [])).toEqual({ match: true, unproven: false, problems: [] });
     expect(v.verdict(HASH, a, { number: 2, date: "2026-12-04" }).match).toBe(false);
   });
 
@@ -251,13 +253,31 @@ describe("verify button", () => {
     const v = await load();
     const a = await v.anchorOf(realTx, SIG);
     const altered = await v.sha256Hex(new TextEncoder().encode(BODY.replace('"tokens_seen": ', '"tokens_seen": 1')));
-    expect(v.verdict(altered, a, NO3)).toEqual({ match: false, problems: ["the hashes differ"] });
+    expect(v.verdict(altered, a, NO3)).toEqual({ match: false, unproven: false, problems: ["the hashes differ"] });
     const forged = await v.anchorOf(tampered(), SIG);
     expect(forged.signed).toBe(false);
     expect(v.verdict(forged.memo.slice(-64), forged, NO3).problems).toEqual(["the transaction's signature does not check"]);
     expect(v.verdict(HASH, await v.anchorOf(realTx, "1111"), NO3).problems).toEqual(["the RPC returned a different transaction"]);
-    const second = `[110] The Long Tail Times No. 3, 2026-12-05, sha256:${"0".repeat(64)}`;
-    expect(v.verdict(HASH, a, NO3, [second, `[110] ${a.memo}`]).problems).toEqual(["the anchor wallet wrote another memo for No. 3 with a different hash"]);
+    const second = { ...a, memo: `The Long Tail Times No. 3, 2026-12-05, sha256:${"0".repeat(64)}` };
+    expect(v.verdict(HASH, a, NO3, [second]).problems).toEqual(["the anchor wallet signed another memo for No. 3 with a different hash"]);
+    expect(v.verdict(HASH, a, NO3, [{ ...second, payer: "someone else" }]).match).toBe(true);
+    expect(v.verdict(HASH, { ...a, signed: null }, NO3)).toEqual({ match: false, unproven: true, problems: [] });
+  });
+
+  it("checks only the wallet's own memos for a second hash, and says when its list is cut short", async () => {
+    const v = await load();
+    const planted = { signature: "planted", memo: `[110] The Long Tail Times No. 3, 2026-12-05, sha256:${"0".repeat(64)}`, err: null };
+    const chain = (list: unknown[]) => async (_url: string, init: { body: string }) => {
+      const { method, params } = JSON.parse(init.body);
+      if (method === "getSignaturesForAddress") return Response.json({ result: list });
+      return Response.json({ result: params[0] === "planted" ? tampered() : realTx });
+    };
+    const mine = { signature: SIG, memo: `[110] The Long Tail Times No. 3, 2026-12-05, sha256:${HASH}`, err: null };
+    const others = await v.otherAnchors(SIG, 3, chain([planted, mine]));
+    expect(others).toHaveLength(1);
+    expect(v.verdict(HASH, await v.anchorOf(realTx, SIG), NO3, others).match).toBe(true);
+    expect(await v.otherAnchors(SIG, 3, chain([planted]))).toBeNull(); // the asked memo is past this RPC's history
+    expect(await v.otherAnchors(SIG, 3, chain(Array(1000).fill(mine)))).toBeNull();
   });
 
   it("asks the next public RPC when one has no such transaction or refuses", async () => {
@@ -341,5 +361,43 @@ describe("share card", () => {
     expect([...png.slice(1, 4)].map((c) => String.fromCharCode(c)).join("")).toBe("PNG");
     expect([view.getUint32(16), view.getUint32(20)]).toEqual([1200, 630]);
     if (process.env.CARD_OUT) (await import("node:fs")).writeFileSync(process.env.CARD_OUT, png);
+  });
+});
+
+describe("death-word themes, where no news is printed", () => {
+  const card = async (e: unknown) => (await import("../src/site/card.tsx")).cardSvg({ edition: e as never, body: "", sha256: "0".repeat(64), signature: null, published_at: "" });
+
+  it("stay off the share card, the follow-up box, the archive and link previews", async () => {
+    fresh();
+    const e = JSON.parse(BODY);
+    Object.assign(e.stories[0], { theme: "RIP Bob", headline: `${e.stories[0].count} tokens named for RIP Bob launched in 2 hours.` });
+    Object.assign(e.stories[1], { theme: "Bob Funeral" });
+    e.followup = { covers: "2026-12-02", edition_date: "2026-12-03", edition_number: 1, theme: "RIP Bob", headline: "h", tokens: 10,
+      pools_checked: 12, tokens_with_pool_over: 2, threshold_usd: 5000, checked_at: "2026-12-04T00:12:00Z" };
+    publish(JSON.stringify(e));
+    const svg = await card(e);
+    expect(svg).not.toMatch(/RIP Bob|Funeral/);
+    expect(svg).toContain(`>${e.stories[2].count.toLocaleString("en-US")} tokens named`); // story 3's headline leads the card
+    expect(svg).toContain(`>${e.stories[3].theme} <tspan`); // and story 4 is the first chip
+    const front = (await get("/")).text;
+    expect(front.match(/<meta name="description" content="([^"]*)"/)![1]).toBe(e.stories[2].headline);
+    const box = front.split('aria-label="Follow-up"')[1].split("</section>")[0];
+    expect(box).toContain('in <a href="/edition/2026-12-03/story/1">that story</a>');
+    expect(box).not.toContain("RIP Bob");
+    expect((await get("/archive")).text).not.toContain("RIP Bob");
+    const story = (await get("/edition/2026-12-04/story/1")).text;
+    expect(story).toContain('<meta property="og:title" content="The Long Tail Times, No. 2, story 1"/>');
+    expect(story).not.toContain('<meta name="description"');
+  });
+
+  it("the card prints the story count when the headline will not fit or has no glyph, and skips such themes", async () => {
+    const e = JSON.parse(BODY);
+    e.stories[0].headline = `${"W".repeat(60)} launched.`;
+    e.stories[1].theme = "量子";
+    e.stories[2].theme = "Bad\u0001Theme";
+    const svg = await card(e);
+    expect(svg).toContain(`${e.numbers.stories.toLocaleString("en-US")} stories of ${e.method.min_story_tokens} tokens or more.`);
+    expect(svg).not.toMatch(/WWWW|量子|\u0001/);
+    expect(svg).toContain(e.stories[3].theme);
   });
 });

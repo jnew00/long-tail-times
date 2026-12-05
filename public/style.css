@@ -422,7 +422,7 @@ a.busiest:hover { background: rgb(255 210 58 / 0.12); }
 .verify input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .verify .out { flex: 1 1 100%; color: var(--steel); overflow-wrap: anywhere; }
 .verify .out p:first-child { color: var(--cream); }
-.verify[data-state="match"] .out p:first-child, .verify[data-state="mismatch"] .out p:first-child { font-weight: 500; font-size: 15px; }
+.verify[data-state="match"] .out p:first-child, .verify[data-state="mismatch"] .out p:first-child, .verify[data-state="unproven"] .out p:first-child { font-weight: 500; font-size: 15px; }
 
 .fine { font-size: 0.85rem; color: var(--steel); }
 

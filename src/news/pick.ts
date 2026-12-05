@@ -59,9 +59,13 @@ export async function pickNews(conn: Db, day: db.Day, blocklist: Blocklist, ask:
   if (stories.length) {
     const answer = await ask(stories);
     model = answer.model;
+    const death = deathWords(blocklist);
     for (const s of stories) {
       const ids = new Set(answer.picks.filter((p) => p.rank === s.rank).flatMap((p) => p.ids));
-      const chosen = s.candidates.filter((c) => ids.has(c.id)).slice(0, NEWS_PER_STORY); // in posting order
+      let chosen = s.candidates.filter((c) => ids.has(c.id)).slice(0, NEWS_PER_STORY); // in posting order
+      // A story row prints its first headline, and a death-word story is shown only if that one
+      // reports the death, so its death reports go first.
+      if (s.death) chosen = [...chosen.filter((c) => death.hit(c.title)), ...chosen.filter((c) => !death.hit(c.title))];
       if (chosen.length) links.push({ story_key: s.root_key, urls: chosen.map((c) => c.url) });
     }
   }

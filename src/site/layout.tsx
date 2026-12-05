@@ -7,8 +7,9 @@ export const ATTRIBUTION = "Data by Coingecko API";
 
 const PRELOAD = ["patua-one-400-latin", "barlow-condensed-800-latin", "barlow-semi-condensed-800-latin", "barlow-600-latin"];
 
-/** image: the absolute URL of the share card, for social sites' link previews. */
-export const Layout: FC<{ title: string; description?: string; image?: string; children?: Child }> = ({ title, description, image, children }) => (
+/** image: the absolute URL of the share card, for social sites' link previews. shareTitle: the
+ * preview's title when it is not the page's. */
+export const Layout: FC<{ title: string; shareTitle?: string; description?: string; image?: string; children?: Child }> = ({ title, shareTitle, description, image, children }) => (
   <>
     {raw("<!DOCTYPE html>")}
     <html lang="en">
@@ -20,7 +21,7 @@ export const Layout: FC<{ title: string; description?: string; image?: string; c
         <title>{title}</title>
         {description && <meta name="description" content={description} />}
         <meta property="og:site_name" content="The Long Tail Times" />
-        <meta property="og:title" content={title} />
+        <meta property="og:title" content={shareTitle ?? title} />
         {description && <meta property="og:description" content={description} />}
         {image && (
           <>

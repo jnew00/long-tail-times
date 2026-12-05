@@ -76,14 +76,22 @@ describe("edition", () => {
     await d.prepare("INSERT INTO news_picks VALUES (?, 'test-model', '2026-12-04T00:10:00Z', 1, 1, 9)").bind(DAY).run();
     await d.prepare("INSERT INTO news_links VALUES (?, 'ripbuffett', 1, 'https://n.example/a')").bind(DAY).run();
     expect((await build(d, DAY, bl))[0].stories.map((s) => s.theme)).not.toContain("RIP Buffett");
+    // A death report second does not either: a story row prints only its first headline.
     await d.prepare("INSERT INTO news_links VALUES (?, 'ripbuffett', 2, 'https://n.example/b')").bind(DAY).run();
+    expect((await build(d, DAY, bl))[0].stories.map((s) => s.theme)).not.toContain("RIP Buffett");
+    await d.prepare("DELETE FROM news_links WHERE story_key = 'ripbuffett'").run();
+    await d.prepare("INSERT INTO news_links VALUES (?, 'ripbuffett', 1, 'https://n.example/b')").bind(DAY).run();
+    await d.prepare("INSERT INTO news_links VALUES (?, 'ripbuffett', 2, 'https://n.example/a')").bind(DAY).run();
     const [withNews] = await build(d, DAY, bl);
     expect(withNews.stories[0]).toMatchObject({ theme: "RIP Buffett", count: 8 });
     expect(await validate(d, withNews, bl)).toEqual([]);
 
     const stripped = structuredClone(withNews);
     stripped.stories[0].news = [];
-    expect((await validate(d, stripped, bl)).some((p) => p.includes("death word but no news"))).toBe(true);
+    expect((await validate(d, stripped, bl)).some((p) => p.includes("first news headline does not report a death"))).toBe(true);
+    const swapped = structuredClone(withNews);
+    swapped.stories[0].news.reverse();
+    expect((await validate(d, swapped, bl)).some((p) => p.includes("first news headline does not report a death"))).toBe(true);
     await expect(build(d, DAY, bl, 5)).rejects.toThrow(/chosen for a front page of 9/);
     d.close();
   });

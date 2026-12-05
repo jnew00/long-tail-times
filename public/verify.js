@@ -9,6 +9,8 @@ export const MEMO_PROGRAM = "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr";
 // of transactions; Tatum's gateway keeps more. api.mainnet-beta.solana.com refuses browsers.
 export const RPCS = ["https://solana-rpc.publicnode.com", "https://solana-mainnet.gateway.tatum.io"];
 const RPC_TIMEOUT_MS = 15_000;
+const LIST_LIMIT = 1000; // getSignaturesForAddress's most per call
+const MAX_OTHERS = 10; // other memos naming the edition that are fetched and checked
 const ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 
 /** Lowercase hex SHA-256 of some bytes. */
@@ -67,7 +69,7 @@ export function parseTransaction(wire) {
       const b = need(1)[0];
       n |= (b & 0x7f) << shift;
       if (!(b & 0x80)) return n;
-      if (shift > 14) throw new Error("bad length");
+      if (shift >= 14) throw new Error("bad length"); // three bytes at most
     }
   };
   const signatures = Array.from({ length: shortvec() }, () => need(64));
@@ -82,7 +84,12 @@ export function parseTransaction(wire) {
     const program = keys[need(1)[0]];
     need(shortvec()); // account indexes
     const data = need(shortvec());
-    if (program === MEMO_PROGRAM) memos.push(new TextDecoder("utf-8", { fatal: true }).decode(data));
+    if (program !== MEMO_PROGRAM) continue;
+    try {
+      memos.push(new TextDecoder("utf-8", { fatal: true }).decode(data));
+    } catch {
+      memos.push(null); // not text, so not an edition memo
+    }
   }
   return { signatures, message: wire.subarray(start), keys, memos };
 }
@@ -121,8 +128,9 @@ const MEMO = /^The Long Tail Times No\. (\d+), (\d{4}-\d{2}-\d{2}), sha256:([0-9
 
 /** Whether data hashing to hash is the edition the memo anchors: one memo, signed by the anchor
  * wallet in the transaction asked for, reported successful, naming this edition and carrying this
- * hash. others: the memo texts the wallet has written (null if they could not be listed); none
- * may name this edition with another hash. */
+ * hash. others: the wallet's other transactions whose memo names this edition (anchorOf each, or
+ * null if they could not all be listed); none signed by the wallet may carry another hash.
+ * unproven: nothing else is wrong, but this browser could not check the signature. */
 export function verdict(hash, a, edition, others = null) {
   const problems = [];
   if (!a.asked) problems.push("the RPC returned a different transaction");
@@ -135,11 +143,13 @@ export function verdict(hash, a, edition, others = null) {
     if (parts[1] !== String(edition.number) || parts[2] !== edition.date) problems.push(`the memo is for No. ${parts[1]}, ${parts[2]}`);
     if (parts[3] !== hash) problems.push("the hashes differ");
   }
-  const prefix = `The Long Tail Times No. ${edition.number}, `;
-  if (others?.some((m) => m.includes(prefix) && !m.endsWith(`sha256:${parts?.[3] ?? hash}`))) {
-    problems.push(`the anchor wallet wrote another memo for No. ${edition.number} with a different hash`);
-  }
-  return { match: problems.length === 0, problems };
+  const conflict = (o) => {
+    const q = o.memo === null ? null : MEMO.exec(o.memo);
+    return o.asked && o.payer === WALLET && o.signed !== false && o.ok && q && q[1] === String(edition.number) && q[3] !== parts?.[3];
+  };
+  if (others?.some(conflict)) problems.push(`the anchor wallet signed another memo for No. ${edition.number} with a different hash`);
+  const unproven = problems.length === 0 && a.signed === null;
+  return { match: problems.length === 0 && !unproven, unproven, problems };
 }
 
 /** One JSON-RPC call, to the first public RPC that answers it. A null result (an RPC without
@@ -167,11 +177,21 @@ export async function rpc(method, params, doFetch = fetch) {
 export const transaction = (signature, doFetch) =>
   rpc("getTransaction", [signature, { encoding: "base64", maxSupportedTransactionVersion: 0, commitment: "confirmed" }], doFetch);
 
-/** The memo texts of the anchor wallet's successful transactions, or null if none could be listed. */
-export async function walletMemos(doFetch) {
+/** The anchor wallet's other transactions whose memo names edition number, each read with
+ * anchorOf; null when the list could not be read whole. The address's list also holds
+ * transactions others sent to it, so verdict counts only those the wallet signed. A list
+ * without the asked transaction is cut short (an RPC's history ends), and one at the limit
+ * may be. */
+export async function otherAnchors(signature, number, doFetch) {
   try {
-    const list = await rpc("getSignaturesForAddress", [WALLET, { limit: 1000, commitment: "confirmed" }], doFetch);
-    return list.filter((r) => r.err === null && r.memo).map((r) => r.memo);
+    const list = await rpc("getSignaturesForAddress", [WALLET, { limit: LIST_LIMIT, commitment: "confirmed" }], doFetch);
+    if (!Array.isArray(list) || list.length >= LIST_LIMIT || !list.some((r) => r.signature === signature)) return null;
+    const prefix = `The Long Tail Times No. ${number}, `;
+    const named = list.filter((r) => r.err === null && r.signature !== signature && r.memo?.includes(prefix));
+    if (named.length > MAX_OTHERS) return null;
+    const out = [];
+    for (const r of named) out.push(await anchorOf(await transaction(r.signature, doFetch), r.signature));
+    return out;
   } catch {
     return null;
   }
@@ -191,7 +211,7 @@ function init(box) {
     out.replaceChildren(...lines.map((l) => Object.assign(document.createElement("p"), { textContent: l })));
     box.dataset.state = state ?? "";
   };
-  const anchor = async () => (anchored ??= await Promise.all([anchorOf(await transaction(signature), signature), walletMemos()]));
+  const anchor = async () => (anchored ??= [await anchorOf(await transaction(signature), signature), await otherAnchors(signature, edition.number)]);
   // One check at a time: both controls are off until it ends, so no result can replace a newer one.
   const check = async (read, what) => {
     button.disabled = input.disabled = true;
@@ -202,14 +222,15 @@ function init(box) {
       say([`${what[0].toUpperCase()}${what.slice(1)} hashes to ${short(hash)}. Reading the memo from Solana…`], "busy");
       const [a, others] = await anchor();
       const v = verdict(hash, a, edition, others);
-      const lines = [v.match ? "Match." : "Mismatch.", `SHA-256 of ${what}: ${hash}`];
+      const state = v.match ? "match" : v.unproven ? "unproven" : "mismatch";
+      const lines = [{ match: "Match.", unproven: "The hashes agree, but the memo is not proven.", mismatch: "Mismatch." }[state], `SHA-256 of ${what}: ${hash}`];
       if (a.memo) lines.push(`Memo on Solana${a.time ? `, ${when(a.time)}` : ""}: ${a.memo}`);
       lines.push(a.signed === null
-        ? `Paid by ${a.payer}. This browser cannot check Ed25519 signatures, so the signature was not checked.`
+        ? `Paid by ${a.payer}. This browser cannot check Ed25519 signatures, so the memo is not proven to come from that wallet.`
         : `Paid and signed by ${a.payer}${a.signed ? "; the signature checks in this browser" : ""}.`);
-      if (others === null) lines.push("The anchor wallet's other memos could not be listed.");
-      if (!v.match) lines.push(`Problem: ${v.problems.join("; ")}.`);
-      say(lines, v.match ? "match" : "mismatch");
+      if (others === null) lines.push(`The anchor wallet's transactions could not all be listed, so a second memo for No. ${edition.number} was not ruled out.`);
+      if (v.problems.length) lines.push(`Problem: ${v.problems.join("; ")}.`);
+      say(lines, state);
     } catch (e) {
       const lines = [`Could not finish: ${e instanceof Error ? e.message : String(e)}.`];
       if (hash) lines.push(`SHA-256 of ${what}: ${hash}`, `Compare it by eye with the memo at https://solscan.io/tx/${signature}`);

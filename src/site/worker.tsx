@@ -28,12 +28,12 @@ const cardUrl = (requestUrl: string, editionDate: string) => `${new URL(requestU
  * never change, so the body is read only when the image is not in the cache. */
 async function cachedImage(
   c: { req: { raw: Request }; executionCtx: { waitUntil(p: Promise<unknown>): void } },
-  type: string, draw: () => Promise<string | Uint8Array | null>,
+  path: string, type: string, draw: () => Promise<string | Uint8Array | null>,
 ): Promise<Response | null> {
   const cache = (globalThis as { caches?: { default: EdgeCache } }).caches?.default ?? null;
-  // Keyed on the path alone, so a query string cannot make the Worker draw the image again.
-  const url = new URL(c.req.raw.url);
-  const key = new Request(url.origin + url.pathname);
+  // Keyed on the image's own path, built from the checked date, so no other spelling of the
+  // URL (a query string, an encoded character) makes the Worker draw it again.
+  const key = new Request(new URL(path, c.req.raw.url).href);
   const hit = await cache?.match(key);
   if (hit) return hit;
   const body = await draw();
@@ -66,7 +66,7 @@ app.get("/edition/:file", async (c) => {
 app.get("/edition/:date/dial.svg", async (c) => {
   const day = c.req.param("date");
   if (!DAY.test(day)) return c.notFound();
-  const resp = await cachedImage(c, "image/svg+xml; charset=utf-8", async () => {
+  const resp = await cachedImage(c, `/edition/${day}/dial.svg`, "image/svg+xml; charset=utf-8", async () => {
     const p = await byDate(c.env.DB, c.env.EDITIONS, day);
     if (!p) return null;
     return (<MiniDial stories={p.edition.stories} hourly={p.edition.numbers.hourly_utc ?? storyHours(p.edition.stories)} />).toString();
@@ -79,7 +79,7 @@ app.get("/edition/:date/dial.svg", async (c) => {
 app.get("/edition/:date/card.png", async (c) => {
   const day = c.req.param("date");
   if (!DAY.test(day)) return c.notFound();
-  const resp = await cachedImage(c, "image/png", async () => {
+  const resp = await cachedImage(c, `/edition/${day}/card.png`, "image/png", async () => {
     const p = await byDate(c.env.DB, c.env.EDITIONS, day);
     if (!p) return null;
     const [{ toPng }, { WASM, FONTS }] = await Promise.all([import("./png.ts"), import("./card_assets.ts")]);

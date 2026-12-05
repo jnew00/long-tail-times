@@ -358,8 +358,8 @@ async function checkStories(conn: Db, day: db.Day, stories: unknown, full: Block
         p.push(`${what} timing does not follow from SQL`);
       }
     }
-    if (death.hit(at(s, "theme")) && !reportsDeath(news.map((n) => ({ title: String(at(n, "title")) })), full)) {
-      p.push(`${label}: theme has a death word but no news headline reports a death`);
+    if (death.hit(at(s, "theme")) && !reportsDeath(news.slice(0, 1).map((n) => ({ title: String(at(n, "title")) })), full)) {
+      p.push(`${label}: theme has a death word but its first news headline does not report a death`);
     }
     // Each listed name's count is the number of the story's tokens with that key.
     const perKey = new Map<string, number>();

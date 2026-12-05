@@ -8,6 +8,16 @@ let ready: Promise<void> | null = null;
 export async function toPng(svg: string, wasm: Parameters<typeof initWasm>[0], fonts: Uint8Array[]): Promise<Uint8Array> {
   ready ??= initWasm(wasm);
   await ready;
+  // resvg's objects live in WebAssembly memory, which is not garbage collected: free them.
   const r = new Resvg(svg, { font: { fontBuffers: fonts, loadSystemFonts: false, defaultFontFamily: "Barlow SemiBold" } });
-  return r.render().asPng();
+  try {
+    const image = r.render();
+    try {
+      return image.asPng();
+    } finally {
+      image.free();
+    }
+  } finally {
+    r.free();
+  }
 }

@@ -158,14 +158,15 @@ export const NSFW_RULE =
 /** Blocklist, normalise and group one day's rows. Pure: no database access. */
 export const DEATH_RULE =
   "token names with death words (RIP, died, funeral) are counted, since a public figure's death may be covered; " +
-  "a story whose name has one appears on the front page only beside a chosen news headline that reports a death, " +
-  "the check that it is about a public figure, and such names are left out of the most-copied name. Self-harm " +
+  "a story whose name has one appears on the front page only when the first news headline chosen for it, the one " +
+  "printed with it, reports a death, the check that it is about a public figure; such a story never stands in the " +
+  "regulars strip, which prints no headlines, and such names are left out of the most-copied name. Self-harm " +
   "terms stay blocked";
 
 /** The front page: the top stories whose name prints as a theme, split into the list and the
  * regulars ranked among them (see COMPARE_RULE). A story whose name has a death word appears
- * only beside a chosen headline that itself reports a death, so never in the regulars strip,
- * which prints no headlines. */
+ * only when its first chosen headline, the one every story row prints, reports a death; so
+ * never in the regulars strip, which prints no headlines. */
 export function frontPage<T extends { theme: string | null; root_key: string; word: string | null }>(
   stories: T[], keep: number, blocklist: Blocklist, links: Map<string, db.NewsRow[]>, earlier: Earlier[] = [],
 ): { front: T[]; regulars: T[] } {
@@ -174,7 +175,7 @@ export function frontPage<T extends { theme: string | null; root_key: string; wo
   const regulars: T[] = [];
   for (const s of stories) {
     if (front.length >= keep) break;
-    if (!s.theme || !(death.hit(s.theme) === null || reportsDeath(links.get(s.root_key) ?? [], blocklist))) continue;
+    if (!s.theme || !(death.hit(s.theme) === null || reportsDeath((links.get(s.root_key) ?? []).slice(0, 1), blocklist))) continue;
     if (daysRunning(storyId(s), earlier) < REGULAR_DAYS) front.push(s);
     else if (regulars.length < REGULARS_SHOWN && death.hit(s.theme) === null) regulars.push(s);
   }
@@ -207,9 +208,9 @@ export function frontPageCandidates<T extends { theme: string | null; root_key: 
     if (daysRunning(storyId(s), earlier) < REGULAR_DAYS) {
       out.push(s);
       if (sure) plain++;
-    } else if (regulars < REGULARS_SHOWN) {
+    } else if (sure && regulars < REGULARS_SHOWN) {
       out.push(s);
-      if (sure) regulars++;
+      regulars++;
     }
   }
   return out;

@@ -1,7 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "long-tail-times",
-  "main": "src/site/worker.tsx",
+  "main": "src/site/entry.ts",
   "compatibility_date": "2026-12-01",
   "assets": { "directory": "public" },
   "rules": [{ "type": "Data", "globs": ["**/*.ttf"], "fallthrough": true }],

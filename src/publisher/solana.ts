@@ -112,11 +112,19 @@ export function rpc(url: string, doFetch: typeof fetch = fetch): Rpc {
 const toBase64 = (b: Uint8Array) => btoa(String.fromCharCode(...b));
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
-/** The signature of a successful transaction from this wallet whose memo contains text, if any. */
+/** The signature of a successful transaction paid (so signed) by this wallet whose memo
+ * contains text, if any. The address's list also holds transactions others sent to it, and
+ * anyone can copy a published memo into one, so each match's fee payer is checked. */
 export async function findMemo(call: Rpc, address: string, text: string): Promise<string | null> {
   const recent = (await call("getSignaturesForAddress", [address, { limit: 50, commitment: "confirmed" }])) as
     { signature: string; memo: string | null; err: unknown }[];
-  return recent.find((r) => r.err === null && r.memo?.includes(text))?.signature ?? null;
+  for (const r of recent) {
+    if (r.err !== null || !r.memo?.includes(text)) continue;
+    const tx = (await call("getTransaction", [r.signature, { encoding: "json", maxSupportedTransactionVersion: 0, commitment: "confirmed" }])) as
+      { meta?: { err: unknown }; transaction?: { message?: { accountKeys?: string[] } } } | null;
+    if (tx?.meta?.err === null && tx.transaction?.message?.accountKeys?.[0] === address) return r.signature;
+  }
+  return null;
 }
 
 /** Send the memo unless the wallet already sent it, and wait for confirmation. Returns the

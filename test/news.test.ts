@@ -86,6 +86,23 @@ describe("choosing news", () => {
     d.close();
   });
 
+  it("puts a death-word story's death reports first, since a story row prints only its first headline", async () => {
+    const d = await memoryDb();
+    for (let i = 0; i < 8; i++) {
+      await d.prepare("INSERT INTO tokens (mint, name, symbol, first_pool_created_at, first_dex) VALUES (?, 'RIP Buffett', 'RIPB', ?, 'pump-fun')")
+        .bind(`rip${i}`, `2026-12-03T15:0${i}:00Z`).run();
+    }
+    for (const [url, title, at] of [
+      ["https://n.example/a", "Buffett on the Berkshire letter", "2026-12-03T13:00:00Z"],
+      ["https://n.example/b", "Warren Buffett dies at 96", "2026-12-03T14:00:00Z"],
+    ]) await d.prepare("INSERT INTO news VALUES (?, ?, 'Outlet', NULL, ?, '[]', ?)").bind(url, title, at, at).run();
+    const ask: Ask = async (stories) => ({ model: "m", picks: stories.map((s) => ({ rank: s.rank, ids: s.candidates.map((c) => c.id) })) });
+    expect((await pickNews(d, DAY, bl, ask)).links).toEqual([{ story_key: "ripbuffett", urls: ["https://n.example/b", "https://n.example/a"] }]);
+    const [e] = await build(d, DAY, bl);
+    expect(e.stories[0]).toMatchObject({ theme: "RIP Buffett", news: [{ title: "Warren Buffett dies at 96" }, { title: "Buffett on the Berkshire letter" }] });
+    d.close();
+  });
+
   it("is fixed once the edition is published", async () => {
     const d = await day();
     await d.prepare("INSERT INTO editions VALUES (?, '2026-12-04', 2, NULL, 'x', NULL, '2026-12-04T00:20:00Z')").bind(DAY).run();

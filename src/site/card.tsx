@@ -3,6 +3,7 @@
 import type { FC } from "hono/jsx";
 import { WIDTHS } from "./card_metrics.ts";
 import type { Published } from "./data.ts";
+import { hasDeathWord } from "./death.ts";
 import { MiniDial, storyColor, storyHours } from "./dial.tsx";
 import { longDate, n } from "./format.ts";
 
@@ -25,7 +26,11 @@ export function textWidth(text: string, px: number): number {
   return em * px;
 }
 
-/** Greedy word wrap at px within max; null when it takes more than lines lines. */
+/** Whether the card's text face has a glyph for every character (so no control characters
+ * either, which would make the SVG invalid). */
+export const printsOnCard = (text: string) => Array.from(text).every((ch) => ch === " " || WIDTHS.text[ch.codePointAt(0)!] !== undefined);
+
+/** Greedy word wrap at px within max; null when it takes more than lines lines or a word is wider than max. */
 export function wrap(text: string, px: number, max: number, lines: number): string[] | null {
   const out: string[] = [];
   let line = "";
@@ -40,24 +45,27 @@ export function wrap(text: string, px: number, max: number, lines: number): stri
   return out.length <= lines && out.every((l) => textWidth(l, px) <= max) ? out : null;
 }
 
-/** The headline at the largest size that fits in four lines. */
-function fit(text: string): { px: number; lines: string[] } {
+/** The headline at the largest size that fits in three lines (four when small), or null. */
+function fit(text: string): { px: number; lines: string[] } | null {
+  if (!printsOnCard(text)) return null;
   for (const px of [42, 38, 34, 30, 26, 22]) {
     const lines = wrap(text, px, TEXT_MAX, px >= 34 ? 3 : 4);
     if (lines) return { px, lines };
   }
-  return { px: 20, lines: wrap(text, 20, TEXT_MAX, 99) ?? [text] };
+  return null;
 }
 
 export const Card: FC<{ p: Published }> = ({ p }) => {
   const e = p.edition;
-  const [lead, ...rest] = e.stories;
-  const head = fit(lead?.headline ?? `No theme reached ${e.method.min_story_tokens} tokens.`);
+  // The card prints no news, so it leaves out any story whose theme has a death word (see death.ts).
+  const [lead, ...rest] = e.stories.filter((s) => !hasDeathWord(s.theme));
+  const head = (lead && fit(lead.headline)) ?? fit(`${n(e.numbers.stories)} stories of ${e.method.min_story_tokens} tokens or more.`)!;
   const headTop = 368;
   // Further stories as chips in their dial colours, as many as fit on one line.
   const chips: { x: number; color: string; theme: string; count: string }[] = [];
   let x = LEFT;
   for (const s of rest) {
+    if (!printsOnCard(s.theme)) continue;
     const count = n(s.count);
     const w = textWidth(`${s.theme}  ${count}`, 22) + 28;
     if (x + w > LEFT + TEXT_MAX + 20) break;

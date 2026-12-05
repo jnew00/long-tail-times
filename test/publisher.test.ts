@@ -4,7 +4,7 @@ import { build } from "../src/builder/edition.ts";
 import { validate } from "../src/builder/validate.ts";
 import { api } from "../src/collector/feed.ts";
 import { runOnce, type Deps, type Store } from "../src/publisher/job.ts";
-import { anchor, base58decode, base58encode, memoTransaction, signer, type Rpc } from "../src/publisher/solana.ts";
+import { anchor, base58decode, base58encode, findMemo, memoTransaction, signer, type Rpc } from "../src/publisher/solana.ts";
 import { DAY, fixture, loadBlocklist, memoryDb } from "./builder/support.ts";
 
 const bl = await loadBlocklist();
@@ -36,9 +36,13 @@ function memStore(): Store & { objects: Map<string, string> } {
 
 /** A Solana RPC that confirms whatever it is sent, and remembers each memo. */
 function fakeChain() {
-  const sent: { signature: string; memo: string }[] = [];
+  const sent: { signature: string; memo: string; payer: string }[] = [];
   const call: Rpc = async (method, params) => {
     if (method === "getSignaturesForAddress") return sent.map((s) => ({ signature: s.signature, memo: `[${s.memo.length}] ${s.memo}`, err: null }));
+    if (method === "getTransaction") {
+      const s = sent.find((x) => x.signature === params[0]);
+      return s ? { meta: { err: null }, transaction: { message: { accountKeys: [s.payer] } } } : null;
+    }
     if (method === "getLatestBlockhash") return { value: { blockhash: base58encode(new Uint8Array(32).fill(7)) } };
     if (method === "sendTransaction") {
       // wire: 1 + 64 signature bytes, then the message: 3 header bytes, 1 + 2 * 32 account
@@ -52,7 +56,7 @@ function fakeChain() {
         if (!(b & 0x80)) break;
       }
       const text = new TextDecoder().decode(wire.slice(at, at + len));
-      sent.push({ signature: base58encode(wire.slice(1, 65)), memo: text });
+      sent.push({ signature: base58encode(wire.slice(1, 65)), memo: text, payer: base58encode(wire.slice(69, 101)) });
       return sent.at(-1)!.signature;
     }
     if (method === "getSignatureStatuses") return { value: [{ err: null, confirmationStatus: "confirmed" }] };
@@ -179,15 +183,22 @@ describe("Solana memo", () => {
     expect(await crypto.subtle.verify({ name: "Ed25519" }, pub, new Uint8Array(base58decode(signature)), new Uint8Array(message))).toBe(true);
   });
 
-  it("uses the wallet's earlier memo instead of sending it again", async () => {
+  it("uses the wallet's earlier memo instead of sending it again, but not a copy someone else paid for", async () => {
     const s = await signer(await newKey());
     let sends = 0;
-    const call: Rpc = async (method) => {
-      if (method === "getSignaturesForAddress") return [{ signature: "earlier", memo: "[9] memo text", err: null }];
+    const call: Rpc = async (method, params) => {
+      if (method === "getSignaturesForAddress") {
+        return [{ signature: "planted", memo: "[9] memo text", err: null }, { signature: "earlier", memo: "[9] memo text", err: null }];
+      }
+      if (method === "getTransaction") {
+        return { meta: { err: null }, transaction: { message: { accountKeys: [params[0] === "earlier" ? s.address : "someone else", s.address] } } };
+      }
       if (method === "sendTransaction") sends++;
       throw new Error(method);
     };
     expect(await anchor(call, s, "memo text")).toBe("earlier");
     expect(sends).toBe(0);
+    const planted: Rpc = async (method, params) => (method === "getTransaction" ? { meta: { err: null }, transaction: { message: { accountKeys: ["someone else"] } } } : call(method, params));
+    expect(await findMemo(planted, s.address, "memo text")).toBeNull();
   });
 });
