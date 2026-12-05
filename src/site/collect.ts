@@ -114,8 +114,9 @@ export async function freeLeft(env: CollectEnv, db: Db, now = new Date()): Promi
 }
 
 // The paper's balance as last read, for the offer: read at most once a minute by each running
-// Worker, and whenever a mint is prepared. An unreadable balance counts as enough: the offer
-// then says free, and the mint, which reads the balance itself, decides.
+// Worker, within the RPC limit, and whenever a mint is prepared. A read that fails keeps the
+// last answer. Before any answer the balance counts as enough: the offer then says free, and
+// the mint, which reads the balance itself, decides.
 const BALANCE_FOR_MS = 60_000;
 const BALANCE_TIMEOUT_MS = 3_000;
 let balance: { at: number; lamports: number } | null = null;
@@ -127,15 +128,18 @@ export const forgetBalance = () => { balance = null; };
 export async function funded(env: CollectEnv, now = Date.now()): Promise<boolean> {
   if (!collecting(env)) return true;
   if (!balance || now - balance.at >= BALANCE_FOR_MS) {
-    let lamports = Infinity;
+    // Marked as read before the lookup, so requests that arrive during it use the last answer
+    // instead of each asking too.
+    balance = { at: now, lamports: balance?.lamports ?? Infinity };
     try {
-      const quick: typeof fetch = (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(BALANCE_TIMEOUT_MS) });
-      const r = (await rpc(env.SOLANA_RPC!, quick)("getBalance", [(await signer(env.COLLECT_SECRET_KEY!)).address, { commitment: "confirmed" }])) as { value?: unknown };
-      if (typeof r?.value === "number") lamports = r.value;
+      if (!env.COLLECT_RPC_LIMIT || (await env.COLLECT_RPC_LIMIT.limit({ key: "rpc" })).success) {
+        const quick: typeof fetch = (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(BALANCE_TIMEOUT_MS) });
+        const r = (await rpc(env.SOLANA_RPC!, quick)("getBalance", [(await signer(env.COLLECT_SECRET_KEY!)).address, { commitment: "confirmed" }])) as { value?: unknown };
+        if (typeof r?.value === "number") balance = { at: now, lamports: r.value };
+      }
     } catch {
-      // unreadable
+      // unreadable: the last answer stands
     }
-    balance = { at: now, lamports };
   }
   return balance.lamports >= PAYER_FLOOR_LAMPORTS;
 }

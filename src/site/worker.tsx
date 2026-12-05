@@ -193,8 +193,15 @@ async function action(c: { env: Env["Bindings"]; req: { param(k: string): string
   }
 }
 
+/** Whether the paper's wallet can pay, asked only when that changes the offer: an anchored
+ * edition with free copies left. */
+const canPay = async (env: CollectEnv, p: Published, left: number) => (left > 0 && p.signature ? funded(env) : true);
+
 app.get("/api/actions/collect/:date", (c) =>
-  action(c, async (p) => describe(p, new URL(c.req.url).origin, c.env, collecting(c.env) ? await freeLeft(c.env, c.env.DB) : 0, await funded(c.env))));
+  action(c, async (p) => {
+    const left = collecting(c.env) ? await freeLeft(c.env, c.env.DB) : 0;
+    return describe(p, new URL(c.req.url).origin, c.env, left, await canPay(c.env, p, left));
+  }));
 
 const MAX_BODY = 2048;
 
@@ -250,7 +257,7 @@ app.get("/edition/:date/collect", async (c) => {
   if (!p) return c.notFound();
   const origin = new URL(c.req.url).origin;
   const left = collecting(c.env) ? await freeLeft(c.env, c.env.DB) : 0;
-  const pays = await funded(c.env);
+  const pays = await canPay(c.env, p, left);
   c.header("Cache-Control", "no-store");
   return c.html(<CollectPage p={p} page={`${origin}/edition/${p.edition.edition_date}/collect`} image={cardUrl(c.req.url, p.edition.edition_date)}
     free={left > 0 && pays} action={describe(p, origin, c.env, left, pays)} />);

@@ -681,6 +681,9 @@ describe("collect this edition (R13)", () => {
     expect(unpaid.body.message).toMatch(/^The paper cannot pay for copies right now\. /);
     expect(decode(unpaid.body.transaction).keys[0]).toBe(READER);
     expect((await db.prepare("SELECT COUNT(*) AS n FROM collect_issues WHERE wallet = ?").bind(READER).first<{ n: number }>())!.n).toBe(0);
+    // A later read that fails keeps the last answer.
+    vi.stubGlobal("fetch", async () => { throw new TypeError("down"); });
+    expect(await (await import("../src/site/collect.ts")).funded(poor.env, Date.now() + 61_000)).toBe(false);
     const broken = await setup({ COLLECT_DAILY_CAP: "100/day" });
     expect(decode((await broken.post(READER)).body.transaction).keys[0]).toBe(READER); // a bad setting makes nothing free
     const limited = await setup();
