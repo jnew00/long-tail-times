@@ -45,10 +45,16 @@ export interface Variant {
  * No. 4 did not save it, so it is counted from the story's tokens. */
 export function storyPeak(s: Story): { hour: number; tokens: number } {
   if (s.busiest_hour) return s.busiest_hour;
-  const hours = new Array<number>(24).fill(0);
-  for (const t of s.tokens) hours[Number(t.launched_at.slice(11, 13))]++;
+  const hours = storyHourly(s);
   const tokens = Math.max(...hours);
   return { hour: hours.indexOf(tokens), tokens };
+}
+
+/** The story's launches per UTC hour, 24 counts from 00:00, from its tokens. */
+export function storyHourly(s: Story): number[] {
+  const hours = new Array<number>(24).fill(0);
+  for (const t of s.tokens) hours[Number(t.launched_at.slice(11, 13))]++;
+  return hours;
 }
 
 /** The names printed with a story on the front page. Editions before No. 4 did not save them;

@@ -239,6 +239,7 @@ The front page cover, in order:
 4. Wires: up to three news headlines for the lead story in columns of 335fr / 339fr / 326fr, divided by Rule Soft.
 5. Further stories: two columns filled top to bottom (`grid-auto-flow: column`, `--rows` set from the count), 50px column gap, a Rule Soft centre line.
    Each story, the lead included, has a context line under its headline: its three most common names in Cream with Steel counts (each name kept whole, the separator dot ending the line before), then "N in its busiest hour, HH:00–HH:00 UTC" in Steel with the time in Ice mono. The figures are those on the story page.
+   Each story is keyed to the dial: a row's top rule starts with a 48px, 3px segment in its spray colour (Signal Other for ranks 6 and below), and its busiest-hour line opens with an 18px needle (a small dial in the story colour, its needle at the spray's aim) and a 60px sparkline of the story's launches per hour, its busiest hour solid. A whole row is one link. Dial labels and leaders show at load; only the tracks animate.
 6. Tallies: four figures in a row (stories of 5 or more, share in any story, most copied name at 1.5x width, names left out).
 7. Footer: centred mono nav separated by "·", then fine print (backfill note, edition SHA-256).
 

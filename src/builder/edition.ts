@@ -268,14 +268,14 @@ export function busiestHour(times: Date[]): { hour: number; tokens: number } {
 }
 
 export const NAMES_RULE =
-  `a front-page story of more than one name prints its ${FRONT_NAMES} most common names with their counts; a name ` +
-  "with a death word is left out unless the story's news reports a death";
+  `a front-page story of more than one name prints its ${FRONT_NAMES} most common names with their counts, ` +
+  "leaving out any name with a death word";
 
 /** The names printed with a story on the front page (see NAMES_RULE). */
-export function frontNames(variants: Variant[], news: { title: string }[], blocklist: Blocklist): Variant[] {
+export function frontNames(variants: Variant[], blocklist: Blocklist): Variant[] {
   if (variants.length < 2) return [];
-  const death = reportsDeath(news, blocklist) ? null : deathWords(blocklist);
-  return variants.filter((v) => death === null || death.hit(v.example) === null).slice(0, FRONT_NAMES);
+  const death = deathWords(blocklist);
+  return variants.filter((v) => death.hit(v.example) === null).slice(0, FRONT_NAMES);
 }
 
 export function storyJson(
@@ -305,7 +305,7 @@ export function storyJson(
     previous: before === undefined ? null : { covers: earlier[0].covers, count: before },
     busiest_hour: busiestHour(s.tokens.map((t) => t.launched)),
     variants: s.variants,
-    names: frontNames(s.variants, news, blocklist),
+    names: frontNames(s.variants, blocklist),
     tokens: s.tokens.map((t) => ({
       mint: t.mint, name: t.name, symbol: t.symbol, launched_at: t.launched_at, dex: t.dex, pool: t.pool,
     })),

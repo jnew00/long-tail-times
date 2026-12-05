@@ -285,7 +285,7 @@ a.busiest:hover { background: rgb(255 210 58 / 0.12); }
    first; labels settle after. Hovering a label, or a story in the list, isolates its spray. */
 @media (prefers-reduced-motion: no-preference) {
   .dial .tracks path { stroke-dasharray: 320 320; animation: fire 1.1s cubic-bezier(0.16, 1, 0.3, 1) both; }
-  .dial .tracks circle, .dial .leader, .tag { animation: settle 0.5s cubic-bezier(0.16, 1, 0.3, 1) both; animation-delay: 0.85s; }
+  .dial .tracks circle { animation: settle 0.5s cubic-bezier(0.16, 1, 0.3, 1) both; animation-delay: 0.85s; }
   .dial .tracks[data-rank="1"] path { animation-delay: 0.05s; }
   .dial .tracks[data-rank="2"] path { animation-delay: 0.12s; }
   .dial .tracks[data-rank="3"] path { animation-delay: 0.18s; }
@@ -359,6 +359,19 @@ a.busiest:hover { background: rgb(255 210 58 / 0.12); }
 .context .names .c { color: var(--steel); }
 .context .peak { display: block; }
 .context .t { font: 400 13px var(--mono); color: var(--ice); }
+.context .needle, .context .spark { display: inline-block; height: 18px; vertical-align: -4px; margin-right: 6px; }
+.needle { width: 18px; }
+.needle circle { fill: color-mix(in srgb, var(--c) 22%, var(--vacuum)); stroke: var(--c); stroke-width: 1.5; }
+.needle line { stroke: var(--c); stroke-width: 2; stroke-linecap: round; }
+.needle .tip { fill: var(--c); stroke: none; }
+.spark { width: 60px; }
+.spark rect { fill: var(--c); opacity: 0.5; }
+.spark rect.peak { opacity: 1; }
+/* A story row is one link to its page, so a tap anywhere on it opens the story. */
+.stories li { position: relative; }
+.stories li::before { content: ""; display: block; width: 48px; height: 3px; margin: -3px 0 6px -4px; background: var(--c); }
+.stories h3 a::after { content: ""; position: absolute; inset: 0; }
+.stories .wire a { position: relative; z-index: 1; }
 .tally .context { margin-top: 8px; font-size: 15px; }
 
 /* Regulars and the follow-up */
@@ -398,12 +411,14 @@ a.busiest:hover { background: rgb(255 210 58 / 0.12); }
 .footer code { font: inherit; overflow-wrap: anywhere; }
 
 /* Verify: the edition data hashed in the browser against the memo on Solana */
+.verify[hidden] { display: none; }
 .verify { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 12px; margin: 10px 0 2px; font: 400 13px/1.4 var(--mono); }
 .verify button, .verify label {
   padding: 3px 12px; border: 1px solid var(--ice); border-radius: 0; background: none;
   font: inherit; color: var(--ice); cursor: pointer;
 }
 .verify button:hover, .verify label:hover, .verify label:focus-within { background: rgb(143 196 238 / 0.12); }
+.verify button:disabled, .verify label:has(:disabled) { opacity: 0.5; cursor: wait; }
 .verify input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .verify .out { flex: 1 1 100%; color: var(--steel); overflow-wrap: anywhere; }
 .verify .out p:first-child { color: var(--cream); }

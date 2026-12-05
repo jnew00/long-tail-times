@@ -175,7 +175,7 @@ describe("name context", () => {
   const figures = async (s: any, peak: { hour: number; tokens: number }, names: any[]) => {
     const front = (await get("/")).text;
     const page = (await get(`/edition/2026-12-04/story/${s.rank}`)).text;
-    const li = s.rank === 1 ? front.split('class="tally"')[1].split('class="key"')[0] : front.split(`data-rank="${s.rank}">`)[1].split("</li>")[0];
+    const li = s.rank === 1 ? front.split('class="tally"')[1].split('class="key"')[0] : front.split(`<li data-rank="${s.rank}" style=`)[1]?.split("</li>")[0] ?? front.split(`<li class="top" data-rank="${s.rank}" style=`)[1].split("</li>")[0];
     expect(li).toContain(`${peak.tokens} in its busiest hour, <span class="t">${hh(peak.hour)}–${hh(peak.hour + 1)} UTC</span>`);
     expect(page).toContain(`Its busiest hour, ${hh(peak.hour)} to ${hh(peak.hour + 1)} UTC, had ${peak.tokens} of them.`);
     expect(li.includes('class="names"')).toBe(names.length > 0);
@@ -256,16 +256,10 @@ describe("verify button", () => {
     expect(v.verdict(sha(BODY), v.memoOf(tx(BODY, "11111111111111111111111111111111")), ed).match).toBe(false);
   });
 
-  it("falls back to the next public RPC", async () => {
+  it("reads the transaction from a public RPC and reports a refusal", async () => {
     const v = await load();
-    const calls: string[] = [];
-    const fake = async (url: string) => {
-      calls.push(url);
-      if (calls.length === 1) return new Response("{}", { status: 403 });
-      return Response.json({ jsonrpc: "2.0", id: 1, result: realTx });
-    };
-    expect(await v.transaction("sig", fake)).toEqual(realTx);
-    expect(calls).toEqual(v.RPCS);
+    expect(await v.transaction("sig", async () => Response.json({ jsonrpc: "2.0", id: 1, result: realTx }))).toEqual(realTx);
+    await expect(v.transaction("sig", async () => Response.json({ error: { message: "Access forbidden" } }, { status: 403 }))).rejects.toThrow("Access forbidden");
   });
 
   it("puts the box on an anchored edition only", async () => {
@@ -275,5 +269,21 @@ describe("verify button", () => {
     text = (await get("/")).text;
     expect(text).toContain('data-number="2" data-date="2026-12-04" data-signature="sig2"');
     expect(text).toContain('<script type="module" src="/verify.js"></script>');
+  });
+});
+
+describe("dial key", () => {
+  it("gives each story row its spray's colour and direction, so it matches without hovering", async () => {
+    const { aims } = await import("../src/site/dial.tsx");
+    const front = (await get("/")).text;
+    const dirs = aims(edition.stories).map((a) => a.centre);
+    for (const s of edition.stories) {
+      const color = front.match(new RegExp(`<g class="tracks" data-rank="${s.rank}" stroke="([^"]+)"`))![1];
+      const row = s.rank === 1 ? front.split('class="tally"')[1] : front.split(`data-rank="${s.rank}" style=`)[1];
+      const [, c, x, y] = row.match(/<svg class="needle"[^>]*style="--c:([^"]+)"><circle[^>]*><\/circle><line x1="10" y1="10" x2="([\d.-]+)" y2="([\d.-]+)"/)!;
+      expect(c, `story ${s.rank}`).toBe(color);
+      const deg = (Math.atan2(Number(x) - 10, 10 - Number(y)) * 180) / Math.PI;
+      expect(Math.abs((((deg - dirs[s.rank - 1]) % 360) + 540) % 360 - 180), `story ${s.rank}`).toBeLessThan(2);
+    }
   });
 });

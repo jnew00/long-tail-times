@@ -4,7 +4,9 @@
 
 export const WALLET = "Ec1QPnz1LwWxy1RLVK1uffJgAYXa5hUoCDqtmbZNwv2C"; // the anchor wallet that pays every memo
 export const MEMO_PROGRAM = "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr";
-export const RPCS = ["https://solana-rpc.publicnode.com", "https://api.mainnet-beta.solana.com"];
+// Free public RPCs that answer browsers. api.mainnet-beta.solana.com refuses them (checked 5 Dec 2026).
+export const RPCS = ["https://solana-rpc.publicnode.com"];
+const RPC_TIMEOUT_MS = 15_000;
 
 /** Lowercase hex SHA-256 of some bytes. */
 export async function sha256Hex(bytes) {
@@ -48,6 +50,7 @@ export async function transaction(signature, doFetch = fetch) {
     try {
       const resp = await doFetch(url, {
         method: "POST",
+        signal: AbortSignal.timeout(RPC_TIMEOUT_MS), // also bounds reading the body
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           jsonrpc: "2.0", id: 1, method: "getTransaction",
@@ -71,16 +74,21 @@ function init(box) {
   const edition = { number: Number(box.dataset.number), date: box.dataset.date };
   const signature = box.dataset.signature;
   const out = box.querySelector("[data-out]");
+  const button = box.querySelector("[data-verify]");
+  const input = box.querySelector("[data-file]");
   let anchored = null;
   const say = (lines, state) => {
     out.replaceChildren(...lines.map((l) => Object.assign(document.createElement("p"), { textContent: l })));
     box.dataset.state = state ?? "";
   };
   const memo = async () => (anchored ??= memoOf(await transaction(signature)));
-  const check = async (bytes, what) => {
+  // One check at a time: both controls are off until it ends, so no result can replace a newer one.
+  const check = async (read, what) => {
+    button.disabled = input.disabled = true;
+    let hash = null;
     try {
       say([`Hashing ${what}…`], "busy");
-      const hash = await sha256Hex(bytes);
+      hash = await sha256Hex(await read());
       say([`${what[0].toUpperCase()}${what.slice(1)} hashes to ${short(hash)}. Reading the memo from Solana…`], "busy");
       const m = await memo();
       const v = verdict(hash, m, edition);
@@ -89,17 +97,22 @@ function init(box) {
       if (!v.match) lines.push(`Problem: ${v.problems.join("; ")}.`);
       say(lines, v.match ? "match" : "mismatch");
     } catch (e) {
-      say([`Could not finish: ${e instanceof Error ? e.message : String(e)}.`], "error");
+      const lines = [`Could not finish: ${e instanceof Error ? e.message : String(e)}.`];
+      if (hash) lines.push(`SHA-256 of ${what}: ${hash}`, `Compare it by eye with the memo at https://solscan.io/tx/${signature}`);
+      say(lines, "error");
+    } finally {
+      button.disabled = input.disabled = false;
     }
   };
-  box.querySelector("[data-verify]").addEventListener("click", async () => {
-    const resp = await fetch(`/edition/${edition.date}.json`, { cache: "no-store" }).catch(() => null);
-    if (!resp?.ok) return say(["Could not load the edition data."], "error");
-    await check(await resp.arrayBuffer(), "the edition data");
-  });
-  box.querySelector("[data-file]").addEventListener("change", async (ev) => {
-    const file = ev.target.files?.[0];
-    if (file) await check(await file.arrayBuffer(), `your copy (${file.name})`);
+  button.addEventListener("click", () => check(async () => {
+    const resp = await fetch(`/edition/${edition.date}.json`, { cache: "no-store" });
+    if (!resp.ok) throw new Error(`the edition data did not load (HTTP ${resp.status})`);
+    return resp.arrayBuffer();
+  }, "the edition data"));
+  input.addEventListener("change", () => {
+    const file = input.files?.[0];
+    input.value = ""; // picking the same file again starts a new check
+    if (file) check(() => file.arrayBuffer(), `your copy (${file.name})`);
   });
   box.hidden = false;
 }

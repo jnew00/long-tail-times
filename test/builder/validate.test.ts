@@ -94,10 +94,10 @@ describe("validate", () => {
     const hour = await problems((e) => { e.stories[0].busiest_hour = { hour: 0, tokens: 999 }; });
     expect(hour.some((x) => /story 1 .*busiest_hour .* != SQL/.test(x)), hour.join("\n")).toBe(true);
     const death = await problems((e) => {
-      const s = e.stories.find((x: any) => x.names.length && !x.news.length);
+      const s = e.stories.find((x: any) => x.names.length);
       s.variants[0].example = s.names[0].example = `RIP ${s.names[0].example}`;
     });
-    expect(death.some((x) => x.includes("front-page name has a death word")), death.join("\n")).toBe(true);
+    expect(death.some((x) => x.endsWith("a front-page name has a death word")), death.join("\n")).toBe(true);
   });
 
   it("blocks any altered or added value", async () => {

@@ -30,6 +30,8 @@ export const tokensPerTrack = (stories: Story[]) =>
 /** Stories drawn in their own colour and labelled on the dial, by rank. */
 export const SIGNALS = ["#FFD23A", "#C28BFF", "#35D0FF", "#57E389", "#FF9F43"];
 const OTHER = "#4F6880";
+/** A front-page story's colour on the dial, by rank. */
+export const storyColor = (rank: number) => SIGNALS[rank - 1] ?? OTHER;
 
 const f = (x: number) => Math.round(x * 10) / 10;
 const angle = (minute: number) => (minute / 1440) * 2 * Math.PI;
@@ -50,7 +52,7 @@ interface Aim { centre: number; half: number } // degrees
 
 /** Each spray's direction and width. The labelled stories, in rank order, move up to NUDGE_MAX off
  * their busiest hour when they would overlap an earlier spray by more than a third of the narrower. */
-function aims(stories: Story[]): Aim[] {
+export function aims(stories: Story[]): Aim[] {
   const lead = Math.max(1, stories[0]?.count ?? 1);
   const placed: Aim[] = [];
   return stories.map((s, i) => {

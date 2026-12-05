@@ -1,8 +1,8 @@
 import type { FC } from "hono/jsx";
-import { type ArchiveEntry, type Correction, type Edition, type News, type Published, type Story, frontNames, storyPeak } from "./data.ts";
+import { type ArchiveEntry, type Correction, type Edition, type News, type Published, type Story, frontNames, storyHourly, storyPeak } from "./data.ts";
 import { Footer, Layout, Masthead } from "./layout.tsx";
 import { Timeline } from "./timeline.tsx";
-import { Dial, SIGNALS, storyHours, tokensPerTrack } from "./dial.tsx";
+import { Dial, SIGNALS, aims, storyColor, storyHours, tokensPerTrack } from "./dial.tsx";
 import { dayMonth, duration, hm, hms, longDate, n, pct, shortDate, shortDuration } from "./format.ts";
 
 const NAMES_SHOWN = 12;
@@ -42,16 +42,51 @@ const label = (name: string | null, symbol: string | null) => `${name ?? "unname
 
 const hh = (h: number) => `${String(h).padStart(2, "0")}:00`;
 
-/** A front-page story's most common names and its busiest hour, the figures its page gives. */
-const Context: FC<{ s: Story }> = ({ s }) => {
+const f1 = (x: number) => Math.round(x * 10) / 10;
+
+/** The story's key to the dial: a small dial in its colour with a needle aimed like its spray. */
+const Needle: FC<{ color: string; deg: number }> = ({ color, deg }) => {
+  const a = (deg * Math.PI) / 180;
+  const [x, y] = [f1(10 + 7 * Math.sin(a)), f1(10 - 7 * Math.cos(a))];
+  return (
+    <svg class="needle" viewBox="0 0 20 20" aria-hidden="true" style={`--c:${color}`}>
+      <circle cx="10" cy="10" r="9" />
+      <line x1="10" y1="10" x2={x} y2={y} />
+      <circle class="tip" cx={x} cy={y} r="1.8" />
+    </svg>
+  );
+};
+
+/** The story's launches per UTC hour as 24 bars, its busiest hour drawn solid. */
+const Spark: FC<{ s: Story; color: string }> = ({ s, color }) => {
+  const hours = storyHourly(s);
+  const max = Math.max(1, ...hours);
+  const peak = storyPeak(s).hour;
+  return (
+    <svg class="spark" viewBox="0 0 96 16" preserveAspectRatio="none" aria-hidden="true" style={`--c:${color}`}>
+      {hours.map((c, i) => {
+        const h = c ? Math.max(1, f1((c / max) * 16)) : 0;
+        return <rect x={i * 4} y={f1(16 - h)} width="3" height={h} class={i === peak ? "peak" : undefined} />;
+      })}
+    </svg>
+  );
+};
+
+/** A front-page story's key to the dial, its most common names and its busiest hour, the
+ * figures its page gives. deg: where its spray points on the dial. */
+const Context: FC<{ s: Story; deg: number }> = ({ s, deg }) => {
   const names = frontNames(s);
   const peak = storyPeak(s);
+  const color = storyColor(s.rank);
   return (
     <p class="context">
       {names.length > 0 && (
         <span class="names">{names.map((v, i) => <>{i > 0 && "\u00a0· "}<span class="n">{v.example} <span class="c">{n(v.count)}</span></span></>)}</span>
       )}
-      <span class="peak">{n(peak.tokens)} in its busiest hour, <span class="t">{hh(peak.hour)}–{hh(peak.hour + 1)} UTC</span></span>
+      <span class="peak">
+        <Needle color={color} deg={deg} /><Spark s={s} color={color} />
+        {n(peak.tokens)} in its busiest hour, <span class="t">{hh(peak.hour)}–{hh(peak.hour + 1)} UTC</span>
+      </span>
     </p>
   );
 };
@@ -83,6 +118,7 @@ export const Front: FC<{ p: Published }> = ({ p }) => {
   const leftOut = e.filtered.blocklisted + (e.filtered.nsfw ?? 0) + e.filtered.unnamed;
   const hourly = num.hourly_utc;
   const perTrack = tokensPerTrack(e.stories);
+  const dirs = aims(e.stories).map((a) => a.centre);
   const f = e.followup;
   const rimNote = hourly ? "the red rim, all launches per hour" : `the red rim, tokens in these ${e.stories.length} stories per hour`;
   const dialLabel = `The day's stories as sprays of tracks from the centre, 00:00 at the top, each aimed at the story's busiest hour, one track per ${perTrack} tokens; ${rimNote}.`;
@@ -98,7 +134,7 @@ export const Front: FC<{ p: Published }> = ({ p }) => {
               ? <h2 class="lead-head"><a href={storyHref(p, lead)}>{lead.headline}</a></h2>
               : <h2 class="lead-head">No theme reached {e.method.min_story_tokens} tokens.</h2>}
             {lead && <Run s={lead} e={e} />}
-            {lead && <Context s={lead} />}
+            {lead && <Context s={lead} deg={dirs[0]} />}
             {hourly
               ? <a class="busiest" href="#hours">Busiest {hh(busy)}–{hh(busy + 1)} UTC</a>
               : <p class="busiest">Busiest {hh(busy)}–{hh(busy + 1)} UTC</p>}
@@ -121,10 +157,10 @@ export const Front: FC<{ p: Published }> = ({ p }) => {
         {rest.length > 0 && (
           <ol class="stories" start={2} style={`--rows:${Math.ceil(rest.length / 2)}`}>
             {rest.map((s, i) => (
-              <li class={i % Math.ceil(rest.length / 2) === 0 ? "top" : undefined} data-rank={s.rank}>
+              <li class={i % Math.ceil(rest.length / 2) === 0 ? "top" : undefined} data-rank={s.rank} style={`--c:${storyColor(s.rank)}`}>
                 <h3><a href={storyHref(p, s)}>{s.headline}</a></h3>
                 <Run s={s} e={e} />
-                <Context s={s} />
+                <Context s={s} deg={dirs[i + 1]} />
                 {s.news?.[0]
                   ? <Wire x={s.news[0]} theme={s.theme} small />
                   : s.window_minutes < BRIEF_MINUTES && <p class="span">{hm(s.first_launch)}–{hm(s.last_launch)} UTC</p>}
@@ -175,6 +211,9 @@ export const Front: FC<{ p: Published }> = ({ p }) => {
 
 export const StoryPage: FC<{ p: Published; s: Story }> = ({ p, s }) => {
   const e = p.edition;
+  // The first names, and every name the front page prints, so its counts can be found here.
+  const front = new Set(frontNames(s).map((v) => v.key));
+  const listed = s.variants.filter((v, i) => i < NAMES_SHOWN || front.has(v.key));
   return (
     <Layout title={`${s.headline} The Long Tail Times`} description={s.headline}>
       <Masthead p={p} compact note={e.regulars?.includes(s) ? "Regular" : `Story ${s.rank} of ${e.stories.length}`} />
@@ -184,8 +223,8 @@ export const StoryPage: FC<{ p: Published; s: Story }> = ({ p, s }) => {
         {s.variants.length > 1 && (
           <p class="spellings">
             {s.word ? "Names in this story: " : "Spellings: "}
-            {s.variants.slice(0, NAMES_SHOWN).map((v, i) => <>{i > 0 && " · "}{v.example} <span class="num">{n(v.count)}</span></>)}
-            {s.variants.length > NAMES_SHOWN && ` · and ${n(s.variants.length - NAMES_SHOWN)} more`}
+            {listed.map((v, i) => <>{i > 0 && " · "}{v.example} <span class="num">{n(v.count)}</span></>)}
+            {s.variants.length > listed.length && ` · and ${n(s.variants.length - listed.length)} more`}
           </p>
         )}
         {s.news && s.news.length > 0 && (

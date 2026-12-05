@@ -372,15 +372,13 @@ async function checkStories(conn: Db, day: db.Day, stories: unknown, full: Block
       p.push(`${label}: theme or a variant name fails the blocklist`);
     }
     // The front page's names: listed variants, at most FRONT_NAMES, most common first, and
-    // none with a death word unless a headline beside the story reports a death.
+    // none with a death word.
     const names = list(at(s, "names"));
     const variants = list(at(s, "variants"));
     if (names.length > FRONT_NAMES) p.push(`${label}: ${names.length} front-page names, more than ${FRONT_NAMES}`);
     if (names.some((v) => !variants.some((w) => eq(v, w)))) p.push(`${label}: a front-page name is not one of its names`);
     if (names.some((v, j) => j > 0 && at(v, "count") > at(names[j - 1], "count"))) p.push(`${label}: front-page names out of order`);
-    if (!reportsDeath(news.map((n) => ({ title: String(at(n, "title")) })), full) && names.some((v) => death.hit(at(v, "example")))) {
-      p.push(`${label}: a front-page name has a death word but no news headline reports a death`);
-    }
+    if (names.some((v) => death.hit(at(v, "example")))) p.push(`${label}: a front-page name has a death word`);
   }
   return p;
 }
