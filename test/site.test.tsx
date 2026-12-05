@@ -560,7 +560,7 @@ describe("collect this edition (R13)", () => {
     db.prepare("UPDATE editions SET signature = 'sig2' WHERE edition_number = 2").run();
     const rpcCalls: string[] = [];
     // The chain as settling reads it: its finalized height, and the signatures that landed or failed.
-    const chain = { height: 1000, blockhash: BLOCKHASH, landed: new Set<string>(), failed: new Set<string>() };
+    const chain = { height: 1000, blockhash: BLOCKHASH, lagging: false, landed: new Set<string>(), failed: new Set<string>() };
     vi.stubGlobal("fetch", async (_url: string, init: { body: string }) => {
       const { method } = JSON.parse(init.body);
       rpcCalls.push(method);
@@ -572,10 +572,10 @@ describe("collect this edition (R13)", () => {
       }
       if (method === "getBalance") return Response.json({ result: { value: lamports } });
       if (method === "getLatestBlockhash") return Response.json({ result: { value: { blockhash: chain.blockhash, lastValidBlockHeight: chain.height + 150 } } });
-      if (method === "getBlockHeight") return Response.json({ result: chain.height });
+      if (method === "getEpochInfo") return Response.json({ result: { absoluteSlot: chain.height + 9000, blockHeight: chain.height } });
       if (method === "getSignatureStatuses") {
         const { params: [signatures] } = JSON.parse(init.body);
-        return Response.json({ result: { value: signatures.map((g: string) => (chain.landed.has(g) ? { err: null } : chain.failed.has(g) ? { err: { InstructionError: [1, "Custom"] } } : null)) } });
+        return Response.json({ result: { context: { slot: chain.height + (chain.lagging ? 8999 : 9040) }, value: signatures.map((g: string) => (chain.landed.has(g) ? { err: null } : chain.failed.has(g) ? { err: { InstructionError: [1, "Custom"] } } : null)) } });
       }
       return Response.json({ error: { message: `${method} at https://rpc.test/?api-key=secret` } });
     });
@@ -722,14 +722,19 @@ describe("collect this edition (R13)", () => {
     // Its transaction can still land: it holds the day's one place.
     expect((await mint(OTHER, 60_000)).message).toMatch(/^Today's free copies are taken/);
     expect(await freeLeft(s.env, db, at(60_000))).toBe(0);
-    expect(s.rpcCalls).not.toContain("getBlockHeight"); // too young to ask about
+    expect(s.rpcCalls).not.toContain("getEpochInfo"); // too young to ask about
     // Time alone releases nothing: the chain has not passed its last valid height.
     expect(await freeLeft(s.env, db, at(LATER))).toBe(0);
     expect(await rows()).toEqual([{ wallet: READER, landed: null }]);
-    // Expired and never sent: the place is free again. Asked at most every SETTLE_EVERY_MS.
+    // Nor does an answer from a node behind the finalized slot, which may not have seen it land.
     s.chain.height += EXPIRE;
-    expect(await freeLeft(s.env, db, at(LATER + 1000))).toBe(0);
-    expect(await freeLeft(s.env, db, at(LATER + SETTLE_EVERY_MS))).toBe(1);
+    s.chain.lagging = true;
+    expect(await freeLeft(s.env, db, at(LATER + SETTLE_EVERY_MS))).toBe(0);
+    expect(await rows()).toEqual([{ wallet: READER, landed: null }]);
+    // Expired and never sent: the place is free again. Asked at most every SETTLE_EVERY_MS.
+    s.chain.lagging = false;
+    expect(await freeLeft(s.env, db, at(LATER + SETTLE_EVERY_MS + 1000))).toBe(0);
+    expect(await freeLeft(s.env, db, at(LATER + 2 * SETTLE_EVERY_MS))).toBe(1);
     expect(await rows()).toEqual([{ wallet: READER, landed: 0 }]);
     const second = await mint(OTHER, 2 * LATER);
     expect(second.message).toContain("pays the fees");
@@ -761,17 +766,20 @@ describe("collect this edition (R13)", () => {
     fresh();
     publish(BODY);
     const twice = await setup({ COLLECT_DAILY_CAP: "5" });
-    await mint(READER, 0, twice.env);
-    twice.chain.blockhash = OTHER; // a minute on, a newer blockhash: another transaction for the same copy
-    twice.chain.landed.add(signature(await mint(READER, 60_000, twice.env)));
-    twice.chain.failed.add(signature(await mint(OTHER, 60_000, twice.env)));
+    const first = await mint(READER, 0, twice.env);
+    // Asked again on the same blockhash: the same transaction, so no second reservation.
+    expect((await mint(READER, 60_000, twice.env)).transaction).toBe(first.transaction);
+    expect((await rows()).length).toBe(1);
+    twice.chain.blockhash = OTHER; // a newer blockhash: another transaction for the same copy
+    twice.chain.landed.add(signature(await mint(READER, 120_000, twice.env)));
+    twice.chain.failed.add(signature(await mint(OTHER, 120_000, twice.env)));
     twice.chain.height += EXPIRE;
-    expect(await freeLeft(twice.env, db, at(60_000 + LATER))).toBe(2); // not full, so the chain is not asked
+    expect(await freeLeft(twice.env, db, at(120_000 + LATER))).toBe(2); // not full, so the chain is not asked
     expect((await rows()).map((r) => r.landed)).toEqual([null, null, null]);
     const { settle } = await import("../src/site/collect.ts");
-    await settle(twice.env, db, at(60_000 + LATER));
+    await settle(twice.env, db, at(120_000 + LATER));
     expect((await rows()).map((r) => r.landed)).toEqual([0, 1, 0]);
-    expect(await freeLeft(twice.env, db, at(60_000 + LATER))).toBe(4);
+    expect(await freeLeft(twice.env, db, at(120_000 + LATER))).toBe(4);
   });
 
   it("refuses addresses nobody can sign for, its own accounts, held or blocked copies, and fails with the headers and no secrets", async () => {

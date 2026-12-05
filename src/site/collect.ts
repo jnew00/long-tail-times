@@ -113,21 +113,22 @@ export const SETTLE_AFTER_MS = 90_000;
 export const SETTLE_EVERY_MS = 15_000;
 const SETTLE_BATCH = 200; // getSignatureStatuses takes 256
 const SETTLE_TIMEOUT_MS = 3_000;
-let settling: Promise<void> | null = null;
 let settleTriedAt = -Infinity;
 
 /** Settle today's reservations whose transactions have expired, each by its own signature:
  * landed where the transaction succeeded, released where it failed or was never sent. A released
  * reservation no longer counts against the daily cap. `limited`: ask the RPC limit first.
- * Requests that arrive while one is settling wait for it. A failure settles nothing. */
-export function settle(env: CollectEnv, db: Db, now = new Date(), limited = true): Promise<void> {
-  if (settling) return settling;
+ * Only the time of the last try is shared between requests, set before any waiting, so
+ * requests that arrive together do not each ask. A failure settles nothing. */
+export async function settle(env: CollectEnv, db: Db, now = new Date(), limited = true): Promise<void> {
   const since = now.getTime() - settleTriedAt;
-  if (since >= 0 && since < SETTLE_EVERY_MS) return Promise.resolve();
-  settling = settleOnce(env, db, now, limited).catch(() => {
+  if (since >= 0 && since < SETTLE_EVERY_MS) return;
+  settleTriedAt = now.getTime();
+  try {
+    await settleOnce(env, db, now, limited);
+  } catch {
     // unreadable: the reservations stay as they are, counted
-  }).finally(() => { settling = null; });
-  return settling;
+  }
 }
 
 async function settleOnce(env: CollectEnv, db: Db, now: Date, limited: boolean): Promise<void> {
@@ -136,19 +137,22 @@ async function settleOnce(env: CollectEnv, db: Db, now: Date, limited: boolean):
     "WHERE landed IS NULL AND last_valid_height IS NOT NULL AND issued_at >= ? AND issued_at <= ? ORDER BY issued_at LIMIT ?",
   ).bind(dayOf(now), iso(new Date(now.getTime() - SETTLE_AFTER_MS)), SETTLE_BATCH).all<{ id: number; tx: string; last: number }>();
   if (!results.length) return;
-  settleTriedAt = now.getTime();
   if (limited && env.COLLECT_RPC_LIMIT && !(await env.COLLECT_RPC_LIMIT.limit({ key: "rpc" })).success) return;
   const quick: typeof fetch = (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(SETTLE_TIMEOUT_MS) });
   const call = rpc(env.SOLANA_RPC!, quick);
-  // The height first: a transaction that landed did so at or before its last valid height,
-  // which is finalized by now, so the statuses read after it show every one that landed.
-  const height = await call("getBlockHeight", [{ commitment: "finalized" }]);
-  if (typeof height !== "number") return;
+  // The finalized height first, with its slot: a transaction that landed did so at or before
+  // its last valid height, in a block before that slot.
+  const tip = (await call("getEpochInfo", [{ commitment: "finalized" }])) as { absoluteSlot?: unknown; blockHeight?: unknown };
+  if (typeof tip?.absoluteSlot !== "number" || typeof tip.blockHeight !== "number") return;
+  const height = tip.blockHeight;
   const expired = results.filter((r) => r.last < height);
   if (!expired.length) return;
   // The transaction's id is its first signature, the paper's as fee payer.
   const signatures = expired.map((r) => base58encode(Uint8Array.from(atob(r.tx), (c) => c.charCodeAt(0)).subarray(1, 65)));
-  const { value } = (await call("getSignatureStatuses", [signatures, { searchTransactionHistory: true }])) as { value?: ({ err: unknown } | null)[] };
+  const { context, value } = (await call("getSignatureStatuses", [signatures, { searchTransactionHistory: true }])) as
+    { context?: { slot?: unknown }; value?: ({ err: unknown } | null)[] };
+  // Answered by a node that has not reached that slot: an unseen signature proves nothing.
+  if (typeof context?.slot !== "number" || context.slot < tip.absoluteSlot) return;
   if (!Array.isArray(value) || value.length !== expired.length) return;
   const landed = expired.filter((_, i) => value[i] && value[i]!.err === null).map((r) => r.id);
   await db.prepare("UPDATE collect_issues SET landed = (rowid IN (SELECT value FROM json_each(?))) WHERE landed IS NULL AND rowid IN (SELECT value FROM json_each(?))")
@@ -178,7 +182,7 @@ const BALANCE_TIMEOUT_MS = 3_000;
 let balance: { at: number; lamports: number } | null = null;
 
 /** Forget the balance and the last settling (tests). */
-export const forgetState = () => { balance = null; settling = null; settleTriedAt = -Infinity; };
+export const forgetState = () => { balance = null; settleTriedAt = -Infinity; };
 
 /** Whether the paper's wallet can pay for a copy now. */
 export async function funded(env: CollectEnv, now = Date.now()): Promise<boolean> {
@@ -303,6 +307,10 @@ export async function mintTransaction(p: Published, account: unknown, origin: st
     return reply(await mint(reader), asset.address, false, "The paper cannot pay for copies right now.");
   }
   const tx = await mint(payer.address);
+  // The same signed transaction as one already reserved (the RPC gave the same blockhash): it
+  // can land once, so it is handed out again without a second reservation.
+  const same = await db.prepare("SELECT 1 AS n FROM collect_issues WHERE edition_date = ? AND wallet = ? AND tx = ? LIMIT 1").bind(date, reader, tx).first<{ n: number }>();
+  if (same) return reply(tx, asset.address, true);
   // The reservation, in one statement so two requests cannot both take the last place, and on
   // the clock at this moment so it counts against the day the signature is handed out. A
   // signed transaction leaves the Worker only if its row was written.
