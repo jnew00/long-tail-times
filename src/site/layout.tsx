@@ -59,7 +59,7 @@ export const Masthead: FC<{ p?: Published; compact?: boolean; note?: string; aro
     <header class={compact ? "masthead compact" : "masthead"}>
       <div class="mast">
         <p class="title"><a href="/">The Long Tail Times</a></p>
-        {!compact && <p class="motto">What the internet minted yesterday.</p>}
+        {!compact && <p class="motto">What the internet minted on Solana yesterday.</p>}
         <Ornament />
       </div>
       {e && (
