@@ -102,10 +102,12 @@ async function ensureCounts(d: Deps, day: db.Day, log: (l: string) => void): Pro
 }
 
 /** Word counts (R15) for published days that have none: days published before the table.
- * At most WORD_DAYS_PER_RUN a run, since each takes a pass over a day's tokens. */
+ * Each day is read with the is_nsfw checks saved by the time its edition was published, so its
+ * counts come from the tokens the edition kept. At most WORD_DAYS_PER_RUN a run, since each
+ * takes a pass over a day's tokens. */
 async function countWords(d: Deps, log: (l: string) => void): Promise<void> {
-  for (const covers of (await db.uncountedDays(d.db)).slice(0, WORD_DAYS_PER_RUN)) {
-    const a = analyse(await db.tokensForDay(d.db, covers), d.blocklist, await db.nsfwHidden(d.db));
+  for (const { covers, published_at } of (await db.uncountedDays(d.db)).slice(0, WORD_DAYS_PER_RUN)) {
+    const a = analyse(await db.tokensForDay(d.db, covers), d.blocklist, await db.nsfwHidden(d.db, published_at));
     const counts = wordCounts(a.kept, d.blocklist);
     const statements = db.wordCountStatements(d.db, covers, counts);
     if (statements.length) await d.db.batch(statements);

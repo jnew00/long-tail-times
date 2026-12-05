@@ -234,9 +234,12 @@ export function newsLinks(db: Db, day: Day): Promise<(NewsRow & { story_key: str
 /** A token's name and symbol as one string: the unit CoinGecko's is_nsfw flag applies to. */
 export const pairKey = (name: string | null, symbol: string | null) => `${name ?? ""}\u0000${symbol ?? ""}`;
 
-/** Name and symbol pairs that are not shown: flagged is_nsfw, or with no info to check. */
-export async function nsfwHidden(db: Db): Promise<Set<string>> {
-  const rows = await all<{ name: string; symbol: string }>(db, "SELECT name, symbol FROM nsfw_checks WHERE is_nsfw IS NOT 0");
+/** Name and symbol pairs that are not shown: flagged is_nsfw, or with no info to check. until:
+ * only the checks saved by then, as an edition published then was built with. */
+export async function nsfwHidden(db: Db, until?: string): Promise<Set<string>> {
+  const rows = until === undefined
+    ? await all<{ name: string; symbol: string }>(db, "SELECT name, symbol FROM nsfw_checks WHERE is_nsfw IS NOT 0")
+    : await all<{ name: string; symbol: string }>(db, "SELECT name, symbol FROM nsfw_checks WHERE is_nsfw IS NOT 0 AND checked_at <= ?", until);
   return new Set(rows.map((r) => pairKey(r.name, r.symbol)));
 }
 
@@ -288,9 +291,10 @@ const WORDS_PER_STATEMENT = 2000;
 
 /** The statements that save a day's word counts (R15), to batch with the edition row: a day has
  * about 12,000 words, so each statement takes a JSON object of word -> count, keeping a publish
- * run's queries few. */
+ * run's queries few. A day with no words saves the empty word, which no search asks for, so
+ * the day still reads as counted. */
 export function wordCountStatements(db: Db, day: Day, counts: Map<string, number>) {
-  const rows = [...counts];
+  const rows = counts.size ? [...counts] : [["", 0] as [string, number]];
   const statements = [];
   for (let i = 0; i < rows.length; i += WORDS_PER_STATEMENT) {
     const chunk = JSON.stringify(Object.fromEntries(rows.slice(i, i + WORDS_PER_STATEMENT)));
@@ -299,11 +303,10 @@ export function wordCountStatements(db: Db, day: Day, counts: Map<string, number
   return statements;
 }
 
-/** Published days with no word counts saved, oldest first. */
-export async function uncountedDays(db: Db): Promise<Day[]> {
-  const rows = await all<{ covers: Day }>(db,
-    "SELECT covers FROM editions e WHERE NOT EXISTS (SELECT 1 FROM word_counts w WHERE w.covers = e.covers) ORDER BY covers");
-  return rows.map((r) => r.covers);
+/** Published days with no word counts saved, oldest first, with when each was published. */
+export function uncountedDays(db: Db): Promise<{ covers: Day; published_at: string }[]> {
+  return all(db,
+    "SELECT covers, published_at FROM editions e WHERE NOT EXISTS (SELECT 1 FROM word_counts w WHERE w.covers = e.covers) ORDER BY covers");
 }
 
 /** story -> token count for one day's saved stories; empty when the day has none saved. */

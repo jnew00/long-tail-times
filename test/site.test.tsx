@@ -264,8 +264,11 @@ describe("search", () => {
     expect(rows[1]).toContain("1,912");
     expect((await get("/search?w=two%20words")).text).toContain("One word at a time.");
     const blocked = (await get("/search?w=Porn")).text;
-    expect(blocked).toContain("That word is not counted");
+    expect(blocked).toContain("That is not counted");
     expect(blocked.toLowerCase()).not.toContain("porn");
+    const phrase = (await get("/search?w=RIP%20Quantum")).text;
+    expect(phrase).toContain("That is not counted");
+    expect(phrase).not.toMatch(/RIP/i);
     expect((await get("/search")).text).toContain('<form class="search"');
     expect((await get("/")).text).toContain('<a href="/search">Search</a>');
   });

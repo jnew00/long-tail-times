@@ -252,11 +252,11 @@ app.get("/search", async (c) => {
   const q = (c.req.query("w") ?? "").slice(0, 100).trim();
   if (!q) return c.html(<Search />);
   const words = normalise(q).split(" ").filter(Boolean);
+  // Nothing the blocklist hits is printed back, not even in the search box.
+  if (notCounted(q) || words.some(notCounted)) return c.html(<Search note="That is not counted: it is on the paper's blocklist." />);
   if (words.length === 0) return c.html(<Search q={q} note="That has no letters or digits to count." />);
   if (words.length > 1) return c.html(<Search q={q} note="One word at a time." />);
   const [word] = words;
-  // A blocked word is not printed back, not even in the search box.
-  if (notCounted(word)) return c.html(<Search note="That word is not counted: it is on the paper's blocklist." />);
   if (Array.from(word).length > MAX_WORD_CHARS) return c.html(<Search q={q} note={`Words over ${MAX_WORD_CHARS} letters are not counted.`} />);
   return c.html(<Search q={q} word={word} days={await wordDays(c.env.DB, word)} />);
 });

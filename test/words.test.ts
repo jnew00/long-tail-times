@@ -44,12 +44,17 @@ describe("word_counts", () => {
     await expect(conn.prepare("UPDATE word_counts SET count = 0 WHERE word = ?").bind(word).run()).rejects.toThrow(/fixed/);
   });
 
+  it("marks a day with no words as counted", async () => {
+    await conn.batch(db.wordCountStatements(conn, DAY, new Map()));
+    expect(await conn.prepare("SELECT word, count FROM word_counts").all()).toMatchObject({ results: [{ word: "", count: 0 }] });
+  });
+
   it("lists published days with no counts", async () => {
     const row = (covers: string, n: number) => conn.prepare("INSERT INTO editions (covers, edition_date, edition_number, lead, sha256, signature, published_at) VALUES (?,?,?,NULL,?,NULL,?)")
       .bind(covers, db.addDays(covers, 1), n, "0".repeat(64), "2026-12-04T00:20:00Z").run();
     await row("2026-12-02", 1);
     await row(DAY, 2);
     await conn.batch(db.wordCountStatements(conn, "2026-12-02", new Map([["cat", 3]])));
-    expect(await db.uncountedDays(conn)).toEqual([DAY]);
+    expect(await db.uncountedDays(conn)).toEqual([{ covers: DAY, published_at: "2026-12-04T00:20:00Z" }]);
   });
 });
