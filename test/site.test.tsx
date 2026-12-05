@@ -224,3 +224,56 @@ describe("news beside a story", () => {
     expect(front).toContain(`2m after the first ${s.theme} token`);
   });
 });
+
+describe("verify button", () => {
+  const load = () => import(new URL("../public/verify.js", import.meta.url).href);
+  const realTx = JSON.parse(read("./fixtures/memo-tx-no3.json"));
+
+  it("reads the memo of a real anchor transaction and matches No. 3's published hash", async () => {
+    const v = await load();
+    const m = v.memoOf(realTx);
+    expect(m).toMatchObject({ payer: v.WALLET, ok: true });
+    const hash = "254e33515052411e6feea9ec99ee43a964afbd52097764f11e8077507824b218";
+    expect(v.verdict(hash, m, { number: 3, date: "2026-12-05" })).toEqual({ match: true, memoHash: hash, problems: [] });
+    expect(v.verdict(hash, m, { number: 2, date: "2026-12-04" }).match).toBe(false);
+  });
+
+  it("shows a mismatch for an altered copy of the edition data, or a memo from another wallet", async () => {
+    const v = await load();
+    const tx = (body: string, payer = v.WALLET) => structuredClone({
+      ...realTx,
+      transaction: { ...realTx.transaction, message: { ...realTx.transaction.message,
+        accountKeys: [{ ...realTx.transaction.message.accountKeys[0], pubkey: payer }, ...realTx.transaction.message.accountKeys.slice(1)],
+        instructions: [{ ...realTx.transaction.message.instructions[0], parsed: `The Long Tail Times No. 2, 2026-12-04, sha256:${sha(body)}` }] } },
+    });
+    const ed = { number: 2, date: "2026-12-04" };
+    const bytes = (s: string) => new TextEncoder().encode(s);
+    expect(await v.sha256Hex(bytes(BODY))).toBe(sha(BODY));
+    expect(v.verdict(await v.sha256Hex(bytes(BODY)), v.memoOf(tx(BODY)), ed).match).toBe(true);
+    const altered = BODY.replace(`"tokens_seen": ${edition.numbers.tokens_seen}`, `"tokens_seen": ${edition.numbers.tokens_seen + 1}`);
+    expect(altered).not.toBe(BODY);
+    expect(v.verdict(await v.sha256Hex(bytes(altered)), v.memoOf(tx(BODY)), ed)).toMatchObject({ match: false, problems: ["the hashes differ"] });
+    expect(v.verdict(sha(BODY), v.memoOf(tx(BODY, "11111111111111111111111111111111")), ed).match).toBe(false);
+  });
+
+  it("falls back to the next public RPC", async () => {
+    const v = await load();
+    const calls: string[] = [];
+    const fake = async (url: string) => {
+      calls.push(url);
+      if (calls.length === 1) return new Response("{}", { status: 403 });
+      return Response.json({ jsonrpc: "2.0", id: 1, result: realTx });
+    };
+    expect(await v.transaction("sig", fake)).toEqual(realTx);
+    expect(calls).toEqual(v.RPCS);
+  });
+
+  it("puts the box on an anchored edition only", async () => {
+    let text = (await get("/")).text;
+    expect(text).not.toContain("data-anchor");
+    db.exec("UPDATE editions SET signature = 'sig2' WHERE edition_number = 2");
+    text = (await get("/")).text;
+    expect(text).toContain('data-number="2" data-date="2026-12-04" data-signature="sig2"');
+    expect(text).toContain('<script type="module" src="/verify.js"></script>');
+  });
+});

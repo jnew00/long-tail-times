@@ -53,7 +53,7 @@ P0 is what gets submitted. The collector is the one piece that cannot start late
 | R18 | Day-over-day comparison: each story shows its theme's count on the previous day and a "day N" label when the theme has been a story on consecutive days. A theme that has been a story four days running moves to a "regulars" strip. Ranking stays by token count (R3). Themes are matched across days by normalised name, not display name | P1 | The validator recomputes every earlier-day count from the database | **Built and deployed 5 Dec; first printed in No. 4.** Story counts are saved at publish (migration 0007). The regulars strip shows the 6 largest |
 | R19 | Headline window as a burst: WINDOW becomes the shortest span that holds half of the story's tokens, in place of first launch to last. The template wording changes to match, for example "N tokens named for THEME launched, half within WINDOW." On editions No. 1 to 3 this span runs from 26 minutes to 10 hours 46 minutes, where most current windows read about 23 hours | P1 | The validator recomputes the span from the story's launch times | **Built and deployed 5 Dec; first printed in No. 4.** Template: "N tokens named for THEME launched, half within WINDOW." |
 | R20 | Name context: each front-page story shows its most common name variants and the count in its busiest hour | P1 | Figures equal those on the story page | **Built 5 Dec; first printed in No. 4.** Up to 3 names; a name with a death word is left out unless the story's news reports a death. The validator re-counts each story's busiest hour in SQL (schema 5). No. 1 to 3 show their first three names and an hour counted from their tokens. The regulars strip has no context line |
-| R21 | Verify button: the page hashes the edition data in the browser and shows whether it equals the hash in the Solana memo | P1 | An altered copy of the edition data shows a mismatch | Not started |
+| R21 | Verify button: the page hashes the edition data in the browser and shows whether it equals the hash in the Solana memo | P1 | An altered copy of the edition data shows a mismatch | **Built 5 Dec.** In the footer of every anchored edition page: "Verify this edition" hashes the served JSON, "Check a copy" hashes a file the reader picks. The memo is read from publicnode (api.mainnet-beta refuses browsers), and must be paid by the anchor wallet, name the edition and carry the hash. Checked in a browser against No. 3's real memo: match, and an altered copy shows a mismatch |
 | R22 | Dial keyed to the story list: a colour chip on each story row, dial labels visible at load, an hour sparkline per story, and the same link by tap on phones | P1 | Each story can be matched to its spray without hovering | Not started |
 | R23 | Inner pages: the archive as a grid of each day's dial, the story page opening on its timeline, and previous and next edition links | P1 | Any edition is reachable from any other in one step per day | Not started |
 
@@ -64,7 +64,7 @@ P0 is what gets submitted. The collector is the one piece that cannot start late
 3. R19, the burst window in the headline. Done 5 Dec.
 4. R20, name context on the front page. Done 5 Dec.
 5. R14, searched versus minted.
-6. R21, the verify button.
+6. R21, the verify button. Done 5 Dec.
 7. R12, the share card. It ranks low for concept but first for reach.
 8. R22, the dial keyed to the story list.
 9. R23, inner pages.

@@ -397,6 +397,18 @@ a.busiest:hover { background: rgb(255 210 58 / 0.12); }
 .footer .fine { margin-top: 2px; font: 400 11.5px/1.5 var(--mono); color: #6E7F92; }
 .footer code { font: inherit; overflow-wrap: anywhere; }
 
+/* Verify: the edition data hashed in the browser against the memo on Solana */
+.verify { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 12px; margin: 10px 0 2px; font: 400 13px/1.4 var(--mono); }
+.verify button, .verify label {
+  padding: 3px 12px; border: 1px solid var(--ice); border-radius: 0; background: none;
+  font: inherit; color: var(--ice); cursor: pointer;
+}
+.verify button:hover, .verify label:hover, .verify label:focus-within { background: rgb(143 196 238 / 0.12); }
+.verify input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.verify .out { flex: 1 1 100%; color: var(--steel); overflow-wrap: anywhere; }
+.verify .out p:first-child { color: var(--cream); }
+.verify[data-state="match"] .out p:first-child, .verify[data-state="mismatch"] .out p:first-child { font-weight: 500; font-size: 15px; }
+
 .fine { font-size: 0.85rem; color: var(--steel); }
 
 /* Story page */

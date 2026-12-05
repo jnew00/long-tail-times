@@ -78,6 +78,16 @@ export const Footer: FC<{ p?: Published }> = ({ p }) => {
         </p>
       )}
       {p && <p class="fine hash">Edition SHA-256 <code>{p.sha256}</code></p>}
+      {p?.signature && (
+        <>
+          <div class="verify" data-anchor="" data-number={p.edition.edition_number} data-date={p.edition.edition_date} data-signature={p.signature} hidden>
+            <button type="button" data-verify="">Verify this edition</button>
+            <label>Check a copy<input type="file" accept=".json,application/json" data-file="" /></label>
+            <div class="out" data-out="" role="status" aria-live="polite"></div>
+          </div>
+          <script type="module" src="/verify.js"></script>
+        </>
+      )}
     </footer>
   );
 };
