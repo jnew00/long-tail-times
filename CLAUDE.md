@@ -41,7 +41,7 @@ sell depth, wallet).
 - Every number must trace to a query on the database. Never invent data.
 - "Data by Coingecko API" appears on every page.
 - The collector Worker (`long-tail-times-collector`) runs unattended and writes
-  to D1 `long-tail-times`: new pools every 2 minutes, the news feed at :15 and
+  to D1 `long-tail-times`: new pools every 5 minutes, the news feed at :15 and
   :45. Propose collector changes and schema changes to Jason first. Never write
   to `polls` from anything but the pools poll: the builder reads its latest
   `started_at` to decide that a day is complete.

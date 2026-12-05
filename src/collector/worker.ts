@@ -1,4 +1,4 @@
-/** The collector Worker: a new-pools poll every two minutes, a news poll every 30 minutes. */
+/** The collector Worker: a new-pools poll every five minutes, a news poll every 30 minutes. */
 import type { Db } from "../db/types.ts";
 import { api } from "./feed.ts";
 import { pollNews } from "./news.ts";

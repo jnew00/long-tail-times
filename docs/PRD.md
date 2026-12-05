@@ -155,7 +155,7 @@ The whole paper is built from one feed: Solana's new pools, with the base token'
 
 ### Call budget
 
-Roughly 1,500 to 3,000 calls a day for collection, depending on launch volume, plus a few hundred for token info and follow-ups. Keep this project under 60,000 of the key's 500,000 monthly calls.
+Collection cannot go below about 2,500 calls a day: the feed gives 20 pools a page and a day has about 50,000. Polling every 5 minutes (from 5 Dec) adds about one page a poll to find where the last poll stopped, so collection is about 3,000 calls a day. `is_nsfw` adds about 750 a day (one call per name and symbol that could be shown; there is no batch call) and the news feed about 200. That is about 4,000 a day, or 120,000 of the key's 500,000 monthly calls. Polling every 2 minutes, until 5 Dec, cost about 800 more a day.
 
 ## Architecture, stack and Solana integration
 
