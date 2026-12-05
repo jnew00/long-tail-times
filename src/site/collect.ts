@@ -106,11 +106,48 @@ export function dailyCap(env: CollectEnv): number | null {
 
 const dayOf = (t: Date) => `${iso(t).slice(0, 10)}T00:00:00Z`;
 
-/** The free copies left today, across all editions. */
+// A reservation is settled once its transaction can no longer land. A blockhash lasts about
+// 150 slots, a minute or so; this leaves room on top.
+export const SETTLE_AFTER_MS = 180_000;
+const SETTLE_BATCH = 100; // getMultipleAccounts's most
+const SETTLE_TIMEOUT_MS = 3_000;
+
+/** Settle today's reservations whose transactions have expired: landed where the copy exists
+ * onchain, released where it does not, or where a later reservation is for the same copy (one
+ * copy can land once, and the later row carries it). A released reservation no longer counts
+ * against the daily cap. `limited`: ask the RPC limit first. A failure settles nothing. */
+export async function settle(env: CollectEnv, db: Db, now = new Date(), limited = true): Promise<void> {
+  try {
+    const { results } = await db.prepare(
+      "SELECT c.rowid AS id, c.asset, EXISTS (SELECT 1 FROM collect_issues n WHERE n.asset = c.asset AND n.rowid > c.rowid) AS later " +
+      "FROM collect_issues c WHERE c.landed IS NULL AND c.issued_at >= ? AND c.issued_at <= ? ORDER BY c.issued_at LIMIT ?",
+    ).bind(dayOf(now), iso(new Date(now.getTime() - SETTLE_AFTER_MS)), SETTLE_BATCH).all<{ id: number; asset: string; later: number }>();
+    if (!results.length) return;
+    if (limited && env.COLLECT_RPC_LIMIT && !(await env.COLLECT_RPC_LIMIT.limit({ key: "rpc" })).success) return;
+    const quick: typeof fetch = (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(SETTLE_TIMEOUT_MS) });
+    const { value } = (await rpc(env.SOLANA_RPC!, quick)("getMultipleAccounts", [results.map((r) => r.asset), { encoding: "base64", commitment: "confirmed", dataSlice: { offset: 0, length: 0 } }])) as
+      { value?: ({ owner: string } | null)[] };
+    if (!Array.isArray(value) || value.length !== results.length) return;
+    const landed = results.filter((r, i) => !r.later && value[i]?.owner === CORE_PROGRAM).map((r) => r.id);
+    await db.prepare("UPDATE collect_issues SET landed = (rowid IN (SELECT value FROM json_each(?))) WHERE landed IS NULL AND rowid IN (SELECT value FROM json_each(?))")
+      .bind(JSON.stringify(landed), JSON.stringify(results.map((r) => r.id))).run();
+  } catch {
+    // unreadable: the reservations stay as they are, counted
+  }
+}
+
+/** The free copies left today, across all editions. When none seem left, expired reservations
+ * are settled first, so one that was never sent does not hold its place for the day. */
 export async function freeLeft(env: CollectEnv, db: Db, now = new Date()): Promise<number> {
   const cap = dailyCap(env) ?? 0;
-  const issued = await db.prepare("SELECT COUNT(*) AS n FROM collect_issues WHERE issued_at >= ?").bind(dayOf(now)).first<{ n: number }>();
-  return Math.max(0, cap - (issued?.n ?? 0));
+  const left = async () => {
+    const issued = await db.prepare("SELECT COUNT(*) AS n FROM collect_issues WHERE issued_at >= ? AND landed IS NOT 0").bind(dayOf(now)).first<{ n: number }>();
+    return Math.max(0, cap - (issued?.n ?? 0));
+  };
+  const n = await left();
+  if (n > 0 || cap === 0) return n;
+  await settle(env, db, now);
+  return left();
 }
 
 // The paper's balance as last read, for the offer: read at most once a minute by each running
@@ -203,12 +240,16 @@ export async function mintTransaction(p: Published, account: unknown, origin: st
     .bind(date, reader, liveSince(clock())).first<{ tx: string; asset: string }>();
   if (live) return reply(live.tx, live.asset, true);
 
-  const count = async (sql: string, ...args: string[]) => (await db.prepare(sql).bind(...args).first<{ n: number }>())?.n ?? 0;
-  const free = (await count("SELECT COUNT(*) AS n FROM collect_issues WHERE issued_at >= ?", dayOf(clock()))) < cap &&
-    (await count("SELECT COUNT(*) AS n FROM collect_issues WHERE requester = ?", await requesterOf(ip, dayOf(clock())))) < PER_REQUESTER;
   if (env.COLLECT_RPC_LIMIT && !(await env.COLLECT_RPC_LIMIT.limit({ key: "rpc" })).success) {
     throw new Refused("The paper is busy. Try again in a minute.");
   }
+  // Reservations that were never sent stop counting against the day. They still count against
+  // their requester, so a requester who never sends gets three, not three at a time.
+  const count = async (sql: string, ...args: string[]) => (await db.prepare(sql).bind(...args).first<{ n: number }>())?.n ?? 0;
+  const taken = () => count("SELECT COUNT(*) AS n FROM collect_issues WHERE issued_at >= ? AND landed IS NOT 0", dayOf(clock()));
+  if (cap > 0 && (await taken()) >= cap) await settle(env, db, clock(), false);
+  const free = (await taken()) < cap &&
+    (await count("SELECT COUNT(*) AS n FROM collect_issues WHERE requester = ?", await requesterOf(ip, dayOf(clock())))) < PER_REQUESTER;
 
   // Already collected: a Core asset at any address this copy can have, or was issued at before
   // (the payer may have changed). Otherwise the first of its addresses with no account. The
@@ -250,7 +291,7 @@ export async function mintTransaction(p: Published, account: unknown, origin: st
   const requester = await requesterOf(ip, dayOf(at));
   const r = await db.prepare(
     "INSERT INTO collect_issues (edition_date, wallet, asset, requester, issued_at, tx) SELECT ?,?,?,?,?,? " +
-    "WHERE (SELECT COUNT(*) FROM collect_issues WHERE issued_at >= ?) < ? " +
+    "WHERE (SELECT COUNT(*) FROM collect_issues WHERE issued_at >= ? AND landed IS NOT 0) < ? " +
     "AND (SELECT COUNT(*) FROM collect_issues WHERE requester = ?) < ? " +
     "AND NOT EXISTS (SELECT 1 FROM collect_issues WHERE edition_date = ? AND wallet = ? AND issued_at > ?)",
   ).bind(date, reader, asset.address, requester, iso(at), tx, dayOf(at), cap, requester, PER_REQUESTER, date, reader, liveSince(at)).run();
