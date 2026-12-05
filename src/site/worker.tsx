@@ -31,12 +31,15 @@ async function cachedImage(
   type: string, draw: () => Promise<string | Uint8Array | null>,
 ): Promise<Response | null> {
   const cache = (globalThis as { caches?: { default: EdgeCache } }).caches?.default ?? null;
-  const hit = await cache?.match(c.req.raw);
+  // Keyed on the path alone, so a query string cannot make the Worker draw the image again.
+  const url = new URL(c.req.raw.url);
+  const key = new Request(url.origin + url.pathname);
+  const hit = await cache?.match(key);
   if (hit) return hit;
   const body = await draw();
   if (body === null) return null;
   const resp = new Response(body, { headers: { "Content-Type": type, "Cache-Control": DAYLONG } });
-  if (cache) c.executionCtx.waitUntil(cache.put(c.req.raw, resp.clone()));
+  if (cache) c.executionCtx.waitUntil(cache.put(key, resp.clone()));
   return resp;
 }
 
