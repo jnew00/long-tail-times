@@ -227,39 +227,46 @@ describe("news beside a story", () => {
 
 describe("verify button", () => {
   const load = () => import(new URL("../public/verify.js", import.meta.url).href);
-  const realTx = JSON.parse(read("./fixtures/memo-tx-no3.json"));
+  const realTx = JSON.parse(read("./fixtures/memo-tx-no3-base64.json"));
+  const SIG = "5HMTsQ9yLQJexNAz2gju5eynTR5i8QMoWLYxYGvuhGuBdVFrbh5qVdUVsfG8HioVfTLUBFV9YCYAgAtEEKMeWWtE";
+  const HASH = "254e33515052411e6feea9ec99ee43a964afbd52097764f11e8077507824b218";
+  const NO3 = { number: 3, date: "2026-12-05" };
+  /** The real transaction with one byte of its memo changed, so its signature no longer checks. */
+  const tampered = () => {
+    const wire = Buffer.from(realTx.transaction[0], "base64");
+    const at = wire.indexOf(Buffer.from(`sha256:${HASH}`)) + 7;
+    wire[at] = "3".charCodeAt(0);
+    return { ...realTx, transaction: [wire.toString("base64"), "base64"] };
+  };
 
-  it("reads the memo of a real anchor transaction and matches No. 3's published hash", async () => {
+  it("checks the anchor wallet's signature on No. 3's real memo and matches its published hash", async () => {
     const v = await load();
-    const m = v.memoOf(realTx);
-    expect(m).toMatchObject({ payer: v.WALLET, ok: true });
-    const hash = "254e33515052411e6feea9ec99ee43a964afbd52097764f11e8077507824b218";
-    expect(v.verdict(hash, m, { number: 3, date: "2026-12-05" })).toEqual({ match: true, memoHash: hash, problems: [] });
-    expect(v.verdict(hash, m, { number: 2, date: "2026-12-04" }).match).toBe(false);
+    const a = await v.anchorOf(realTx, SIG);
+    expect(a).toMatchObject({ payer: v.WALLET, asked: true, signed: true, ok: true, memo: `The Long Tail Times No. 3, 2026-12-05, sha256:${HASH}` });
+    expect(v.verdict(HASH, a, NO3, [`[110] ${a.memo}`])).toEqual({ match: true, problems: [] });
+    expect(v.verdict(HASH, a, { number: 2, date: "2026-12-04" }).match).toBe(false);
   });
 
-  it("shows a mismatch for an altered copy of the edition data, or a memo from another wallet", async () => {
+  it("shows a mismatch for an altered copy, a forged memo, another transaction or a second memo", async () => {
     const v = await load();
-    const tx = (body: string, payer = v.WALLET) => structuredClone({
-      ...realTx,
-      transaction: { ...realTx.transaction, message: { ...realTx.transaction.message,
-        accountKeys: [{ ...realTx.transaction.message.accountKeys[0], pubkey: payer }, ...realTx.transaction.message.accountKeys.slice(1)],
-        instructions: [{ ...realTx.transaction.message.instructions[0], parsed: `The Long Tail Times No. 2, 2026-12-04, sha256:${sha(body)}` }] } },
-    });
-    const ed = { number: 2, date: "2026-12-04" };
-    const bytes = (s: string) => new TextEncoder().encode(s);
-    expect(await v.sha256Hex(bytes(BODY))).toBe(sha(BODY));
-    expect(v.verdict(await v.sha256Hex(bytes(BODY)), v.memoOf(tx(BODY)), ed).match).toBe(true);
-    const altered = BODY.replace(`"tokens_seen": ${edition.numbers.tokens_seen}`, `"tokens_seen": ${edition.numbers.tokens_seen + 1}`);
-    expect(altered).not.toBe(BODY);
-    expect(v.verdict(await v.sha256Hex(bytes(altered)), v.memoOf(tx(BODY)), ed)).toMatchObject({ match: false, problems: ["the hashes differ"] });
-    expect(v.verdict(sha(BODY), v.memoOf(tx(BODY, "11111111111111111111111111111111")), ed).match).toBe(false);
+    const a = await v.anchorOf(realTx, SIG);
+    const altered = await v.sha256Hex(new TextEncoder().encode(BODY.replace('"tokens_seen": ', '"tokens_seen": 1')));
+    expect(v.verdict(altered, a, NO3)).toEqual({ match: false, problems: ["the hashes differ"] });
+    const forged = await v.anchorOf(tampered(), SIG);
+    expect(forged.signed).toBe(false);
+    expect(v.verdict(forged.memo.slice(-64), forged, NO3).problems).toEqual(["the transaction's signature does not check"]);
+    expect(v.verdict(HASH, await v.anchorOf(realTx, "1111"), NO3).problems).toEqual(["the RPC returned a different transaction"]);
+    const second = `[110] The Long Tail Times No. 3, 2026-12-05, sha256:${"0".repeat(64)}`;
+    expect(v.verdict(HASH, a, NO3, [second, `[110] ${a.memo}`]).problems).toEqual(["the anchor wallet wrote another memo for No. 3 with a different hash"]);
   });
 
-  it("reads the transaction from a public RPC and reports a refusal", async () => {
+  it("asks the next public RPC when one has no such transaction or refuses", async () => {
     const v = await load();
-    expect(await v.transaction("sig", async () => Response.json({ jsonrpc: "2.0", id: 1, result: realTx }))).toEqual(realTx);
-    await expect(v.transaction("sig", async () => Response.json({ error: { message: "Access forbidden" } }, { status: 403 }))).rejects.toThrow("Access forbidden");
+    const answers = [Response.json({ jsonrpc: "2.0", id: 1, result: null }), Response.json({ jsonrpc: "2.0", id: 1, result: realTx })];
+    const urls: string[] = [];
+    expect(await v.transaction(SIG, async (url: string) => (urls.push(url), answers.shift()!))).toEqual(realTx);
+    expect(urls).toEqual(v.RPCS);
+    await expect(v.transaction(SIG, async () => Response.json({ error: { message: "Access forbidden" } }, { status: 403 }))).rejects.toThrow("Access forbidden");
   });
 
   it("puts the box on an anchored edition only", async () => {
@@ -285,5 +292,31 @@ describe("dial key", () => {
       const deg = (Math.atan2(Number(x) - 10, 10 - Number(y)) * 180) / Math.PI;
       expect(Math.abs((((deg - dirs[s.rank - 1]) % 360) + 540) % 360 - 180), `story ${s.rank}`).toBeLessThan(2);
     }
+  });
+});
+
+describe("inner pages", () => {
+  it("links each edition to the one before and after, so any edition is a step per day from any other", async () => {
+    const older = (await get("/edition/2026-12-03")).text;
+    expect(older).not.toContain('rel="prev"');
+    expect(older).toContain('rel="next" href="/edition/2026-12-04"');
+    const newer = (await get("/")).text;
+    expect(newer).toContain('rel="prev" href="/edition/2026-12-03"');
+    expect(newer).not.toContain('rel="next"');
+    expect((await get("/edition/2026-12-04/story/1")).text).toContain('rel="prev" href="/edition/2026-12-03"');
+  });
+
+  it("shows each edition's dial in the archive, and the story page opens on its timeline", async () => {
+    const archive = (await get("/archive")).text;
+    for (const d of ["2026-12-03", "2026-12-04"]) expect(archive).toContain(`<img src="/edition/${d}/dial.svg"`);
+    const svg = await get("/edition/2026-12-04/dial.svg");
+    expect(svg.status).toBe(200);
+    expect(svg.type).toContain("image/svg+xml");
+    expect(svg.text).toMatch(/^<svg xmlns="http:\/\/www.w3.org\/2000\/svg"/);
+    expect(svg.text).not.toMatch(/<text|<a /);
+    expect((await get("/edition/2026-11-01/dial.svg")).status).toBe(404);
+    const story = (await get("/edition/2026-12-04/story/1")).text;
+    expect(story.indexOf('class="timeline"')).toBeGreaterThan(story.indexOf("<h1>"));
+    expect(story.indexOf('class="timeline"')).toBeLessThan(story.indexOf('class="summary"'));
   });
 });

@@ -260,6 +260,36 @@ export const Dial: FC<{ stories: Story[]; hourly: number[]; href: (s: Story) => 
   );
 };
 
+/** The day's dial alone as a standalone SVG for the archive: chamber, rim and sprays, drawn as
+ * on the front page but without labels or hour figures. Colours are attributes, since an image
+ * does not see the page's stylesheet. */
+export const MiniDial: FC<{ stories: Story[]; hourly: number[] }> = ({ stories, hourly }) => {
+  const step = tokensPerTrack(stories);
+  const lead = Math.max(1, stories[0]?.count ?? 1);
+  const dirs = aims(stories);
+  const max = Math.max(1, ...hourly);
+  const R = R_RIM + RIM + 6;
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox={`${CX - R} ${CY - R} ${2 * R} ${2 * R}`} width="240" height="240">
+      <circle cx={CX} cy={CY} r={R_RING} fill="#0B1824" />
+      <g fill="none" stroke="#24394F" stroke-width="1">
+        {[60, 120, 180].map((r) => <circle cx={CX} cy={CY} r={r} />)}
+      </g>
+      <circle cx={CX} cy={CY} r={R_RING} fill="none" stroke="#3A5A7A" stroke-width="2.5" stroke-dasharray="16 7" />
+      <g fill="#FF4D4D">
+        {hourly.map((c, i) => <path d={rimBar(i, c, max)} opacity={c === max ? "1" : "0.82"} />)}
+      </g>
+      {stories.map((s, i) => ({ s, i, color: SIGNALS[i] ?? OTHER })).reverse().map(({ s, i, color }) => (
+        <g stroke={color} fill="none" stroke-linecap="round" opacity={SIGNALS.includes(color) ? undefined : "0.4"}>
+          {tracks(s, dirs[i], step, 0.62 + 0.38 * Math.sqrt(s.count / lead)).map((t) => (
+            <path d={t.d} stroke-width={t.w} stroke-opacity={t.o} />
+          ))}
+        </g>
+      ))}
+    </svg>
+  );
+};
+
 /** Tokens per UTC hour across the given stories: the rim for editions published before the
  * day's hourly counts were recorded. */
 export function storyHours(stories: Story[]): number[] {

@@ -1,5 +1,5 @@
 import type { FC } from "hono/jsx";
-import { type ArchiveEntry, type Correction, type Edition, type News, type Published, type Story, frontNames, storyHourly, storyPeak } from "./data.ts";
+import { type ArchiveEntry, type Around, type Correction, type Edition, type News, type Published, type Story, frontNames, storyHourly, storyPeak } from "./data.ts";
 import { Footer, Layout, Masthead } from "./layout.tsx";
 import { Timeline } from "./timeline.tsx";
 import { Dial, SIGNALS, aims, storyColor, storyHours, tokensPerTrack } from "./dial.tsx";
@@ -110,7 +110,7 @@ const Wire: FC<{ x: News; theme: string; small?: boolean }> = ({ x, theme, small
 /** Stories that launched within a few hours show their times. */
 const BRIEF_MINUTES = 6 * 60;
 
-export const Front: FC<{ p: Published }> = ({ p }) => {
+export const Front: FC<{ p: Published; around?: Around }> = ({ p, around }) => {
   const e = p.edition;
   const [lead, ...rest] = e.stories;
   const num = e.numbers;
@@ -124,7 +124,7 @@ export const Front: FC<{ p: Published }> = ({ p }) => {
   const dialLabel = `The day's stories as sprays of tracks from the centre, 00:00 at the top, each aimed at the story's busiest hour, one track per ${perTrack} tokens; ${rimNote}.`;
   return (
     <Layout title={`The Long Tail Times, No. ${e.edition_number}`} description={lead?.headline}>
-      <Masthead p={p} />
+      <Masthead p={p} around={around} />
       <main class="front">
         <section class="event">
           <div class="tally">
@@ -209,16 +209,20 @@ export const Front: FC<{ p: Published }> = ({ p }) => {
   );
 };
 
-export const StoryPage: FC<{ p: Published; s: Story }> = ({ p, s }) => {
+export const StoryPage: FC<{ p: Published; s: Story; around?: Around }> = ({ p, s, around }) => {
   const e = p.edition;
   // The first names, and every name the front page prints, so its counts can be found here.
   const front = new Set(frontNames(s).map((v) => v.key));
   const listed = s.variants.filter((v, i) => i < NAMES_SHOWN || front.has(v.key));
   return (
     <Layout title={`${s.headline} The Long Tail Times`} description={s.headline}>
-      <Masthead p={p} compact note={e.regulars?.includes(s) ? "Regular" : `Story ${s.rank} of ${e.stories.length}`} />
+      <Masthead p={p} compact around={around} note={e.regulars?.includes(s) ? "Regular" : `Story ${s.rank} of ${e.stories.length}`} />
       <main class="story" style={`--c:${SIGNALS[s.rank - 1] ?? "var(--steel)"}`}>
         <h1>{s.headline}</h1>
+        <Timeline
+          times={s.tokens.map((t) => t.launched_at)}
+          marks={(s.news ?? []).map((x) => ({ at: x.posted_at, label: `${x.source ?? "news"}: ${x.title}` }))}
+        />
         <p class="summary">{summary(s, e)}</p>
         {s.variants.length > 1 && (
           <p class="spellings">
@@ -244,10 +248,6 @@ export const StoryPage: FC<{ p: Published; s: Story }> = ({ p, s }) => {
             </p>
           </section>
         )}
-        <Timeline
-          times={s.tokens.map((t) => t.launched_at)}
-          marks={(s.news ?? []).map((x) => ({ at: x.posted_at, label: `${x.source ?? "news"}: ${x.title}` }))}
-        />
         <table class="tokens">
           <caption>All {n(s.tokens.length)} tokens, in launch order</caption>
           <thead>
@@ -278,13 +278,16 @@ export const StoryPage: FC<{ p: Published; s: Story }> = ({ p, s }) => {
 export const Archive: FC<{ entries: ArchiveEntry[] }> = ({ entries }) => (
   <Layout title="Archive · The Long Tail Times">
     <Masthead compact />
-    <main class="prose">
+    <main class="prose archive-page">
       <h1>Archive</h1>
       {entries.length ? (
         <ol class="archive">
           {entries.map((a) => (
             <li>
-              <a href={`/edition/${a.edition_date}`}>No. {a.edition_number}, {longDate(a.edition_date)}</a>
+              <a href={`/edition/${a.edition_date}`}>
+                <img src={`/edition/${a.edition_date}/dial.svg`} alt={`The dial of No. ${a.edition_number}`} width="240" height="240" loading="lazy" />
+                <span class="no">No. {a.edition_number}, {longDate(a.edition_date)}</span>
+              </a>
               {a.lead && <p>{a.lead}</p>}
             </li>
           ))}

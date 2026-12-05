@@ -1,6 +1,6 @@
 import type { Child, FC } from "hono/jsx";
 import { raw } from "hono/html";
-import type { Published } from "./data.ts";
+import type { Around, Published } from "./data.ts";
 import { dayMonth, hm, longDate, shortDate } from "./format.ts";
 
 export const ATTRIBUTION = "Data by Coingecko API";
@@ -38,8 +38,9 @@ const Ornament: FC = () => (
   </svg>
 );
 
-/** note: shown before the covered day on the right of the dateline, as "Story 5 of 9". */
-export const Masthead: FC<{ p?: Published; compact?: boolean; note?: string }> = ({ p, compact, note }) => {
+/** note: shown before the covered day on the right of the dateline, as "Story 5 of 9".
+ * around: the editions either side, linked from the dateline. */
+export const Masthead: FC<{ p?: Published; compact?: boolean; note?: string; around?: Around }> = ({ p, compact, note, around }) => {
   const e = p?.edition;
   return (
     <header class={compact ? "masthead compact" : "masthead"}>
@@ -50,7 +51,11 @@ export const Masthead: FC<{ p?: Published; compact?: boolean; note?: string }> =
       </div>
       {e && (
         <div class="dateline">
-          <a href={`/edition/${e.edition_date}`}>Edition No.{e.edition_number} · {longDate(e.edition_date)}</a>
+          <span class="issue">
+            {around?.prev && <a class="step" rel="prev" href={`/edition/${around.prev.edition_date}`} title={`No. ${around.prev.edition_number}, ${longDate(around.prev.edition_date)}`}>‹ No.{around.prev.edition_number}</a>}
+            <a href={`/edition/${e.edition_date}`}>Edition No.{e.edition_number} · {longDate(e.edition_date)}</a>
+            {around?.next && <a class="step" rel="next" href={`/edition/${around.next.edition_date}`} title={`No. ${around.next.edition_number}, ${longDate(around.next.edition_date)}`}>No.{around.next.edition_number} ›</a>}
+          </span>
           <span>{note && `${note} · `}Launches of {dayMonth(e.covers)} · UTC</span>
         </div>
       )}

@@ -1,0 +1,41 @@
+{
+ "blockTime": 1796429671,
+ "meta": {
+  "computeUnitsConsumed": 40509,
+  "costUnits": 41580,
+  "err": null,
+  "fee": 5000,
+  "innerInstructions": [],
+  "loadedAddresses": {
+   "readonly": [],
+   "writable": []
+  },
+  "logMessages": [
+   "Program MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr invoke [1]",
+   "Program log: Memo (len 110): \"The Long Tail Times No. 3, 2026-12-05, sha256:254e33515052411e6feea9ec99ee43a964afbd52097764f11e8077507824b218\"",
+   "Program MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr consumed 40509 of 200000 compute units",
+   "Program MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr success"
+  ],
+  "postBalances": [
+   9985000,
+   523015236
+  ],
+  "postTokenBalances": [],
+  "preBalances": [
+   9990000,
+   523015236
+  ],
+  "preTokenBalances": [],
+  "rewards": [],
+  "status": {
+   "Ok": null
+  }
+ },
+ "slot": 477571200,
+ "transaction": [
+  "AdYrh8JpdVrkYlvzZ/Rz9tjvdsiHu0Fob7bwvcEVF4uezC0tBuTmKAM4CVG6yeh2I74BrQo/CKn9jwq/jZq28wcBAAECyh+24yo7ETzJu5rJ+EMU3wAS1iBHjRLRzQaKLcGn4PkFSlNamSkhBk0k6HFg2jh8fDW13bySu4HkH6hAQQVEjb6wAhMD6+DuygZgBW71ILxlMD+gxCK3qG0knF2zzxNjAQEAblRoZSBMb25nIFRhaWwgVGltZXMgTm8uIDMsIDIwMjYtMTItMDUsIHNoYTI1NjoyNTRlMzM1MTUwNTI0MTFlNmZlZWE5ZWM5OWVlNDNhOTY0YWZiZDUyMDk3NzY0ZjExZTgwNzc1MDc4MjRiMjE4",
+  "base64"
+ ],
+ "transactionIndex": 323,
+ "version": "legacy"
+}

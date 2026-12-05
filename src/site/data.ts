@@ -183,6 +183,21 @@ export interface ArchiveEntry {
   lead: string | null;
 }
 
+/** The editions published either side of this one, by date. */
+export interface Around {
+  prev: ArchiveEntry | null;
+  next: ArchiveEntry | null;
+}
+
+export async function around(db: Db, editionDate: string): Promise<Around> {
+  const one = (sql: string) => db.prepare(`SELECT edition_date, edition_number, lead FROM editions ${sql} LIMIT 1`).bind(editionDate).first<ArchiveEntry>();
+  const [prev, next] = await Promise.all([
+    one("WHERE edition_date < ? ORDER BY edition_date DESC"),
+    one("WHERE edition_date > ? ORDER BY edition_date ASC"),
+  ]);
+  return { prev: prev ?? null, next: next ?? null };
+}
+
 export async function archive(db: Db): Promise<ArchiveEntry[]> {
   const { results } = await db.prepare(
     "SELECT edition_date, edition_number, lead FROM editions ORDER BY covers DESC",

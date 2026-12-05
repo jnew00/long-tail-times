@@ -480,10 +480,16 @@ table { border-collapse: collapse; width: 100%; }
 .facts dd { margin: 0; overflow-wrap: anywhere; }
 .dex { max-width: 24em; font-size: 0.95rem; }
 .dex td { border-bottom: 1px solid var(--rule); padding: 0.25rem 0; }
-.archive { list-style: none; padding: 0; }
-.archive li { border-bottom: 1px solid var(--rule); padding: 0.8rem 0; }
-.archive li a { font: 400 15px var(--mono); color: var(--ice); text-decoration: none; }
-.archive li p { margin: 0.25rem 0 0; font: 600 1.2rem/1.25 var(--text); }
+/* The archive: each day's dial, newest first */
+.prose.archive-page { max-width: none; }
+.archive { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 28px 32px; }
+.archive li { border-top: 1px solid var(--rule); padding: 12px 0 0; }
+.archive li a { display: block; font: 400 15px var(--mono); color: var(--ice); text-decoration: none; }
+.archive li img { display: block; width: 100%; max-width: 240px; height: auto; aspect-ratio: 1; margin: 0 auto 10px; }
+.archive li a:hover img { outline: 1px solid var(--ice); outline-offset: 4px; }
+.archive li p { margin: 0.35rem 0 0; font: 600 1.1rem/1.25 var(--text); color: var(--cream); }
+.dateline .issue { display: flex; gap: 14px; align-items: baseline; }
+.dateline .step { color: var(--ice); }
 .corrections { padding-left: 1.2rem; }
 main.story, main.prose { min-height: 60vh; padding-bottom: 2.5rem; }
 

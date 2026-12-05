@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Blocklist } from "../../src/builder/blocklist.ts";
-import { type Analysis, type Edition, NotReady, build, busiestHour, frontNames } from "../../src/builder/edition.ts";
+import { type Analysis, type Edition, NotReady, build, busiestHour, frontNames, frontPage } from "../../src/builder/edition.ts";
 import { validate } from "../../src/builder/validate.ts";
 import { DAY, type TestDb, fileDb, loadBlocklist, memoryDb } from "./support.ts";
 
@@ -153,6 +153,14 @@ describe("edition", () => {
     expect((await validate(d, bad, bl)).some((p) => p.includes("from the saved counts"))).toBe(true);
     vi.useRealTimers();
     d.close();
+  });
+
+  it("a death-word theme never stands in the regulars strip, which prints no headlines", () => {
+    const story = (theme: string, word: string) => ({ theme, word, root_key: word });
+    const earlier = [1, 2, 3].map((i) => ({ covers: `2026-12-0${5 - i}`, counts: new Map([["ripbob", 9], ["bob", 9]]) }));
+    const links = new Map([["ripbob", [{ url: "u", title: "Bob dies at 90", source_name: null, posted_at: "2026-12-05T01:00:00Z" }]]]);
+    const { front, regulars } = frontPage([story("RIP Bob", "ripbob"), story("Bob", "bob")], 9, bl, links, earlier);
+    expect([front, regulars.map((s) => s.theme)]).toEqual([[], ["Bob"]]);
   });
 
   it("each story's busiest hour is the earlier on a tie, and its front-page names leave out death words", () => {

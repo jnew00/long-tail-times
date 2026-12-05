@@ -164,7 +164,8 @@ export const DEATH_RULE =
 
 /** The front page: the top stories whose name prints as a theme, split into the list and the
  * regulars ranked among them (see COMPARE_RULE). A story whose name has a death word appears
- * only beside a chosen headline that itself reports a death. */
+ * only beside a chosen headline that itself reports a death, so never in the regulars strip,
+ * which prints no headlines. */
 export function frontPage<T extends { theme: string | null; root_key: string; word: string | null }>(
   stories: T[], keep: number, blocklist: Blocklist, links: Map<string, db.NewsRow[]>, earlier: Earlier[] = [],
 ): { front: T[]; regulars: T[] } {
@@ -175,7 +176,7 @@ export function frontPage<T extends { theme: string | null; root_key: string; wo
     if (front.length >= keep) break;
     if (!s.theme || !(death.hit(s.theme) === null || reportsDeath(links.get(s.root_key) ?? [], blocklist))) continue;
     if (daysRunning(storyId(s), earlier) < REGULAR_DAYS) front.push(s);
-    else if (regulars.length < REGULARS_SHOWN) regulars.push(s);
+    else if (regulars.length < REGULARS_SHOWN && death.hit(s.theme) === null) regulars.push(s);
   }
   return { front, regulars };
 }

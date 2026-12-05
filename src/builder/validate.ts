@@ -157,6 +157,8 @@ export async function validate(
     p.push(...(await checkCompared(conn, day, at(edition, "compared"), stories, regulars)));
     p.push(...(await checkFollowup(conn, day, at(edition, "followup"))));
     if (requireNsfw) p.push(...(await checkNsfw(conn, [...stories, ...regulars])));
+    // The regulars strip prints no headlines, so no theme with a death word may stand in it.
+    for (const s of regulars) if (deathWords(blocklist).hit(at(s, "theme"))) p.push(`regular ${repr(at(s, "theme"))} has a death word`);
   } catch (e) {
     if (e instanceof Malformed) p.push(`malformed story: ${e.message}`);
     else if (e instanceof TypeError) p.push(`malformed story: TypeError(${repr(e.message)})`);
