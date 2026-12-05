@@ -284,6 +284,28 @@ export async function imageChecks(db: Db, mints: string[]): Promise<Map<string, 
   return out;
 }
 
+const WORDS_PER_STATEMENT = 2000;
+
+/** The statements that save a day's word counts (R15), to batch with the edition row: a day has
+ * about 12,000 words, so each statement takes a JSON object of word -> count, keeping a publish
+ * run's queries few. */
+export function wordCountStatements(db: Db, day: Day, counts: Map<string, number>) {
+  const rows = [...counts];
+  const statements = [];
+  for (let i = 0; i < rows.length; i += WORDS_PER_STATEMENT) {
+    const chunk = JSON.stringify(Object.fromEntries(rows.slice(i, i + WORDS_PER_STATEMENT)));
+    statements.push(db.prepare("INSERT OR IGNORE INTO word_counts (covers, word, count) SELECT ?, key, value FROM json_each(?)").bind(day, chunk));
+  }
+  return statements;
+}
+
+/** Published days with no word counts saved, oldest first. */
+export async function uncountedDays(db: Db): Promise<Day[]> {
+  const rows = await all<{ covers: Day }>(db,
+    "SELECT covers FROM editions e WHERE NOT EXISTS (SELECT 1 FROM word_counts w WHERE w.covers = e.covers) ORDER BY covers");
+  return rows.map((r) => r.covers);
+}
+
 /** story -> token count for one day's saved stories; empty when the day has none saved. */
 export async function storyCounts(db: Db, day: Day): Promise<Map<string, number>> {
   const rows = await all<{ story: string; count: number }>(db, "SELECT story, count FROM story_counts WHERE covers = ?", day);

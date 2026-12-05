@@ -219,6 +219,24 @@ export async function archive(db: Db): Promise<ArchiveEntry[]> {
   return results;
 }
 
+/** A word's count on one published day (R15); null when that day's words are not counted yet. */
+export interface WordDay {
+  covers: string;
+  edition_date: string;
+  edition_number: number;
+  count: number | null;
+}
+
+export async function wordDays(db: Db, word: string): Promise<WordDay[]> {
+  const { results } = await db.prepare(
+    "SELECT e.covers, e.edition_date, e.edition_number, " +
+    "(SELECT w.count FROM word_counts w WHERE w.covers = e.covers AND w.word = ?) AS count, " +
+    "EXISTS (SELECT 1 FROM word_counts w WHERE w.covers = e.covers) AS counted " +
+    "FROM editions e ORDER BY e.covers",
+  ).bind(word).all<WordDay & { counted: number }>();
+  return results.map(({ counted, ...r }) => ({ ...r, count: counted ? (r.count ?? 0) : null }));
+}
+
 export interface Correction {
   edition_date: string;
   what: string;

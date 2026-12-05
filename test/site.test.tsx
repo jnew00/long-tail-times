@@ -249,6 +249,28 @@ describe("image strip", () => {
   });
 });
 
+describe("search", () => {
+  it("shows a word's count on each published day, and prints no blocked word back", async () => {
+    db.exec(read("../migrations/0012_word_counts.sql"));
+    db.prepare("INSERT INTO word_counts VALUES ('2026-12-03', 'quantum', 1912), ('2026-12-03', 'cat', 7)").run();
+    const { status, text } = await get("/search?w=Quantum%20Coin");
+    expect(status).toBe(200);
+    expect(text).toContain("Tokens with “quantum” in their name");
+    // No. 1 (2 Dec) has no counts saved yet; No. 2 (3 Dec) has.
+    const rows = text.split("<tbody>")[1].split("</tbody>")[0].split("<tr>").slice(1);
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toContain(">No. 1<");
+    expect(rows[0]).toContain("not counted yet");
+    expect(rows[1]).toContain("1,912");
+    expect((await get("/search?w=two%20words")).text).toContain("One word at a time.");
+    const blocked = (await get("/search?w=Porn")).text;
+    expect(blocked).toContain("That word is not counted");
+    expect(blocked.toLowerCase()).not.toContain("porn");
+    expect((await get("/search")).text).toContain('<form class="search"');
+    expect((await get("/")).text).toContain('<a href="/search">Search</a>');
+  });
+});
+
 describe("verify button", () => {
   const load = () => import(new URL("../public/verify.js", import.meta.url).href);
   const realTx = JSON.parse(read("./fixtures/memo-tx-no3-base64.json"));

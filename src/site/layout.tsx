@@ -82,6 +82,7 @@ export const Footer: FC<{ p?: Published }> = ({ p }) => {
     <footer class="footer">
       <nav aria-label="The Long Tail Times">
         <a href="/archive">Archive</a>
+        <a href="/search">Search</a>
         <a href="/method">Method</a>
         <a href="/corrections">Corrections</a>
         {p && <a href={`/edition/${p.edition.edition_date}.json`}>Edition data</a>}

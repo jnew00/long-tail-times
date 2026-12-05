@@ -1,11 +1,13 @@
 /** The Long Tail Times site: pages rendered from published editions in D1. */
 import { Hono } from "hono";
 import type { Db } from "../db/types.ts";
-import { allStories, archive, around, byDate, corrections, latest, type Published, type Store } from "./data.ts";
+import { allStories, archive, around, byDate, corrections, latest, wordDays, type Published, type Store } from "./data.ts";
+import { notCounted } from "./death.ts";
+import { MAX_WORD_CHARS, normalise } from "../builder/normalise.ts";
 import { cardSvg } from "./card.tsx";
 import { ACTION_HEADERS, Refused, collecting, dailyCap, describe, freeLeft, metadata, mintTransaction, type CollectEnv } from "./collect.ts";
 import { MiniDial, storyHours } from "./dial.tsx";
-import { Archive, CollectPage, Corrections, Front, Method, NotFound, StoryPage } from "./pages.tsx";
+import { Archive, CollectPage, Corrections, Front, Method, NotFound, Search, StoryPage } from "./pages.tsx";
 
 type Env = { Bindings: { DB: Db; EDITIONS: Store } & CollectEnv };
 
@@ -242,6 +244,21 @@ app.get("/collection.json", (c) => {
 app.get("/archive", async (c) => {
   c.header("Cache-Control", SHORT);
   return c.html(<Archive entries={await archive(c.env.DB)} />);
+});
+
+/** R15: a word's count in token names on each published day, from the saved word counts. */
+app.get("/search", async (c) => {
+  c.header("Cache-Control", SHORT);
+  const q = (c.req.query("w") ?? "").slice(0, 100).trim();
+  if (!q) return c.html(<Search />);
+  const words = normalise(q).split(" ").filter(Boolean);
+  if (words.length === 0) return c.html(<Search q={q} note="That has no letters or digits to count." />);
+  if (words.length > 1) return c.html(<Search q={q} note="One word at a time." />);
+  const [word] = words;
+  // A blocked word is not printed back, not even in the search box.
+  if (notCounted(word)) return c.html(<Search note="That word is not counted: it is on the paper's blocklist." />);
+  if (Array.from(word).length > MAX_WORD_CHARS) return c.html(<Search q={q} note={`Words over ${MAX_WORD_CHARS} letters are not counted.`} />);
+  return c.html(<Search q={q} word={word} days={await wordDays(c.env.DB, word)} />);
 });
 
 app.get("/method", async (c) => {

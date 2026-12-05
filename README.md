@@ -25,7 +25,9 @@ Three Cloudflare Workers share one D1 database:
   validates it, stores the edition JSON in R2 and its index row in D1, and writes the edition's
   SHA-256 to Solana. The first edition, No. 1, covers 2 Dec 2026.
 - **Site** (`src/site/`, Hono): renders the front page, story pages, archive, method and
-  corrections from stored editions only. No page calls an API while a reader waits.
+  corrections from stored editions only, and a search that counts, for any word, the tokens
+  that used it in their name on each published day (counts saved at publish). No page calls an
+  API while a reader waits.
 
 The builder (`src/builder/`) lowercases each name and strips accents, punctuation, emoji, and
 the words coin, token and official. Names that then match exactly, or differ by one typing

@@ -201,6 +201,27 @@ describe("publish job", () => {
     d.close();
   });
 
+  it("saves the day's word counts with its edition, and counts the words of a day published before them", async () => {
+    const { d, deps: dp } = await deps();
+    expect(await runOnce(dp)).toBe("published No. 2 (2026-12-03)");
+    const saved = async (covers: string) => (await d.prepare("SELECT COUNT(*) AS n FROM word_counts WHERE covers = ?").bind(covers).first<{ n: number }>())!.n;
+    const glova = async () => (await d.prepare("SELECT count FROM word_counts WHERE covers = ? AND word = 'glova'").bind("2026-12-03").first<{ count: number }>())?.count;
+    expect(await saved("2026-12-03")).toBeGreaterThan(0);
+    expect(await glova()).toBeGreaterThanOrEqual(6);
+    d.close();
+
+    // A day published before the table: the next run counts it.
+    const later = await deps();
+    await later.d.prepare("INSERT INTO editions (covers, edition_date, edition_number, lead, sha256, signature, published_at) VALUES (?,?,?,NULL,?,?,?)")
+      .bind("2026-12-03", "2026-12-04", 2, "0".repeat(64), "sig", "2026-12-04T00:20:00Z").run();
+    const lines: string[] = [];
+    await runOnce({ ...later.deps, log: (l) => lines.push(l) });
+    expect(lines.some((l) => /^2026-12-03: saved the counts of \d+ words$/.test(l)), lines.join("\n")).toBe(true);
+    expect((await later.d.prepare("SELECT count FROM word_counts WHERE covers = '2026-12-03' AND word = 'glova'").first<{ count: number }>())!.count)
+      .toBeGreaterThanOrEqual(6);
+    later.d.close();
+  });
+
   it("follows up the lead of the edition before with a fresh look at its pools", async () => {
     const { d, store, deps: dp } = await deps();
     expect(await runOnce(dp)).toBe("published No. 2 (2026-12-03)");

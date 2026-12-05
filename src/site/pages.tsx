@@ -1,5 +1,5 @@
 import type { FC } from "hono/jsx";
-import { type ArchiveEntry, type Around, type Correction, type Edition, type News, type Published, type Story, frontNames, storyHourly, storyPeak } from "./data.ts";
+import { type ArchiveEntry, type Around, type Correction, type Edition, type News, type Published, type Story, type WordDay, frontNames, storyHourly, storyPeak } from "./data.ts";
 import { hasDeathWord } from "./death.ts";
 import { Footer, Layout, Masthead } from "./layout.tsx";
 import { Timeline } from "./timeline.tsx";
@@ -319,6 +319,51 @@ export const StoryPage: FC<{ p: Published; s: Story; around?: Around; image?: st
   );
 };
 
+/** R15: how many tokens used a word in their name, on each published day. */
+export const Search: FC<{ q?: string; word?: string; days?: WordDay[]; note?: string }> = ({ q = "", word, days, note }) => {
+  const max = Math.max(1, ...(days ?? []).map((d) => d.count ?? 0));
+  return (
+    <Layout title={word ? `"${word}" in token names · The Long Tail Times` : "Search · The Long Tail Times"}>
+      <Masthead compact />
+      <main class="prose search-page">
+        <h1>Words in token names</h1>
+        <form class="search" action="/search" method="get" role="search">
+          <label for="w">How many tokens used a word in their name, day by day</label>
+          <input id="w" name="w" type="search" value={q} maxlength={40} autocomplete="off" spellcheck={false} required />
+          <button type="submit">Count</button>
+        </form>
+        {note && <p class="note">{note}</p>}
+        {word && days && (days.length ? (
+          <table class="word-days">
+            <caption>Tokens with “{word}” in their name, by the UTC day they launched</caption>
+            <thead><tr><th scope="col">Launched</th><th scope="col">Edition</th><th scope="col">Tokens</th></tr></thead>
+            <tbody>
+              {days.map((d) => (
+                <tr>
+                  <td>{shortDate(d.covers)}</td>
+                  <td><a href={`/edition/${d.edition_date}`}>No. {d.edition_number}</a></td>
+                  <td class="c">
+                    {d.count === null
+                      ? <span class="later">not counted yet</span>
+                      : <>{d.count > 0 && <span class="bar" style={`--w:${f1((100 * d.count) / max)}%`} />}{n(d.count)}</>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : <p>No editions yet.</p>)}
+        <p class="fine">
+          A token counts on the UTC day its first pool was created, if its name uses the word as the paper reads names: lowercased,
+          without accents, punctuation, emoji or the words coin, token and official, and with a coin or token glued to the end taken
+          off, so QuantumCoin counts for quantum. Names on the blocklist or flagged by CoinGecko's is_nsfw are left out, and words on
+          the blocklist are not counted. A story's count can differ, since a story also takes in names one typing slip away.
+        </p>
+      </main>
+      <Footer />
+    </Layout>
+  );
+};
+
 export const Archive: FC<{ entries: ArchiveEntry[] }> = ({ entries }) => (
   <Layout title="Archive · The Long Tail Times">
     <Masthead compact />
@@ -380,6 +425,10 @@ export const Method: FC<{ p: Published | null }> = ({ p }) => {
           Headlines state counts, themes and times only. Before an edition is published, a validator rebuilds it from the database
           and re-counts every number with its own queries. An edition that fails is not published. Names on a blocklist of slurs,
           sexual terms, violence and death are left out before anything is shown.
+        </p>
+        <p>
+          <a href="/search">Search</a> counts, for any word, the tokens that used it in their name on each published day. The counts are
+          saved when an edition is published, from the same tokens as the edition, after the blocklist and the is_nsfw flags.
         </p>
         <p>
           Published editions never change. Each edition's SHA-256 is written to Solana in a memo transaction,

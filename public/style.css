@@ -498,6 +498,25 @@ table { border-collapse: collapse; width: 100%; }
 .facts dt { color: var(--steel); }
 .facts dd { margin: 0; overflow-wrap: anywhere; }
 .dex { max-width: 24em; font-size: 0.95rem; }
+.search { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 1.25rem; }
+.search label { flex-basis: 100%; font: 500 15px/1.3 var(--text); color: var(--steel); }
+.search input {
+  flex: 1 1 12em; max-width: 22em; padding: 8px 10px; border: 1px solid var(--rule-soft); border-radius: 0;
+  background: none; font: 500 17px/1.2 var(--mono); color: var(--cream);
+}
+.search button {
+  padding: 8px 16px; border: 1px solid var(--yellow); border-radius: 0; background: none;
+  font: 500 15px/1.2 var(--mono); color: var(--yellow); cursor: pointer;
+}
+.search button:hover { background: rgb(249 209 30 / 0.1); }
+.search-page .note { color: var(--yellow); }
+.word-days { width: 100%; max-width: 40em; margin: 0 0 1.25rem; border-collapse: collapse; }
+.word-days caption { margin-bottom: 6px; text-align: left; font: 500 15px/1.3 var(--text); color: var(--steel); }
+.word-days th { padding: 4px 12px 4px 0; text-align: left; font: 400 13px var(--mono); color: var(--steel); }
+.word-days td { padding: 6px 12px 6px 0; border-top: 1px solid var(--rule); white-space: nowrap; }
+.word-days .c { width: 100%; font: 500 15px var(--mono); color: var(--cream); }
+.word-days .bar { display: inline-block; width: calc(var(--w) * 0.8); min-width: 1px; height: 10px; margin-right: 8px; background: var(--yellow); vertical-align: middle; }
+.word-days .later { color: var(--steel); }
 .dex td { border-bottom: 1px solid var(--rule); padding: 0.25rem 0; }
 /* The archive: each day's dial, newest first */
 .prose.archive-page { max-width: none; }

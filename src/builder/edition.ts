@@ -6,7 +6,7 @@ import type { Day, TokenRow } from "./db.ts";
 import * as group from "./group.ts";
 import type { Story, Variant } from "./group.ts";
 import * as headline from "./headline.ts";
-import { key, normalise } from "./normalise.ts";
+import { MAX_WORD_CHARS, key, normalise } from "./normalise.ts";
 import { NO_OVERLAP, READ_BACK, RESCAN_MARGIN_MS, UNFINISHED } from "../collector/poll.ts";
 import { int, round } from "./py.ts";
 
@@ -35,6 +35,19 @@ export const IMAGES_RULE =
 export interface StoryImage {
   mint: string;
   sha256: string;
+}
+
+/** R15: how many of the day's kept tokens use each word in their name, by the theme words a
+ * name is filed under. Words the blocklist hits, death words included, are not counted. */
+export function wordCounts(kept: { name: string | null }[], blocklist: Blocklist): Map<string, number> {
+  const names = namesBlocklist(blocklist);
+  const death = deathWords(blocklist);
+  const out = new Map<string, number>();
+  for (const t of kept) for (const w of group.themeWords(t.name)) out.set(w, (out.get(w) ?? 0) + 1);
+  for (const w of out.keys()) {
+    if (Array.from(w).length > MAX_WORD_CHARS || names.hit(w) !== null || death.hit(w) !== null) out.delete(w);
+  }
+  return out;
 }
 
 /** The tokens whose image may go in a story's strip, in launch order: its first IMAGE_CANDIDATES with an image. */

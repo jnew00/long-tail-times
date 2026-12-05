@@ -6,7 +6,7 @@
 import type { Db } from "../db/types.ts";
 import { sha256Hex, type Blocklist } from "../builder/blocklist.ts";
 import * as db from "../builder/db.ts";
-import { COMPARE_DAYS, FIRST_EDITION_DAY, FRONT_PAGE_STORIES, NotReady, analyse, build, checkKeep, checkReady, storyCounts } from "../builder/edition.ts";
+import { COMPARE_DAYS, FIRST_EDITION_DAY, FRONT_PAGE_STORIES, NotReady, analyse, build, checkKeep, checkReady, storyCounts, wordCounts } from "../builder/edition.ts";
 import { validate } from "../builder/validate.ts";
 import type { Api, Options } from "../collector/feed.ts";
 import { pickNews, type Ask } from "../news/pick.ts";
@@ -21,6 +21,7 @@ const LEASE_MS = 16 * 60_000; // longer than the 15 minutes a scheduled run may 
 const NSFW_PER_RUN = 1500; // token info calls per run, about 4 minutes at 3 at a time
 const NEWS_GRACE_MS = 3 * 3600_000; // after the day ends, keep retrying a failed news choice, follow-up or image check this long
 const IMAGE_GROUPS_PER_RUN = 24; // image checks per run, one Claude request each
+const WORD_DAYS_PER_RUN = 3;
 
 /** Where edition bodies go: R2Bucket satisfies this. */
 export interface Store {
@@ -100,6 +101,18 @@ async function ensureCounts(d: Deps, day: db.Day, log: (l: string) => void): Pro
   }
 }
 
+/** Word counts (R15) for published days that have none: days published before the table.
+ * At most WORD_DAYS_PER_RUN a run, since each takes a pass over a day's tokens. */
+async function countWords(d: Deps, log: (l: string) => void): Promise<void> {
+  for (const covers of (await db.uncountedDays(d.db)).slice(0, WORD_DAYS_PER_RUN)) {
+    const a = analyse(await db.tokensForDay(d.db, covers), d.blocklist, await db.nsfwHidden(d.db));
+    const counts = wordCounts(a.kept, d.blocklist);
+    const statements = db.wordCountStatements(d.db, covers, counts);
+    if (statements.length) await d.db.batch(statements);
+    log(`${covers}: saved the counts of ${counts.size} words`);
+  }
+}
+
 /** One run. Returns a line saying what it did or what it waits for. */
 export async function runOnce(d: Deps): Promise<string> {
   const now = d.now?.() ?? new Date();
@@ -110,6 +123,7 @@ export async function runOnce(d: Deps): Promise<string> {
   const sent = new Set<string>();
   try {
     await anchorPending(d, log, sent);
+    if (!d.dryRun) await countWords(d, log);
     // CoinGecko's trending searches cover the past 24 hours and keep no history, so the list
     // for the day that just ended is taken in the hour after midnight, whichever day is being
     // published. A failed call holds that day's edition for the next run while the hour lasts.
@@ -249,6 +263,7 @@ export async function runOnce(d: Deps): Promise<string> {
     // fixed) after a replaced body changed them.
     await d.db.batch([
       ...db.storyCountStatements(d.db, day, storyCounts(analysis.stories)),
+      ...db.wordCountStatements(d.db, day, wordCounts(analysis.kept, d.blocklist)),
       d.db.prepare("INSERT INTO editions (covers, edition_date, edition_number, lead, sha256, signature, published_at) VALUES (?,?,?,?,?,NULL,?)")
         .bind(day, kept.edition_date, kept.edition_number, kept.stories[0]?.headline ?? null, sha, db.iso(now)),
     ]);

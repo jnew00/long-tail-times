@@ -9,6 +9,7 @@ export const APOSTROPHES = new Set(["'", "’", "`"]);
 
 export const MAX_THEME_WORDS = 8;
 export const MAX_THEME_CHARS = 60;
+export const MAX_WORD_CHARS = 40; // longer words are not counted for search (R15)
 export const ABBREVIATIONS = new Set("mr mrs ms dr st jr sr vs mt ft no".split(" "));
 // Python: r"(\S*?)([.!?;:])\s", with re's Unicode \s and \S.
 const SENTENCE_BREAK = new RegExp(`(${RE_NONSPACE}*?)([.!?;:])${RE_SPACE}`, "gu");
