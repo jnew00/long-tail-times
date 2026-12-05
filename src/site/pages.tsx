@@ -372,7 +372,8 @@ export const Method: FC<{ p: Published | null }> = ({ p }) => {
           From No. 4, each front-page story shows the images of its first tokens launched, up to eight different ones; a copy
           of an image already shown is skipped. While the edition is being published, the images are fetched from GeckoTerminal
           and Claude (Sonnet) looks at them. It passes only those free of sexual content, violence, hate symbols, drugs, children,
-          photographs of real people and offensive text, and anything it is unsure of is left out. Each image that passes is
+          photographs of real people and offensive text, and anything it is unsure of is left out. A drawing of a public figure
+          may pass; a photograph of anyone does not. Each image that passes is
           copied as an 80-pixel PNG named by its SHA-256, which the edition records, so the anchored hash covers the images too.
         </p>
         <p>

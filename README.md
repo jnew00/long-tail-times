@@ -70,7 +70,8 @@ the page. Headlines come from the template.
 
 Claude also looks at each front-page story's first token images, about a dozen per story in one
 request. It passes only images free of sexual content, violence, hate symbols, drugs, children,
-photographs of real people and offensive text, and refuses anything it is unsure of. A story
+photographs of real people and offensive text, and refuses anything it is unsure of. Drawings
+of public figures may pass; photographs may not. A story
 shows up to eight different images that passed, in launch order, each copied as an 80-pixel PNG
 named by its SHA-256 and recorded in the edition, so the anchored hash covers them.
 
