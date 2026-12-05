@@ -478,7 +478,7 @@ describe("collect this edition (R13)", () => {
     const page = await call("/edition/2026-12-04/collect");
     expect(page.status).toBe(302);
     expect(page.headers.get("location")).toBe(`https://dial.to/?action=${encodeURIComponent("solana-action:http://localhost/api/actions/collect/2026-12-04")}`);
-    expect((await call("/edition/2026-12-04")).body).toContain('<a href="/edition/2026-12-04/collect">Collect this edition on Solana</a><span> · the first 25 copies each day are free</span>');
+    expect((await call("/edition/2026-12-04")).body).toContain('<a href="/edition/2026-12-04/collect">Collect this edition on Solana</a><span> · the first 25 each day are free, then only Solana&#39;s network fees (about 0.003 SOL). The paper never charges for a copy.</span>');
     expect((await call("/edition/2026-12-03")).body).not.toContain("Collect this edition");
     expect((await call("/edition/2026-12-04/collect.json")).body).toMatchObject({
       name: "The Long Tail Times No. 2", image: "http://localhost/edition/2026-12-04/card.png",
@@ -514,7 +514,7 @@ describe("collect this edition (R13)", () => {
     const capped = await setup({ COLLECT_DAILY_CAP: "1" });
     expect((await capped.post(READER)).status).toBe(200);
     const paid = await capped.post(OTHER);
-    expect(paid.body.message).toMatch(/^Today's free copies are taken\. .*your wallet pays its rent and fees, about 0\.003 SOL\.$/);
+    expect(paid.body.message).toMatch(/^Today's free copies are taken\. .* Your wallet pays only Solana's storage and network fees, about 0\.003 SOL; the paper charges nothing\.$/);
     const tx = decode(paid.body.transaction);
     const { assetSigner } = await core();
     const asset = await assetSigner(capped.env.COLLECT_SECRET_KEY, "2026-12-04", OTHER);
@@ -525,8 +525,9 @@ describe("collect this edition (R13)", () => {
     expect([...tx.signatures[2]].some((b: number) => b !== 0)).toBe(true);
     expect((await db.prepare("SELECT wallet FROM collect_issues").all()).results).toEqual([{ wallet: READER }]); // only the free one counts
     const after = await capped.call("/api/actions/collect/2026-12-04");
-    expect(after.body).toMatchObject({ label: "Collect for about 0.003 SOL" });
-    expect(after.body.description).toContain("1 copies each day, across all editions: 0 left today.");
+    expect(after.body).toMatchObject({ label: "Collect, Solana fees only" });
+    expect(after.body.description).toContain("1 copies each day, across all editions: 0 left today. After that you pay only Solana's own costs");
+    expect(after.body.description).toContain("None of it goes to the paper, which never charges for a copy.");
     fresh();
     publish(BODY);
     const busy = await setup();

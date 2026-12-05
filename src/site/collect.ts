@@ -50,16 +50,15 @@ export function describe(p: Published, origin: string, env: CollectEnv, left: nu
   const e = p.edition;
   const why = !collecting(env) ? "Collecting is not open yet." : !p.signature ? "This edition is not anchored on Solana yet." : null;
   const cap = dailyCap(env) ?? 0;
-  const terms = cap > 0
-    ? `The paper pays for the first ${cap} copies each day, across all editions: ${left} left today. After that a copy costs ${COPY_COST} in rent and fees, paid by your wallet.`
-    : `A copy costs ${COPY_COST} in rent and fees, paid by your wallet.`;
+  const own = `you pay only Solana's own costs, ${COPY_COST} for storage and network fees. None of it goes to the paper, which never charges for a copy.`;
+  const terms = cap > 0 ? `The paper pays for the first ${cap} copies each day, across all editions: ${left} left today. After that ${own}` : `To collect, ${own}`;
   return {
     type: "action",
     icon: `${origin}/edition/${e.edition_date}/card.png`,
     title: copyName(p),
     description: `The front page for ${longDate(e.edition_date)}, built from the names of ${e.numbers.tokens_seen.toLocaleString("en-US")} Solana tokens launched on ` +
       `${longDate(e.covers)}, as a collectible in your wallet. It carries the edition's SHA-256. ${terms}`,
-    label: left > 0 ? "Collect, free" : `Collect for ${COPY_COST}`,
+    label: left > 0 ? "Collect, free" : "Collect, Solana fees only",
     ...(why ? { disabled: true, error: { message: why } } : {}),
   };
 }
@@ -150,7 +149,7 @@ export async function mintTransaction(p: Published, account: unknown, origin: st
     type: "transaction", transaction: tx,
     message: free
       ? `Your copy of No. ${n} will be ${asset}. The Long Tail Times pays the fees.`
-      : `Today's free copies are taken. Your copy of No. ${n} will be ${asset}; your wallet pays its rent and fees, ${COPY_COST}.`,
+      : `Today's free copies are taken. Your copy of No. ${n} will be ${asset}. Your wallet pays only Solana's storage and network fees, ${COPY_COST}; the paper charges nothing.`,
   });
   const liveSince = (t: Date) => iso(new Date(t.getTime() - LIVE_MS));
 
