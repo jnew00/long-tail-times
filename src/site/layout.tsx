@@ -43,6 +43,7 @@ export const Layout: FC<{ title: string; shareTitle?: string; description?: stri
         <link rel="stylesheet" href={asset("/style.css")} />
       </head>
       <body>
+        <a class="skip" href="#main">Skip to the content</a>
         <div class="page">{children}</div>
       </body>
     </html>
@@ -72,9 +73,9 @@ export const Masthead: FC<{ p?: Published; compact?: boolean; note?: string; aro
       {e && (
         <div class="dateline">
           <span class="issue">
-            {around?.prev && <a class="step" rel="prev" href={`/edition/${around.prev.edition_date}`} title={`No. ${around.prev.edition_number}, ${longDate(around.prev.edition_date)}`}>‹ No.{around.prev.edition_number}</a>}
-            <a href={`/edition/${e.edition_date}`}>Edition No.{e.edition_number} · {longDate(e.edition_date)}</a>
-            {around?.next && <a class="step" rel="next" href={`/edition/${around.next.edition_date}`} title={`No. ${around.next.edition_number}, ${longDate(around.next.edition_date)}`}>No.{around.next.edition_number} ›</a>}
+            {around?.prev && <a class="step" rel="prev" href={`/edition/${around.prev.edition_date}`} title={`No. ${around.prev.edition_number}, ${longDate(around.prev.edition_date)}`}>‹ No. {around.prev.edition_number}</a>}
+            <a href={`/edition/${e.edition_date}`}>Edition No. {e.edition_number} · <span class="long">{longDate(e.edition_date)}</span><span class="short">{shortDate(e.edition_date)}</span></a>
+            {around?.next && <a class="step" rel="next" href={`/edition/${around.next.edition_date}`} title={`No. ${around.next.edition_number}, ${longDate(around.next.edition_date)}`}>No. {around.next.edition_number} ›</a>}
           </span>
           <span>{note && `${note} · `}Launches of {dayMonth(e.covers)} · UTC</span>
         </div>
@@ -83,21 +84,25 @@ export const Masthead: FC<{ p?: Published; compact?: boolean; note?: string; aro
   );
 };
 
-export const Footer: FC<{ p?: Published }> = ({ p }) => {
+const SITE = [["/archive", "Archive"], ["/search", "Search"], ["/method", "Method"], ["/corrections", "Corrections"]];
+
+/** here: the path of the page it is on, when that is one of the site's own links. */
+export const Footer: FC<{ p?: Published; here?: string }> = ({ p, here }) => {
   const e = p?.edition;
   return (
     <footer class="footer">
-      <nav aria-label="The Long Tail Times">
-        <a href="/archive">Archive</a>
-        <a href="/search">Search</a>
-        <a href="/method">Method</a>
-        <a href="/corrections">Corrections</a>
-        {p && <a href={`/edition/${p.edition.edition_date}.json`}>Edition data</a>}
-        {p && (p.signature
-          ? <a href={`https://solscan.io/tx/${p.signature}`} rel="nofollow noopener">Solana anchor transaction</a>
-          : <span>Solana anchor pending</span>)}
-        <a href="https://www.coingecko.com/en/api" rel="noopener">{ATTRIBUTION}</a>
+      <nav aria-label="Site">
+        {SITE.map(([href, text]) => <a href={href} aria-current={href === here ? "page" : undefined}>{text}</a>)}
       </nav>
+      {p && (
+        <p class="row">
+          <span class="which">No. {p.edition.edition_number}</span>
+          <a href={`/edition/${p.edition.edition_date}.json`}>Edition data</a>
+          {p.signature
+            ? <a href={`https://solscan.io/tx/${p.signature}`} rel="nofollow noopener">Solana anchor transaction</a>
+            : <span>Solana anchor pending</span>}
+        </p>
+      )}
       {e?.backfilled && e.method.first_live_poll && (
         <p class="fine">
           Built from the feed's history: live collection began {shortDate(e.method.first_live_poll.slice(0, 10))} at {hm(e.method.first_live_poll)} UTC.
@@ -108,7 +113,7 @@ export const Footer: FC<{ p?: Published }> = ({ p }) => {
         <>
           <div class="verify" data-anchor="" data-number={p.edition.edition_number} data-date={p.edition.edition_date} data-signature={p.signature} hidden>
             <button type="button" data-verify="">Verify this edition</button>
-            <label>Check a copy<input type="file" accept=".json,application/json" data-file="" /></label>
+            <label>Check a downloaded copy<input type="file" accept=".json,application/json" data-file="" /></label>
             <div class="out" data-out="" role="status" aria-live="polite"></div>
           </div>
           <script type="module" src="/verify.js"></script>
@@ -123,6 +128,7 @@ export const Footer: FC<{ p?: Published }> = ({ p }) => {
           )}
         </>
       )}
+      <p class="credit"><a href="https://www.coingecko.com/en/api" rel="noopener">{ATTRIBUTION}</a></p>
     </footer>
   );
 };

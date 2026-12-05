@@ -8,7 +8,8 @@ import { cardSvg } from "./card.tsx";
 import { ACTION_HEADERS, Refused, collecting, dailyCap, describe, freeLeft, funded, metadata, mintTransaction, network, type CollectEnv } from "./collect.ts";
 import { useAssetVersion } from "./layout.tsx";
 import { MiniDial, storyHours } from "./dial.tsx";
-import { Archive, CollectPage, Corrections, Front, Method, NotFound, Search, StoryPage } from "./pages.tsx";
+import { shortDate } from "./format.ts";
+import { Archive, CollectPage, Corrections, Failed, Front, Method, NotFound, Search, StoryPage } from "./pages.tsx";
 
 // CF_VERSION_METADATA: the deployed version, so a deploy starts with an empty edge cache and new asset URLs.
 type Env = { Bindings: { DB: Db; EDITIONS: Store; CF_VERSION_METADATA?: { id?: string } } & CollectEnv };
@@ -117,7 +118,7 @@ app.get("/edition/:file", async (c) => {
       return p && c.body(p.body, 200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": LONG });
     }
     const r = await byDateAround(c.env.DB, c.env.EDITIONS, day);
-    if (!r) return null;
+    if (!r) return c.html(<NotFound what={`There is no edition dated ${shortDate(day)}.`} />, 404);
     collectable(r.p, c.env);
     c.header("Cache-Control", keepFor(r.p, r.around.next));
     return c.html(<Front p={r.p} around={r.around} image={cardUrl(c.req.url, day)} />);
@@ -165,8 +166,12 @@ app.get("/edition/:date/story/:rank", async (c) => {
   if (!DAY.test(day) || !/^\d{1,3}$/.test(rank)) return c.notFound();
   const resp = await cached(c, `/edition/${day}/story/${rank}`, async () => {
     const r = await byDateAround(c.env.DB, c.env.EDITIONS, day);
-    const s = r && allStories(r.p.edition).find((x) => String(x.rank) === rank);
-    if (!r || !s) return null;
+    if (!r) return c.html(<NotFound what={`There is no edition dated ${shortDate(day)}.`} />, 404);
+    const s = allStories(r.p.edition).find((x) => String(x.rank) === rank);
+    if (!s) {
+      const count = allStories(r.p.edition).length;
+      return c.html(<NotFound what={`No. ${r.p.edition.edition_number} has ${count} ${count === 1 ? "story" : "stories"}; there is no story ${Number(rank)}.`} />, 404);
+    }
     collectable(r.p, c.env);
     c.header("Cache-Control", keepFor(r.p, r.around.next));
     return c.html(<StoryPage p={r.p} s={s} around={r.around} image={cardUrl(c.req.url, day)} />);
@@ -311,5 +316,13 @@ app.get("/corrections", async (c) => (await cached(c, "/corrections", async () =
 }))!);
 
 app.notFound((c) => c.html(<NotFound />, 404));
+
+/** A page that could not be built says so in the paper's own layout; anything else answers as data. */
+app.onError((err, c) => {
+  console.error(err);
+  const path = new URL(c.req.url).pathname;
+  if (c.req.method !== "GET" || /\.[a-z]+$/.test(path)) return c.json({ message: "The paper could not answer just now. Try again in a minute." }, 500, { "Cache-Control": "no-store" });
+  return c.html(<Failed />, 500, { "Cache-Control": "no-store" });
+});
 
 export default app;

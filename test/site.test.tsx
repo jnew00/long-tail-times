@@ -100,6 +100,16 @@ describe("every page", () => {
     for (const path of ["/edition/2026-11-01", "/edition/2026-12-04/story/99", "/edition/x.json"]) {
       expect((await get(path)).status, path).toBe(404);
     }
+    expect((await get("/edition/2026-11-01")).text).toContain("There is no edition dated 1 November 2026.");
+    expect((await get("/edition/2026-12-04/story/99")).text).toMatch(/No\. \d+ has \d+ stories; there is no story 99\./);
+  });
+
+  it("answers a failed read with its own page, not cached", async () => {
+    const broken = { DB: { prepare: () => { throw new Error("down"); } }, EDITIONS: store };
+    const res = await app.request("/archive", {}, broken as never);
+    expect(res.status).toBe(500);
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
+    expect(await res.text()).toContain("This page could not be built.");
   });
 });
 
@@ -218,13 +228,13 @@ describe("name context", () => {
   const figures = async (s: any, peak: { hour: number; tokens: number }, names: any[]) => {
     const front = (await get("/")).text;
     const page = (await get(`/edition/2026-12-04/story/${s.rank}`)).text;
-    const li = s.rank === 1 ? front.split('class="tally"')[1].split('class="key"')[0] : front.split(`<li data-rank="${s.rank}" style=`)[1]?.split("</li>")[0] ?? front.split(`<li class="top" data-rank="${s.rank}" style=`)[1].split("</li>")[0];
+    const li = s.rank === 1 ? front.split('class="tally"')[1].split('class="key"')[0] : front.split(`<li data-rank="${s.rank}" style=`)[1].split("</li>")[0];
     expect(li).toContain(`${peak.tokens} in its busiest hour, <span class="t">${hh(peak.hour)}–${hh(peak.hour + 1)} UTC</span>`);
     expect(page).toContain(`Its busiest hour, ${hh(peak.hour)} to ${hh(peak.hour + 1)} UTC, had ${peak.tokens} of them.`);
     expect(li.includes('class="names"')).toBe(names.length > 0);
     for (const v of names) {
-      expect(li).toContain(`<span class="n">${v.example} <span class="c">${v.count}</span></span>`);
-      expect(page).toContain(`${v.example} <span class="num">${v.count}</span>`);
+      expect(li).toContain(`<span class="n"><bdi>${v.example}</bdi> <span class="c">${v.count}</span>`);
+      expect(page).toContain(`<bdi>${v.example}</bdi> <span class="num">${v.count}</span>`);
     }
   };
 

@@ -229,6 +229,7 @@ export interface ArchiveEntry {
   edition_date: string;
   edition_number: number;
   lead: string | null;
+  covers?: string; // the UTC day it reports
 }
 
 /** The editions published either side of this one, by date. */
@@ -248,7 +249,7 @@ export async function around(db: Db, editionDate: string): Promise<Around> {
 
 export async function archive(db: Db): Promise<ArchiveEntry[]> {
   const { results } = await db.prepare(
-    "SELECT edition_date, edition_number, lead FROM editions ORDER BY covers DESC",
+    "SELECT edition_date, edition_number, lead, covers FROM editions ORDER BY covers DESC",
   ).all<ArchiveEntry>();
   return results;
 }

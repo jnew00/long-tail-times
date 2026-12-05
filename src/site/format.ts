@@ -13,6 +13,9 @@ export function shortDate(day: string): string {
 /** "2026-12-03" -> "3 December" */
 export const dayMonth = (day: string) => shortDate(day).replace(/ \d{4}$/, "");
 
+/** "2026-12-03" -> "3 Dec" */
+export const dayMon = (day: string) => dayMonth(day).replace(/^(\d+ \w{3})\w*$/, "$1");
+
 /** "2026-12-04" -> "Friday 4 December 2026" */
 export const longDate = (day: string) => `${DAYS[new Date(`${day}T00:00:00Z`).getUTCDay()]} ${shortDate(day)}`;
 

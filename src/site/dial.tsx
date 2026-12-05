@@ -29,7 +29,7 @@ export const tokensPerTrack = (stories: Story[]) =>
   Math.max(1, Math.ceil(stories.reduce((a, s) => a + s.tokens.length, 0) / TRACKS));
 /** Stories drawn in their own colour and labelled on the dial, by rank. */
 export const SIGNALS = ["#FFD23A", "#C28BFF", "#35D0FF", "#57E389", "#FF9F43"];
-const OTHER = "#4F6880";
+const OTHER = "#7C93AB";
 /** A front-page story's colour on the dial, by rank. */
 export const storyColor = (rank: number) => SIGNALS[rank - 1] ?? OTHER;
 
@@ -181,9 +181,10 @@ function place(s: Story, color: string, ts: Track[], taken: Box[], points: [numb
 const pct = (v: number, of: number) => `${f((v / of) * 1000) / 10}%`;
 const HOURS = ["00:00", "03:00", "06:00", "09:00", "12:00", "15:00", "18:00", "21:00"];
 
-/** hourly: 24 counts from 00:00 UTC. */
-export const Dial: FC<{ stories: Story[]; hourly: number[]; href: (s: Story) => string; label: string }> = (
-  { stories, hourly, href, label },
+/** hourly: 24 counts from 00:00 UTC. storiesOnly: the rim counts only the stories' tokens, so it is
+ * drawn quieter. only: one story's rank; its spray is drawn alone among dimmed ones, without labels. */
+export const Dial: FC<{ stories: Story[]; hourly: number[]; href: (s: Story) => string; label: string; storiesOnly?: boolean; only?: number; caption?: string }> = (
+  { stories, hourly, href, label, storiesOnly, only, caption },
 ) => {
   const step = tokensPerTrack(stories);
   const lead = Math.max(1, stories[0]?.count ?? 1);
@@ -193,10 +194,30 @@ export const Dial: FC<{ stories: Story[]; hourly: number[]; href: (s: Story) => 
   }));
   const taken: Box[] = [];
   const points = ink(drawn.flatMap((d) => d.ts));
-  const tags = drawn.slice(0, SIGNALS.length).map((d) => place(d.s, d.color, d.ts, taken, points)).filter((t): t is Tag => t !== null);
+  const tags = only ? [] : drawn.slice(0, SIGNALS.length).map((d) => place(d.s, d.color, d.ts, taken, points)).filter((t): t is Tag => t !== null);
   const max = Math.max(1, ...hourly);
+  // Stories without a label carry their rank along their spray, in the first clear spot from its tip inward.
+  const ranks: { rank: number; x: number; y: number }[] = [];
+  const near = (x: number, y: number, t: Tag) => {
+    const [dx, dy] = [t.lx - t.ax, t.ly - t.ay];
+    const u = Math.min(1, Math.max(0, ((x - t.ax) * dx + (y - t.ay) * dy) / (dx * dx + dy * dy || 1)));
+    return Math.hypot(x - t.ax - u * dx, y - t.ay - u * dy) < 22;
+  };
+  if (!only) drawn.slice(SIGNALS.length).forEach((d, i) => {
+    const reach = Math.max(R_CORE, ...d.ts.map((t) => t.r));
+    const a = dirs[SIGNALS.length + i].centre * RAD;
+    for (const r of [Math.min(R_TRACK - 8, reach + 13), R_TRACK - 8, 160, 130, 100, 72]) {
+      for (const da of [0, 0.1, -0.1, 0.2, -0.2]) {
+        const [x, y] = at(r, a + da);
+        if (tags.some((t) => (x > t.box.x0 - 10 && x < t.box.x1 + 10 && y > t.box.y0 - 10 && y < t.box.y1 + 10) || near(x, y, t))) continue;
+        if (ranks.some((o) => Math.hypot(x - o.x, y - o.y) < 20)) continue;
+        ranks.push({ rank: d.s.rank, x, y });
+        return;
+      }
+    }
+  });
   return (
-    <figure class="dial" aria-label={label}>
+    <figure class={only ? "dial solo" : "dial"}>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label}>
         <defs>
           <radialGradient id="chamber">
@@ -214,7 +235,7 @@ export const Dial: FC<{ stories: Story[]; hourly: number[]; href: (s: Story) => 
           })}
         </g>
         <circle class="ring" cx={CX} cy={CY} r={R_RING} />
-        <g class="rim">
+        <g class={storiesOnly ? "rim quiet" : "rim"}>
           {hourly.map((c, i) => <path d={rimBar(i, c, max)} class={c === max ? "peak" : undefined}><title>{`${String(i).padStart(2, "0")}:00 UTC: ${n(c)}`}</title></path>)}
         </g>
         <circle class="bound" cx={CX} cy={CY} r={R_TICKS} />
@@ -233,11 +254,14 @@ export const Dial: FC<{ stories: Story[]; hourly: number[]; href: (s: Story) => 
           })}
         </g>
         {[...drawn.slice(SIGNALS.length), ...drawn.slice(0, SIGNALS.length).reverse()].map((d) => (
-          <g class="tracks" data-rank={d.s.rank} stroke={d.color} fill={d.color} opacity={SIGNALS.includes(d.color) ? undefined : "0.4"}>
+          <g class={only && d.s.rank !== only ? "tracks dim" : "tracks"} data-rank={d.s.rank} stroke={d.color} fill={d.color} opacity={SIGNALS.includes(d.color) ? undefined : "0.6"}>
             {d.ts.map((t) => <path d={t.d} stroke-width={t.w} stroke-opacity={t.o} />)}
             {d.ts.filter((t) => t.dot).map((t) => <circle cx={f(t.x)} cy={f(t.y)} r={f(0.6 + t.w)} opacity={t.o} />)}
           </g>
         ))}
+        <g class="ranks" aria-hidden="true">
+          {ranks.map((r) => <text x={f(r.x)} y={f(r.y)}>{r.rank}</text>)}
+        </g>
         {tags.map((t) => (
           <g class="leader" data-rank={t.s.rank} stroke={t.color} fill={t.color}>
             <line x1={f(t.ax)} y1={f(t.ay)} x2={f(t.lx)} y2={f(t.ly)} />
@@ -252,10 +276,11 @@ export const Dial: FC<{ stories: Story[]; hourly: number[]; href: (s: Story) => 
           href={href(t.s)}
           style={`--c:${t.color};left:${pct((t.box.x0 + t.box.x1) / 2, W)};top:${pct(t.box.y0, H)};--w:${pct(t.box.x1 - t.box.x0, W)};height:${pct(t.box.y1 - t.box.y0, H)}`}
         >
-          <span class="tag-name">{t.s.theme}</span>
+          <span class="tag-name"><bdi>{t.s.theme}</bdi></span>
           <span class="tag-n">{n(t.s.count)}</span>
         </a>
       ))}
+      {caption && <figcaption>{caption}</figcaption>}
     </figure>
   );
 };
@@ -280,7 +305,7 @@ export const MiniDial: FC<{ stories: Story[]; hourly: number[]; x?: number; y?: 
         {hourly.map((c, i) => <path d={rimBar(i, c, max)} opacity={c === max ? "1" : "0.82"} />)}
       </g>
       {stories.map((s, i) => ({ s, i, color: SIGNALS[i] ?? OTHER })).reverse().map(({ s, i, color }) => (
-        <g stroke={color} fill="none" stroke-linecap="round" opacity={SIGNALS.includes(color) ? undefined : "0.4"}>
+        <g stroke={color} fill="none" stroke-linecap="round" opacity={SIGNALS.includes(color) ? undefined : "0.6"}>
           {tracks(s, dirs[i], step, 0.62 + 0.38 * Math.sqrt(s.count / lead)).map((t) => (
             <path d={t.d} stroke-width={t.w} stroke-opacity={t.o} />
           ))}

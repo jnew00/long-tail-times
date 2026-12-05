@@ -1,10 +1,10 @@
 import type { FC } from "hono/jsx";
-import { type ArchiveEntry, type Around, type Correction, type Edition, type News, type Published, type Story, type WordDay, frontNames, storyHourly, storyPeak } from "./data.ts";
+import { type ArchiveEntry, type Around, type Correction, type Edition, type News, type Published, type Story, type WordDay, allStories, frontNames, storyHourly, storyPeak } from "./data.ts";
 import { hasDeathWord } from "./death.ts";
 import { Footer, Layout, Masthead } from "./layout.tsx";
 import { Timeline } from "./timeline.tsx";
 import { Dial, SIGNALS, aims, storyColor, storyHours, tokensPerTrack } from "./dial.tsx";
-import { dayMonth, duration, hm, hms, longDate, n, pct, shortDate, shortDuration } from "./format.ts";
+import { dayMon, dayMonth, duration, hm, hms, longDate, n, pct, shortDate, shortDuration } from "./format.ts";
 
 const NAMES_SHOWN = 12;
 
@@ -82,11 +82,11 @@ const Context: FC<{ s: Story; deg: number }> = ({ s, deg }) => {
   return (
     <p class="context">
       {names.length > 0 && (
-        <span class="names">{names.map((v, i) => <>{i > 0 && "\u00a0· "}<span class="n">{v.example} <span class="c">{n(v.count)}</span></span></>)}</span>
+        <span class="names">{names.map((v, i) => <><span class="n"><bdi>{v.example}</bdi> <span class="c">{n(v.count)}</span>{i < names.length - 1 && "\u00a0·"}</span>{" "}</>)}</span>
       )}
       <span class="peak">
-        <Needle color={color} deg={deg} /><Spark s={s} color={color} />
-        {n(peak.tokens)} in its busiest hour, <span class="t">{hh(peak.hour)}–{hh(peak.hour + 1)} UTC</span>
+        <span class="glyphs"><Needle color={color} deg={deg} /><Spark s={s} color={color} /></span>
+        <span class="says">{n(peak.tokens)} in its busiest hour, <span class="t">{hh(peak.hour)}–{hh(peak.hour + 1)} UTC</span></span>
       </span>
     </p>
   );
@@ -113,11 +113,16 @@ function gap(x: News, theme: string): string {
   return `${shortDuration(Math.abs(s))} ${s > 0 ? "before" : "after"} the first ${theme} token`;
 }
 
+/** Marks a link that leaves the paper. */
+const Out: FC = () => (
+  <svg class="out" viewBox="0 0 12 12" aria-hidden="true"><path d="M4 2.5h5.5V8M9.5 2.5 2.5 9.5" /></svg>
+);
+
 /** A saved headline in the outlet's own words, credited, with its time beside the tokens'. */
 const Wire: FC<{ x: News; theme: string; small?: boolean }> = ({ x, theme, small }) => (
   <article class={small ? "wire small" : "wire"}>
-    <p class="source">{x.source ?? "News"} · {hm(x.posted_at)}{small && <span class="gap"><span class="sep"> · </span>{gap(x, theme)}</span>}</p>
-    <h3><a href={x.url} rel="nofollow noopener">{x.title}</a></h3>
+    <p class="source">{x.source ?? "News"} · {dayMon(x.posted_at.slice(0, 10))} {hm(x.posted_at)} UTC{small && <span class="gap"><span class="sep"> · </span>{gap(x, theme)}</span>}</p>
+    <h3><a href={x.url} rel="nofollow noopener">{x.title}<Out /></a></h3>
     {!small && <p class="gap">{gap(x, theme)}</p>}
   </article>
 );
@@ -134,17 +139,25 @@ export const Front: FC<{ p: Published; around?: Around; image?: string }> = ({ p
   const hourly = num.hourly_utc;
   const perTrack = tokensPerTrack(e.stories);
   const dirs = aims(e.stories).map((a) => a.centre);
+  // How far the furthest-moved spray sits from its busiest hour: 15 degrees to the hour.
+  const moved = Math.max(0, ...e.stories.map((s, i) => Math.abs(dirs[i] - (storyPeak(s).hour + 0.5) * 15))) * 4;
   const f = e.followup;
+  const half = Math.ceil(rest.length / 2);
   const sr = e.searched;
   const rimNote = hourly ? "the red rim, all launches per hour" : `the red rim, tokens in these ${e.stories.length} stories per hour`;
-  const dialLabel = `The day's stories as sprays of tracks from the centre, 00:00 at the top, each aimed at the story's busiest hour, one track per ${perTrack} tokens; ${rimNote}.`;
+  const dialLabel = `The day's stories as sprays of tracks from the centre, 00:00 at the top, each aimed at the story's busiest hour, wider and denser for more tokens, one track per ${perTrack} tokens; ${rimNote}.`;
+  const busiest = <><b>{n(num.busiest_hour_utc.tokens)}</b> in the busiest hour, <span class="t">{hh(busy)}–{hh(busy + 1)} UTC</span></>;
   return (
     <Layout title={`The Long Tail Times, No. ${e.edition_number}`} description={e.stories.find((s) => !hasDeathWord(s.theme))?.headline} image={image}>
       <Masthead p={p} around={around} />
-      <main class="front">
+      <main class="front" id="main">
         <section class="event">
           <div class="tally">
-            <h1 class="count"><span class="figure">{n(num.tokens_seen)}</span> <span class="unit">tokens launched</span></h1>
+            <h1 class="count">
+              <span class="figure">{n(num.tokens_seen)}</span> <span class="unit">tokens launched</span>{" "}
+              <span class="day">on {shortDate(e.covers)}, UTC</span>
+            </h1>
+            {hourly ? <a class="busiest" href="#hours">{busiest}</a> : <p class="busiest">{busiest}</p>}
             <div class="tally-rule" aria-hidden="true" />
             {lead
               ? <h2 class="lead-head"><a href={storyHref(p, lead)}>{lead.headline}</a></h2>
@@ -152,12 +165,26 @@ export const Front: FC<{ p: Published; around?: Around; image?: string }> = ({ p
             {lead && <Run s={lead} e={e} />}
             {lead && <Context s={lead} deg={dirs[0]} />}
             {lead && <Strip s={lead} />}
-            {hourly
-              ? <a class="busiest" href="#hours">Busiest {hh(busy)}–{hh(busy + 1)} UTC</a>
-              : <p class="busiest">Busiest {hh(busy)}–{hh(busy + 1)} UTC</p>}
-            <p class="key">Each spray points to its story's busiest hour, one track per {perTrack === 1 ? "token" : `${perTrack} tokens`}. Red rim: {hourly ? "all launches" : `tokens in these ${e.stories.length} stories`} per hour.</p>
+            <p class="key">
+              Each spray points to its story's busiest hour. Its width shows how many tokens, not how long they took:
+              one track per {perTrack === 1 ? "token" : `${perTrack} tokens`}.
+              {moved > 0 && ` Sprays that would overlap are moved apart, here by up to ${Math.round(moved)} minutes.`}
+              {" "}Red rim: {hourly ? "all launches" : `tokens in these ${e.stories.length} stories`} per hour.
+            </p>
           </div>
-          <Dial stories={e.stories} hourly={hourly ?? storyHours(e.stories)} href={(s) => storyHref(p, s)} label={dialLabel} />
+          <Dial stories={e.stories} hourly={hourly ?? storyHours(e.stories)} href={(s) => storyHref(p, s)} label={dialLabel} storiesOnly={!hourly} />
+          {!hourly && (
+            <ol class="sr" aria-label={`Tokens in these ${e.stories.length} stories per hour, UTC`}>
+              {storyHours(e.stories).map((c, i) => <li>{hh(i)}: {n(c)}</li>)}
+            </ol>
+          )}
+          <p class="record">
+            <span>Published automatically each day</span>
+            <a href="/method">Counts validated against the database</a>
+            {p.signature
+              ? <a href={`https://solscan.io/tx/${p.signature}`} rel="nofollow noopener">Hash anchored on Solana<Out /></a>
+              : <span>Solana anchor pending</span>}
+          </p>
         </section>
         {hourly && (
           <ol class="hours" id="hours" aria-label="Launches per hour, UTC">
@@ -167,24 +194,30 @@ export const Front: FC<{ p: Published; around?: Around; image?: string }> = ({ p
           </ol>
         )}
         {lead?.news && lead.news.length > 0 && (
-          <section class="wires" aria-label={`Headlines naming ${lead.theme}`}>
+          <section class="wires" aria-labelledby="wires-h">
+            <h2 id="wires-h">Headlines naming {lead.theme} <span>outlets' own words, from CoinGecko's news feed</span></h2>
             {lead.news.slice(0, 3).map((x) => <Wire x={x} theme={lead.theme} />)}
           </section>
         )}
         {rest.length > 0 && (
-          <ol class="stories" start={2} style={`--rows:${Math.ceil(rest.length / 2)}`}>
-            {rest.map((s, i) => (
-              <li class={i % Math.ceil(rest.length / 2) === 0 ? "top" : undefined} data-rank={s.rank} style={`--c:${storyColor(s.rank)}`}>
-                <h3><a href={storyHref(p, s)}>{s.headline}</a></h3>
-                <Run s={s} e={e} />
-                <Context s={s} deg={dirs[i + 1]} />
-                <Strip s={s} />
-                {s.news?.[0]
-                  ? <Wire x={s.news[0]} theme={s.theme} small />
-                  : s.window_minutes < BRIEF_MINUTES && <p class="span">{hm(s.first_launch)}–{hm(s.last_launch)} UTC</p>}
-              </li>
+          <section class="stories" aria-label="Further stories">
+            {[rest.slice(0, half), rest.slice(half)].map((col) => col.length > 0 && (
+              <ol start={col[0].rank}>
+                {col.map((s) => (
+                  <li data-rank={s.rank} style={`--c:${storyColor(s.rank)}`}>
+                    <span class="rank" aria-hidden="true">{s.rank}</span>
+                    <h2><a href={storyHref(p, s)}>{s.headline}</a></h2>
+                    <Run s={s} e={e} />
+                    <Context s={s} deg={dirs[s.rank - 1]} />
+                    <Strip s={s} />
+                    {s.news?.[0]
+                      ? <Wire x={s.news[0]} theme={s.theme} small />
+                      : s.window_minutes < BRIEF_MINUTES && <p class="span">{hm(s.first_launch)}–{hm(s.last_launch)} UTC</p>}
+                  </li>
+                ))}
+              </ol>
             ))}
-          </ol>
+          </section>
         )}
         {e.regulars && e.regulars.length > 0 && (
           <section class="regulars" aria-label="Regulars">
@@ -232,16 +265,20 @@ export const Front: FC<{ p: Published; around?: Around; image?: string }> = ({ p
           </section>
         )}
         <dl class="tallies">
-          <div><dt>stories of {e.method.min_story_tokens} or more</dt><dd>{n(num.stories)}</dd></div>
-          <div><dt>in any story</dt><dd>{pct(num.share_in_stories)}</dd></div>
+          <div><dt>stories: a name or theme used by {e.method.min_story_tokens} or more tokens</dt><dd>{n(num.stories)}</dd></div>
+          <div><dt>of the day's tokens are in a story</dt><dd>{pct(num.share_in_stories)}</dd></div>
           {num.most_copied.name && (
-            <div class="copied"><dt>{n(num.most_copied.count)} times · most copied name</dt><dd>{num.most_copied.name}</dd></div>
+            <div class="copied"><dt>the one name used most, {n(num.most_copied.count)} times</dt><dd><bdi>{num.most_copied.name}</bdi></dd></div>
           )}
           <div>
-            <dt title={`${n(e.filtered.blocklisted)} failed the blocklist, ${n(e.filtered.nsfw ?? 0)} flagged NSFW, ${n(e.filtered.unnamed)} had no letters or digits`}>names left out</dt>
+            <dt>names left out and never shown</dt>
             <dd>{n(leftOut)}</dd>
           </div>
         </dl>
+        <p class="left-out">
+          Left out: {n(e.filtered.blocklisted)} on the blocklist, {n(e.filtered.nsfw ?? 0)} flagged NSFW by CoinGecko,{" "}
+          {n(e.filtered.unnamed)} with no letters or digits. <a href="/method">How names are read</a>
+        </p>
       </main>
       <Footer p={p} />
     </Layout>
@@ -253,6 +290,11 @@ export const StoryPage: FC<{ p: Published; s: Story; around?: Around; image?: st
   // The first names, and every name the front page prints, so its counts can be found here.
   const front = new Set(frontNames(s).map((v) => v.key));
   const listed = s.variants.filter((v, i) => i < NAMES_SHOWN || front.has(v.key));
+  const all = allStories(e);
+  const at = all.indexOf(s);
+  const [prev, next] = [all[at - 1], all[at + 1]];
+  const onDial = e.stories.includes(s);
+  const peak = storyPeak(s);
   return (
     <Layout
       title={`${s.headline} The Long Tail Times`}
@@ -261,27 +303,45 @@ export const StoryPage: FC<{ p: Published; s: Story; around?: Around; image?: st
       image={image}
     >
       <Masthead p={p} compact around={around} note={e.regulars?.includes(s) ? "Regular" : `Story ${s.rank} of ${e.stories.length}`} />
-      <main class="story" style={`--c:${SIGNALS[s.rank - 1] ?? "var(--steel)"}`}>
-        <h1>{s.headline}</h1>
-        <Timeline
-          times={s.tokens.map((t) => t.launched_at)}
-          marks={(s.news ?? []).map((x) => ({ at: x.posted_at, label: `${x.source ?? "news"}: ${x.title}` }))}
-        />
+      <main class="story" id="main" style={`--c:${SIGNALS[s.rank - 1] ?? "var(--steel)"}`}>
+        <nav class="story-nav" aria-label={`No. ${e.edition_number}`}>
+          <a href={`/edition/${e.edition_date}`}>‹ Front page of No. {e.edition_number}</a>
+          <span>
+            {prev && <a rel="prev" href={storyHref(p, prev)}>‹ Story {prev.rank}</a>}
+            {next && <a rel="next" href={storyHref(p, next)}>Story {next.rank} ›</a>}
+          </span>
+        </nav>
+        <div class="story-top">
+          <div class="lede">
+            <h1>{s.headline}</h1>
+            <Timeline
+              times={s.tokens.map((t) => t.launched_at)}
+              marks={(s.news ?? []).map((x) => ({ at: x.posted_at, label: `${x.source ?? "news"}: ${x.title}` }))}
+            />
+          </div>
+          {onDial && (
+            <Dial
+              stories={e.stories} hourly={e.numbers.hourly_utc ?? storyHours(e.stories)} href={(x) => storyHref(p, x)} storiesOnly={!e.numbers.hourly_utc} only={s.rank}
+              label={`This story's spray on the day's dial, 00:00 at the top, aimed at its busiest hour, ${hh(peak.hour)} to ${hh(peak.hour + 1)} UTC. The other stories are dimmed.`}
+              caption="This story on the day's dial. The other stories are dimmed."
+            />
+          )}
+        </div>
         <p class="summary">{summary(s, e)}</p>
         {s.variants.length > 1 && (
           <p class="spellings">
-            {s.word ? "Names in this story: " : "Spellings: "}
-            {listed.map((v, i) => <>{i > 0 && " · "}{v.example} <span class="num">{n(v.count)}</span></>)}
-            {s.variants.length > listed.length && ` · and ${n(s.variants.length - listed.length)} more`}
+            <span class="said">{s.word ? "Names in this story: " : "Spellings: "}</span>
+            {listed.map((v, i) => <><span class="n"><bdi>{v.example}</bdi> <span class="num">{n(v.count)}</span>{i < listed.length - 1 && "\u00a0·"}</span>{" "}</>)}
+            {s.variants.length > listed.length && <span class="said">and {n(s.variants.length - listed.length)} more</span>}
           </p>
         )}
         {s.news && s.news.length > 0 && (
           <section class="news">
-            <h3>In the news</h3>
+            <h2>In the news</h2>
             <ol>
               {s.news.map((x) => (
                 <li>
-                  <a href={x.url} rel="nofollow noopener">{x.title}</a>
+                  <a href={x.url} rel="nofollow noopener">{x.title}<Out /></a>
                   <span class="src">{x.source}, {posted(x)}. {lag(x.before_first_seconds)}</span>
                 </li>
               ))}
@@ -301,13 +361,13 @@ export const StoryPage: FC<{ p: Published; s: Story; around?: Around; image?: st
             {s.tokens.map((t, i) => (
               <tr>
                 <td class="num">{i + 1}</td>
-                <td>{t.name}</td>
+                <td><bdi>{t.name}</bdi></td>
                 <td class="mono">{t.symbol}</td>
                 <td class="mono">{hms(t.launched_at)}</td>
                 <td>{t.dex}</td>
                 <td class="links">
-                  <a href={`https://solscan.io/token/${t.mint}`} rel="nofollow noopener">Explorer</a>
-                  {t.pool && <a href={`https://www.geckoterminal.com/solana/pools/${t.pool}`} rel="nofollow noopener">GeckoTerminal</a>}
+                  <a href={`https://solscan.io/token/${t.mint}`} rel="nofollow noopener" aria-label={`Explorer: ${t.name ?? t.symbol ?? "unnamed token"}`}>Explorer</a>
+                  {t.pool && <a href={`https://www.geckoterminal.com/solana/pools/${t.pool}`} rel="nofollow noopener" aria-label={`GeckoTerminal: ${t.name ?? t.symbol ?? "unnamed token"}`}>GeckoTerminal</a>}
                 </td>
               </tr>
             ))}
@@ -325,7 +385,7 @@ export const Search: FC<{ q?: string; word?: string; days?: WordDay[]; note?: st
   return (
     <Layout title={word ? `"${word}" in token names · The Long Tail Times` : "Search · The Long Tail Times"}>
       <Masthead compact />
-      <main class="prose search-page">
+      <main class="prose search-page" id="main">
         <h1>Words in token names</h1>
         <form class="search" action="/search" method="get" role="search">
           <label for="w">How many tokens used a word in their name, day by day</label>
@@ -359,7 +419,7 @@ export const Search: FC<{ q?: string; word?: string; days?: WordDay[]; note?: st
           the blocklist are not counted. A story's count can differ, since a story also takes in names one typing slip away.
         </p>
       </main>
-      <Footer />
+      <Footer here="/search" />
     </Layout>
   );
 };
@@ -367,23 +427,24 @@ export const Search: FC<{ q?: string; word?: string; days?: WordDay[]; note?: st
 export const Archive: FC<{ entries: ArchiveEntry[] }> = ({ entries }) => (
   <Layout title="Archive · The Long Tail Times">
     <Masthead compact />
-    <main class="prose archive-page">
+    <main class="prose archive-page" id="main">
       <h1>Archive</h1>
       {entries.length ? (
         <ol class="archive">
           {entries.map((a) => (
             <li>
               <a href={`/edition/${a.edition_date}`}>
-                <img src={`/edition/${a.edition_date}/dial.svg`} alt={`The dial of No. ${a.edition_number}`} width="240" height="240" loading="lazy" />
-                <span class="no">No. {a.edition_number}, {longDate(a.edition_date)}</span>
+                <img src={`/edition/${a.edition_date}/dial.svg`} alt="" width="240" height="240" loading="lazy" />
+                <span class="no">No. {a.edition_number} · {longDate(a.edition_date)}</span>
+                {a.covers && <span class="of">Launches of {dayMonth(a.covers)}, UTC</span>}
+                {a.lead && !hasDeathWord(a.lead) && <span class="lead">{a.lead}</span>}
               </a>
-              {a.lead && !hasDeathWord(a.lead) && <p>{a.lead}</p>}
             </li>
           ))}
         </ol>
-      ) : <p>No editions yet.</p>}
+      ) : <p>No editions yet. The first is published after its UTC day ends.</p>}
     </main>
-    <Footer />
+    <Footer here="/archive" />
   </Layout>
 );
 
@@ -392,27 +453,49 @@ export const Method: FC<{ p: Published | null }> = ({ p }) => {
   return (
     <Layout title="Method · The Long Tail Times">
       <Masthead compact />
-      <main class="prose">
+      <main class="prose" id="main">
         <h1>Method</h1>
+        <h2>What counts</h2>
         <p>
           Each edition covers one UTC day of new tokens on Solana, read from CoinGecko's onchain feed of new pools.
           A token counts once, on the day its first pool was created. That is the day it launched, which is not always the day it was minted.
         </p>
+        <h2>How names become stories</h2>
         <p>
           Names are lowercased and stripped of accents, punctuation, emoji and the words coin, token and official.
           Names that match exactly after that, or differ by one typing slip, form a story. A story needs {m?.min_story_tokens ?? 5} or more tokens.
           Stories are ranked by token count.
         </p>
+        <h2>Headlines</h2>
         <p>
-          The time in a headline is the shortest span that holds half of the story's tokens. Editions No. 1 to 3 gave the time
-          from the first launch to the last. Each story is also set against the day before: New means it was not a story then,
-          and Day 2 or later counts the days running that it has been one. A story on 4 days running moves to the regulars strip.
+          Headlines state counts, themes and times only. The time in a headline is the shortest span that holds half of the
+          story's tokens. Editions No. 1 to 3 gave the time from the first launch to the last.
         </p>
+        <h2>Reading the front page</h2>
+        <p>
+          The front page draws the day as a dial: 24 hours clockwise, with 00:00 UTC at the top. Each story is a spray of tracks
+          from the centre, pointing to the hour in which most of its tokens launched. A wider, denser spray means more tokens,
+          not a longer run: one track stands for the same number of tokens in every story, and the note beside the dial gives
+          that number. Where two sprays would overlap, the lower-ranked one is moved aside by up to two hours, and the note says
+          by how much. The five largest stories carry a label and the others carry their rank. The red bars on the rim count
+          launches per hour: all of the day's launches when the edition records them, otherwise the tokens in its front-page stories.
+        </p>
+        <p>
+          Under the stories, the first number counts every story of the day, not only those on the front page. The second is
+          the share of the day's tokens that belong to a story. Names left out are those on the blocklist, those CoinGecko
+          flags as NSFW, and those with no letters or digits.
+        </p>
+        <p>
+          Each story is also set against the day before: New means it was not a story then, and Day 2 or later counts the days
+          running that it has been one. A story on 4 days running moves to the regulars strip.
+        </p>
+        <h2>The follow-up</h2>
         <p>
           The follow-up looks again at the lead story of the edition before. While the new edition is being published, each of
           that story's tokens' pools is looked up on CoinGecko, and a token counts when one of its pools holds more than $5,000.
           A launchpad pool that nobody has traded already reports about $1,000 to $3,000, so the line sits above that.
         </p>
+        <h2>Images</h2>
         <p>
           From No. 4, each front-page story shows the images of its first tokens launched, up to eight different ones; a copy
           of an image already shown is skipped. While the edition is being published, the images are fetched from GeckoTerminal
@@ -421,22 +504,26 @@ export const Method: FC<{ p: Published | null }> = ({ p }) => {
           may pass; a photograph of anyone does not. Each image that passes is
           copied as an 80-pixel PNG named by its SHA-256, which the edition records, so the anchored hash covers the images too.
         </p>
+        <h2>Before an edition is published</h2>
         <p>
-          Headlines state counts, themes and times only. Before an edition is published, a validator rebuilds it from the database
+          A validator rebuilds the edition from the database
           and re-counts every number with its own queries. An edition that fails is not published. Names on a blocklist of slurs,
           sexual terms, violence and death are left out before anything is shown.
         </p>
+        <h2>Search</h2>
         <p>
           <a href="/search">Search</a> counts, for any word, the tokens that used it in their name on each published day. The counts are
           saved when an edition is published, from the same tokens as the edition, after the blocklist and the is_nsfw flags.
         </p>
+        <h2>Checking an edition</h2>
         <p>
           Published editions never change. Each edition's SHA-256 is written to Solana in a memo transaction,
           so anyone can download the edition data, hash it and compare. Mistakes are listed on the <a href="/corrections">corrections page</a>.
         </p>
         {m && (
           <>
-            <h3>Details from the latest edition</h3>
+            <h2>Details from the latest edition</h2>
+            <p>The method as the edition's own data records it.</p>
             <dl class="facts">
               <dt>Counted</dt><dd>{m.unit}</dd>
               <dt>Near matches</dt><dd>{m.near_exact}</dd>
@@ -455,7 +542,7 @@ export const Method: FC<{ p: Published | null }> = ({ p }) => {
               <dt>Blocklist SHA-256</dt><dd class="mono">{m.blocklist_sha256}</dd>
               <dt>Tokens with a CoinGecko coin page</dt><dd>{n(m.with_coingecko_coin_id)}, probably older tokens with a new pool</dd>
             </dl>
-            <h3>Where the day's tokens first appeared</h3>
+            <h2>Where the day's tokens first appeared</h2>
             <table class="dex">
               <tbody>
                 {Object.entries(m.first_dex).map(([dex, count]) => <tr><td>{dex}</td><td class="num">{n(count)}</td></tr>)}
@@ -464,7 +551,7 @@ export const Method: FC<{ p: Published | null }> = ({ p }) => {
           </>
         )}
       </main>
-      <Footer />
+      <Footer here="/method" />
     </Layout>
   );
 };
@@ -472,7 +559,7 @@ export const Method: FC<{ p: Published | null }> = ({ p }) => {
 export const Corrections: FC<{ items: Correction[] }> = ({ items }) => (
   <Layout title="Corrections · The Long Tail Times">
     <Masthead compact />
-    <main class="prose">
+    <main class="prose" id="main">
       <h1>Corrections</h1>
       {items.length ? (
         <ul class="corrections">
@@ -480,9 +567,14 @@ export const Corrections: FC<{ items: Correction[] }> = ({ items }) => (
             <li><a href={`/edition/${c.edition_date}`}>{longDate(c.edition_date)}</a>: {c.what} <span class="fine">Noted {c.noted_at.slice(0, 10)}.</span></li>
           ))}
         </ul>
-      ) : <p>No corrections so far.</p>}
+      ) : (
+        <p>
+          No corrections so far. A mistake found in a published edition is listed here with its date. The edition itself is
+          never changed, because its hash is anchored on Solana.
+        </p>
+      )}
     </main>
-    <Footer />
+    <Footer here="/corrections" />
   </Layout>
 );
 
@@ -499,7 +591,7 @@ export const CollectPage: FC<{
   return (
     <Layout title={`Collect No. ${e.edition_number} · The Long Tail Times`} shareTitle={`Collect ${action.title}`} description={action.description} image={image}>
       <Masthead p={p} compact />
-      <main class="prose collect-page">
+      <main class="prose collect-page" id="main">
         <h1>Collect No. {e.edition_number}</h1>
         <a href={`/edition/${e.edition_date}`}>
           <img class="card" src={`/edition/${e.edition_date}/card.png`} width="1200" height="630" alt={`The front page of No. ${e.edition_number}, ${longDate(e.edition_date)}`} />
@@ -526,10 +618,25 @@ export const CollectPage: FC<{
   );
 };
 
-export const NotFound: FC = () => (
+/** what: the thing that is missing, as a sentence. */
+export const NotFound: FC<{ what?: string }> = ({ what }) => (
   <Layout title="Not found · The Long Tail Times">
     <Masthead compact />
-    <main class="prose"><h1>No such page.</h1><p><a href="/archive">See the archive</a>.</p></main>
+    <main class="prose" id="main">
+      <h1>No such page.</h1>
+      <p>{what ?? "Nothing is published at this address."} The <a href="/archive">archive</a> lists every edition, and the <a href="/">front page</a> is the latest.</p>
+    </main>
+    <Footer />
+  </Layout>
+);
+
+export const Failed: FC = () => (
+  <Layout title="Not available · The Long Tail Times">
+    <Masthead compact />
+    <main class="prose" id="main">
+      <h1>This page could not be built.</h1>
+      <p>The paper could not read its editions just now. Published editions are not affected. Try again in a minute.</p>
+    </main>
     <Footer />
   </Layout>
 );

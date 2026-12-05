@@ -80,7 +80,7 @@ export const Timeline: FC<{ times: string[]; marks?: { at: string; label: string
       <div
         class="plot"
         role="img"
-        aria-label={`Launches per ${unit(step)} from ${clock(start)} to ${clock(end)} UTC. Most in one ${unit(step)}: ${n(counts[peak])}, at ${range(peak)}.`}
+        aria-label={`Launches per ${unit(step)}, UTC. The first bar starts at ${clock(start)}; there are ${n(counts.length)} bars. The most in one bar: ${n(counts[peak])}, in ${range(peak)}.`}
       >
         {yTicks.map((v) => (
           <div class="grid" style={`bottom:${(v / top) * 100}%`}><span>{n(v)}</span></div>
