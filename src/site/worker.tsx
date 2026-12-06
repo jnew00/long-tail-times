@@ -5,7 +5,7 @@ import { allStories, archive, byDate, byDateAround, corrections, latest, latestA
 import { notCounted } from "./death.ts";
 import { MAX_WORD_CHARS, normalise } from "../builder/normalise.ts";
 import { cardSvg, squareSvg } from "./card.tsx";
-import { ACTION_HEADERS, Refused, collecting, dailyCap, describe, freeLeft, funded, metadata, mintTransaction, network, type CollectEnv } from "./collect.ts";
+import { ACTION_HEADERS, Refused, collecting, copiesOf, dailyCap, describe, freeLeft, funded, isLatest, metadata, mintTransaction, network, type CollectEnv } from "./collect.ts";
 import { useAssetVersion } from "./layout.tsx";
 import { MiniDial, storyHours } from "./dial.tsx";
 import { shortDate } from "./format.ts";
@@ -56,13 +56,26 @@ app.use("*", async (c, next) => {
 /** An edition by date, marked collectable when the site can mint copies of it. */
 async function edition(c: { env: Env["Bindings"] }, day: string) {
   const p = DAY.test(day) ? await byDate(c.env.DB, c.env.EDITIONS, day) : null;
-  if (p) collectable(p, c.env);
+  if (p) collectable(p, c.env, await isLatest(c.env.DB, p.edition.edition_date));
   return p;
 }
 
-function collectable(p: Published, env: CollectEnv) {
-  p.collectable = collecting(env) && p.signature !== null;
+/** latest: only the latest edition can be collected. */
+function collectable(p: Published, env: CollectEnv, latest: boolean) {
+  p.collectable = collecting(env) && p.signature !== null && latest;
   p.freeDaily = dailyCap(env) ?? 0;
+}
+
+/** What the collect action offers for an edition: the free copies left while it is the latest,
+ * the copies that landed once it is closed. */
+async function offer(c: { env: Env["Bindings"]; req: { url: string } }, p: Published) {
+  const origin = new URL(c.req.url).origin;
+  const date = p.edition.edition_date;
+  const open = await isLatest(c.env.DB, date);
+  if (!open) return { free: false, action: describe(p, origin, c.env, 0, true, collecting(c.env) && p.signature ? await copiesOf(c.env, c.env.DB, date) : null) };
+  const left = collecting(c.env) ? await freeLeft(c.env, c.env.DB, date) : 0;
+  const pays = left > 0 && p.signature ? await funded(c.env) : true;
+  return { free: left > 0 && pays, action: describe(p, origin, c.env, left, pays) };
 }
 
 /** The absolute URL of an edition's share card. */
@@ -101,7 +114,7 @@ app.get("/", async (c) => {
     const r = await latestAround(c.env.DB, c.env.EDITIONS);
     c.header("Cache-Control", SHORT);
     if (!r) return c.html(<Archive entries={[]} />);
-    collectable(r.p, c.env);
+    collectable(r.p, c.env, !r.around.next);
     return c.html(<Front p={r.p} around={r.around} image={cardUrl(c.req.url, r.p.edition.edition_date)} />);
   });
   return resp ?? c.notFound();
@@ -119,7 +132,7 @@ app.get("/edition/:file", async (c) => {
     }
     const r = await byDateAround(c.env.DB, c.env.EDITIONS, day);
     if (!r) return c.html(<NotFound what={`There is no edition dated ${shortDate(day)}.`} />, 404);
-    collectable(r.p, c.env);
+    collectable(r.p, c.env, !r.around.next);
     c.header("Cache-Control", keepFor(r.p, r.around.next));
     return c.html(<Front p={r.p} around={r.around} image={cardUrl(c.req.url, day)} />);
   });
@@ -185,7 +198,7 @@ app.get("/edition/:date/story/:rank", async (c) => {
       const count = allStories(r.p.edition).length;
       return c.html(<NotFound what={`No. ${r.p.edition.edition_number} has ${count} ${count === 1 ? "story" : "stories"}; there is no story ${Number(rank)}.`} />, 404);
     }
-    collectable(r.p, c.env);
+    collectable(r.p, c.env, !r.around.next);
     c.header("Cache-Control", keepFor(r.p, r.around.next));
     return c.html(<StoryPage p={r.p} s={s} around={r.around} image={cardUrl(c.req.url, day)} />);
   });
@@ -211,15 +224,7 @@ async function action(c: { env: Env["Bindings"]; req: { param(k: string): string
   }
 }
 
-/** Whether the paper's wallet can pay, asked only when that changes the offer: an anchored
- * edition with free copies left. */
-const canPay = async (env: CollectEnv, p: Published, left: number) => (left > 0 && p.signature ? funded(env) : true);
-
-app.get("/api/actions/collect/:date", (c) =>
-  action(c, async (p) => {
-    const left = collecting(c.env) ? await freeLeft(c.env, c.env.DB) : 0;
-    return describe(p, new URL(c.req.url).origin, c.env, left, await canPay(c.env, p, left));
-  }));
+app.get("/api/actions/collect/:date", (c) => action(c, async (p) => (await offer(c, p)).action));
 
 const MAX_BODY = 2048;
 
@@ -274,11 +279,31 @@ app.get("/edition/:date/collect", async (c) => {
   const p = await edition(c, c.req.param("date"));
   if (!p) return c.notFound();
   const origin = new URL(c.req.url).origin;
-  const left = collecting(c.env) ? await freeLeft(c.env, c.env.DB) : 0;
-  const pays = await canPay(c.env, p, left);
+  const { free, action } = await offer(c, p);
   c.header("Cache-Control", "no-store");
-  return c.html(<CollectPage p={p} page={`${origin}/edition/${p.edition.edition_date}/collect`} image={cardUrl(c.req.url, p.edition.edition_date)}
-    free={left > 0 && pays} action={describe(p, origin, c.env, left, pays)} />);
+  return c.html(<CollectPage p={p} page={`${origin}/edition/${p.edition.edition_date}/collect`} image={cardUrl(c.req.url, p.edition.edition_date)} free={free} action={action} />);
+});
+
+/** A numbered copy's metadata (N.json) and image (N.png), for a number a reservation holds or a
+ * copy has: the copy's own URI points here. */
+app.get("/edition/:date/copy/:file", async (c) => {
+  const day = c.req.param("date");
+  const m = /^([1-9]\d{0,6})\.(json|png)$/.exec(c.req.param("file"));
+  if (!DAY.test(day) || !m) return c.notFound();
+  const serial = Number(m[1]);
+  const held = () => c.env.DB.prepare("SELECT 1 AS n FROM collect_issues WHERE edition_date = ? AND serial = ? AND landed IS NOT 0 LIMIT 1").bind(day, serial).first<{ n: number }>();
+  if (m[2] === "json") {
+    const p = (await held()) ? await byDate(c.env.DB, c.env.EDITIONS, day) : null;
+    if (!p) return c.notFound();
+    return c.json(metadata(p, new URL(c.req.url).origin, serial), 200, { "Access-Control-Allow-Origin": "*", "Cache-Control": LONG });
+  }
+  const resp = await cachedImage(c, `/edition/${day}/copy/${serial}.png`, "image/png", async () => {
+    const p = (await held()) ? await byDate(c.env.DB, c.env.EDITIONS, day) : null;
+    if (!p) return null;
+    const [{ toPng }, { WASM, FONTS }] = await Promise.all([import("./png.ts"), import("./card_assets.ts")]);
+    return toPng(squareSvg(p, serial), WASM, FONTS);
+  });
+  return resp ?? c.notFound();
 });
 
 app.get("/edition/:date/collect.json", async (c) => {

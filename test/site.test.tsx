@@ -464,7 +464,12 @@ describe("share card", () => {
   it("renders the collectible's image as a 1200 x 1200 PNG", async () => {
     const { squareSvg } = await import("../src/site/card.tsx");
     const { toPng } = await import("../src/site/png.ts");
-    const svg = squareSvg({ edition, body: BODY, sha256: sha(BODY), signature: null, published_at: "2026-12-04T00:20:00Z" });
+    const copy = { edition, body: BODY, sha256: sha(BODY), signature: null, published_at: "2026-12-04T00:20:00Z" };
+    expect(squareSvg(copy)).not.toContain("printing");
+    // A numbered copy carries its number and its printing.
+    expect(squareSvg(copy, 26)).toMatch(/>Copy 26<.*>Second printing</s);
+    const svg = squareSvg(copy, 7);
+    expect(svg).toMatch(/>Copy 7<.*>First printing</s);
     expect(svg).toContain(`>${edition.numbers.tokens_seen}<`);
     expect(svg).toContain("Data by Coingecko API");
     const png = await toPng(svg, readFileSync(new URL("../node_modules/@resvg/resvg-wasm/index_bg.wasm", import.meta.url)), fonts());
@@ -585,31 +590,41 @@ describe("collect this edition (R13)", () => {
     const payer = await seedSigner(seed);
     READER = (await seedSigner(new Uint8Array(32).fill(3))).address;
     db.exec(read("../migrations/0010_collects.sql"));
-    for (const f of ["0013_collect_landed.sql", "0014_collect_last_valid.sql"]) {
-      try { db.exec(read(`../migrations/${f}`)); } catch { /* the column is already there */ }
+    for (const f of ["0013_collect_landed.sql", "0014_collect_last_valid.sql", "0015_collect_serial.sql"]) {
+      for (const sql of read(`../migrations/${f}`).replace(/--.*$/gm, "").split(";").filter((s) => s.trim())) {
+        try { db.exec(sql); } catch { /* the column is already there */ }
+      }
     }
     db.exec("DELETE FROM collect_issues");
     (await import("../src/site/collect.ts")).forgetState();
     db.prepare("UPDATE editions SET signature = 'sig2' WHERE edition_number = 2").run();
     const rpcCalls: string[] = [];
-    // The chain as settling reads it: its finalized height, and the signatures that landed or failed.
-    const chain = { height: 1000, blockhash: BLOCKHASH, lagging: false, landed: new Set<string>(), failed: new Set<string>() };
+    // The chain as settling reads it: its finalized height, and the copies it holds, by address, with their names.
+    // A burned copy keeps its account, one byte long.
+    const chain = { height: 1000, blockhash: BLOCKHASH, lagging: false, copies: new Map<string, string>(), burned: new Set<string>() };
+    const named = (name: string) => {
+      const text = new TextEncoder().encode(name);
+      return btoa(String.fromCharCode(text.length, 0, 0, 0, ...text));
+    };
     vi.stubGlobal("fetch", async (_url: string, init: { body: string }) => {
       const { method } = JSON.parse(init.body);
       rpcCalls.push(method);
       // The copy's addresses as given, then the paper's own account, last.
       if (method === "getMultipleAccounts") {
-        const { params: [addresses] } = JSON.parse(init.body);
+        const { params: [addresses, how] } = JSON.parse(init.body);
+        if (how.commitment === "finalized") {
+          return Response.json({ result: {
+            context: { slot: chain.height + (chain.lagging ? 8999 : 9040) },
+            value: addresses.map((a: string) => (chain.copies.has(a) || chain.burned.has(a)
+              ? { owner: "CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d", data: [chain.burned.has(a) ? "" : named(chain.copies.get(a)!), "base64"] } : null)),
+          } });
+        }
         const value = addresses.map((_: string, i: number) => (i === addresses.length - 1 ? { owner: "11111111111111111111111111111111", lamports } : accounts[i] ?? null));
         return Response.json({ result: { value } });
       }
       if (method === "getBalance") return Response.json({ result: { value: lamports } });
       if (method === "getLatestBlockhash") return Response.json({ result: { value: { blockhash: chain.blockhash, lastValidBlockHeight: chain.height + 150 } } });
       if (method === "getEpochInfo") return Response.json({ result: { absoluteSlot: chain.height + 9000, blockHeight: chain.height } });
-      if (method === "getSignatureStatuses") {
-        const { params: [signatures] } = JSON.parse(init.body);
-        return Response.json({ result: { context: { slot: chain.height + (chain.lagging ? 8999 : 9040) }, value: signatures.map((g: string) => (chain.landed.has(g) ? { err: null } : chain.failed.has(g) ? { err: { InstructionError: [1, "Custom"] } } : null)) } });
-      }
       return Response.json({ error: { message: `${method} at https://rpc.test/?api-key=secret` } });
     });
     const env = {
@@ -635,9 +650,10 @@ describe("collect this edition (R13)", () => {
     expect(a.status).toBe(200);
     expect(a.headers.get("access-control-allow-origin")).toBe("*");
     expect(a.headers.get("x-blockchain-ids")).toBe("solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp");
-    expect(a.body).toMatchObject({ type: "action", title: "The Long Tail Times No. 2", label: "Collect, free", icon: "http://localhost/edition/2026-12-04/card.png" });
+    expect(a.body).toMatchObject({ type: "action", title: "The Long Tail Times No. 2", label: "Collect, free", icon: "http://localhost/edition/2026-12-04/collect.png" });
     expect(a.body.disabled).toBeUndefined();
-    expect(a.body.description).toContain("The paper pays for the first 25 copies each day, across all editions: 25 left today.");
+    expect(a.body.description).toContain("No. 2 can be collected only until the next edition is published. Copies 1 to 25 are its first printing. The paper pays for the first 25 copies: 25 left.");
+    expect(a.body.description).toContain("the collection asks for 5% of the sale");
     expect((await call("/api/actions/collect/2026-12-03")).body).toMatchObject({ disabled: true, error: { message: "This edition is not anchored on Solana yet." } });
     expect((await call("/actions.json")).body).toEqual({ rules: [{ pathPattern: "/edition/*/collect", apiPath: "/api/actions/collect/*" }] });
     // The paper's own page, where the reader's wallet signs; no outside Blink client.
@@ -645,13 +661,13 @@ describe("collect this edition (R13)", () => {
     expect([page.status, page.headers.get("cache-control")]).toEqual([200, "no-store"]);
     expect(page.body).toContain('data-collect="" data-date="2026-12-04" data-label="Collect free with"');
     expect(page.body).toContain('<script type="module" src="/collect.js"></script>');
-    expect(page.body).toContain("25 left today");
+    expect(page.body).toContain("25 left.");
     expect(page.body).toContain(`https://phantom.app/ul/browse/${encodeURIComponent("http://localhost/edition/2026-12-04/collect")}?ref=`);
     expect(page.body).not.toContain("dial.to");
     const unanchored = await call("/edition/2026-12-03/collect");
     expect(unanchored.body).toContain("This edition is not anchored on Solana yet.");
     expect(unanchored.body).not.toContain("collect.js");
-    expect((await call("/edition/2026-12-04")).body).toContain('<a href="/edition/2026-12-04/collect">Collect this edition on Solana</a><span> · the first 25 each day are free, then only Solana&#39;s network fees (about 0.003 SOL). The paper never charges for a copy.</span>');
+    expect((await call("/edition/2026-12-04")).body).toContain('<a href="/edition/2026-12-04/collect">Collect this edition on Solana</a><span> · numbered copies, until the next edition is published. The paper pays for the first 25, then you pay only Solana&#39;s network fees (about 0.003 SOL). The paper never charges for a copy.</span>');
     expect((await call("/edition/2026-12-03")).body).not.toContain("Collect this edition");
     expect((await call("/edition/2026-12-04/collect.json")).body).toMatchObject({
       name: "The Long Tail Times No. 2", image: "http://localhost/edition/2026-12-04/collect.png",
@@ -659,8 +675,25 @@ describe("collect this edition (R13)", () => {
     });
   });
 
+  it("closes an edition once a later one is published, and says how many copies it has", async () => {
+    const { call, post } = await setup();
+    db.prepare("UPDATE editions SET signature = 'sig1' WHERE edition_number = 1").run();
+    db.prepare("INSERT INTO collect_issues (edition_date, wallet, asset, requester, issued_at, tx, landed) VALUES ('2026-12-03', ?, ?, 'r', '2026-12-03T09:00:00Z', 'tx', 1)").bind(READER, OTHER).run();
+    const closed = "No. 1 is closed: an edition can be collected only until the next one is published.";
+    expect((await call("/api/actions/collect/2026-12-03")).body).toMatchObject({ disabled: true, error: { message: `${closed} 1 copy was collected.` } });
+    expect((await post(READER, { date: "2026-12-03" })).body).toEqual({ message: closed });
+    const page = (await call("/edition/2026-12-03/collect")).body;
+    expect(page).toContain("1 copy was collected.");
+    expect(page).not.toContain("collect.js");
+    expect((await call("/edition/2026-12-03")).body).not.toContain("Collect this edition");
+    // One copy is one copy, however many of its reservations landed; one not yet settled is said to be.
+    db.prepare("INSERT INTO collect_issues (edition_date, wallet, asset, requester, issued_at, tx, landed) VALUES ('2026-12-03', ?, ?, 'r', '2026-12-03T09:05:00Z', 'tx2', 1)").bind(READER, OTHER).run();
+    db.prepare("INSERT INTO collect_issues (edition_date, wallet, asset, requester, issued_at, tx, last_valid_height, serial) VALUES ('2026-12-03', ?, ?, 'r', '2026-12-03T23:59:00Z', 'tx3', 5000, 2)").bind(OTHER, READER).run();
+    expect((await call("/api/actions/collect/2026-12-03")).body.error.message).toBe(`${closed} 1 copy was collected. 1 more is still being checked on Solana.`);
+  });
+
   it("hands the wallet a mint the paper has signed as payer and as the copy, the same one while it is live", async () => {
-    const { payer, post, env } = await setup();
+    const { payer, post, env, call } = await setup();
     const r = await post(READER);
     expect(r.status).toBe(200);
     const wire = Uint8Array.from(atob(r.body.transaction), (ch) => ch.charCodeAt(0));
@@ -675,10 +708,20 @@ describe("collect this edition (R13)", () => {
       crypto.subtle.verify({ name: "Ed25519" }, await crypto.subtle.importKey("raw", new Uint8Array(key), { name: "Ed25519" }, false, ["verify"]), tx.signatures[i], tx.message);
     expect([await check(0, payer.publicKey), await check(1, asset.publicKey)]).toEqual([true, true]);
     expect([...tx.signatures[2]].every((b: number) => b === 0)).toBe(true); // the reader's slot, left to the wallet
-    expect(r.body.message).toContain(asset.address);
+    expect(r.body.message).toBe(`Your copy of No. 2 is number 1, of the first printing: ${asset.address}. The Long Tail Times pays the fees.`);
+    // The number is in the copy's name on the chain, and its metadata is the copy's own.
+    const text = new TextDecoder().decode(wire);
+    expect(text).toContain("The Long Tail Times No. 2 #1");
+    expect(text).toContain("http://localhost/edition/2026-12-04/copy/1.json");
     // Asked again while its blockhash is live: the same transaction, not a second one to pay for.
     expect((await post(READER)).body.transaction).toBe(r.body.transaction);
-    expect((await db.prepare("SELECT wallet, asset FROM collect_issues").all()).results).toEqual([{ wallet: READER, asset: asset.address }]);
+    expect((await db.prepare("SELECT wallet, asset, serial, free FROM collect_issues").all()).results).toEqual([{ wallet: READER, asset: asset.address, serial: 1, free: 1 }]);
+    expect((await call("/edition/2026-12-04/copy/1.json")).body).toMatchObject({
+      name: "The Long Tail Times No. 2 #1", image: "http://localhost/edition/2026-12-04/copy/1.png",
+      attributes: expect.arrayContaining([{ trait_type: "Copy", value: 1 }, { trait_type: "Printing", value: "First" }]),
+    });
+    expect((await call("/edition/2026-12-04/copy/2.json")).status).toBe(404); // no reservation holds that number
+    expect((await call("/edition/2026-12-04/copy/0.json")).status).toBe(404);
   });
 
   it("counts free copies against the daily cap and each requester's limit, and past them hands out mints the reader pays for", async () => {
@@ -687,7 +730,7 @@ describe("collect this edition (R13)", () => {
     const capped = await setup({ COLLECT_DAILY_CAP: "1" });
     expect((await capped.post(READER)).status).toBe(200);
     const paid = await capped.post(OTHER);
-    expect(paid.body.message).toMatch(/^Today's free copies are taken\. .* Your wallet pays only Solana's storage and network fees, about 0\.003 SOL; the paper charges nothing\.$/);
+    expect(paid.body.message).toMatch(/^The paper's free copies of this edition are taken\. Your copy of No\. 2 is number 2, of the first printing: \S+ Your wallet pays only Solana's storage and network fees, about 0\.003 SOL; the paper charges nothing\.$/);
     const tx = decode(paid.body.transaction);
     const { assetSigner } = await core();
     const asset = await assetSigner(capped.env.COLLECT_SECRET_KEY, "2026-12-04", OTHER);
@@ -696,17 +739,20 @@ describe("collect this edition (R13)", () => {
     expect([...tx.message.subarray(0, 2)]).toEqual([3, 1]);
     expect([...tx.signatures[0]].every((b: number) => b === 0)).toBe(true);
     expect([...tx.signatures[2]].some((b: number) => b !== 0)).toBe(true);
-    expect((await db.prepare("SELECT wallet FROM collect_issues").all()).results).toEqual([{ wallet: READER }]); // only the free one counts
+    // Both hold a number; only the first is the paper's to pay for.
+    expect((await db.prepare("SELECT wallet, serial, free FROM collect_issues ORDER BY rowid").all()).results).toEqual([{ wallet: READER, serial: 1, free: 1 }, { wallet: OTHER, serial: 2, free: 0 }]);
     const after = await capped.call("/api/actions/collect/2026-12-04");
     expect(after.body).toMatchObject({ label: "Collect, Solana fees only" });
-    expect(after.body.description).toContain("1 copies each day, across all editions: 0 left today. After that you pay only Solana's own costs");
+    expect(after.body.description).toContain("The paper pays for the first 1 copies: 0 left. After that you pay only Solana's own costs");
     expect(after.body.description).toContain("None of it goes to the paper, which never charges for a copy.");
     fresh();
     publish(BODY);
     const busy = await setup();
     for (let i = 0; i < 3; i++) expect(decode((await busy.post(await fresh32(), { ip: "198.51.100.1" })).body.transaction).keys[0]).toBe(busy.payer.address);
     const mine = await fresh32();
-    expect(decode((await busy.post(mine, { ip: "198.51.100.1" })).body.transaction).keys[0]).toBe(mine); // past the requester's three
+    const fourth = await busy.post(mine, { ip: "198.51.100.1" });
+    expect(decode(fourth.body.transaction).keys[0]).toBe(mine); // past the requester's three
+    expect(fourth.body.message).toMatch(/^The paper pays for 3 copies a day from one network, and this one has had them\. Your copy of No\. 2 is number 4/);
     expect(decode((await busy.post(await fresh32(), { ip: "198.51.100.2" })).body.transaction).keys[0]).toBe(busy.payer.address);
     // One home connection has every address under its IPv6 /64: they are one requester.
     for (let i = 0; i < 3; i++) await busy.post(await fresh32(), { ip: `2001:db8:1:2:${i}::7` });
@@ -717,13 +763,13 @@ describe("collect this edition (R13)", () => {
     const poor = await setup({}, [null], 1_000_000);
     const offer = (await poor.call("/api/actions/collect/2026-12-04")).body;
     expect(offer.label).toBe("Collect, Solana fees only");
-    expect(offer.description).toContain("The paper pays for the first 25 copies each day, but its wallet cannot pay right now: you pay only Solana's own costs");
+    expect(offer.description).toContain("The paper pays for the first 25 copies, but its wallet cannot pay right now: you pay only Solana's own costs");
     expect((await poor.call("/edition/2026-12-04/collect")).body).toContain('data-label="Collect with"');
     expect(poor.rpcCalls).toEqual(["getBalance"]); // read once, then kept for a minute
     const unpaid = await poor.post(READER);
     expect(unpaid.body.message).toMatch(/^The paper cannot pay for copies right now\. /);
     expect(decode(unpaid.body.transaction).keys[0]).toBe(READER);
-    expect((await db.prepare("SELECT COUNT(*) AS n FROM collect_issues WHERE wallet = ?").bind(READER).first<{ n: number }>())!.n).toBe(0);
+    expect((await db.prepare("SELECT serial, free FROM collect_issues WHERE wallet = ?").bind(READER).all()).results).toEqual([{ serial: 1, free: 0 }]);
     // A later read that fails keeps the last answer.
     vi.stubGlobal("fetch", async () => { throw new TypeError("down"); });
     expect(await (await import("../src/site/collect.ts")).funded(poor.env, Date.now() + 61_000)).toBe(false);
@@ -738,81 +784,89 @@ describe("collect this edition (R13)", () => {
     expect([over.status, over.body]).toEqual([429, { message: "Too many requests from here. Try again in a minute." }]);
   });
 
-  it("releases a reservation once its transaction has expired unsent, keeps one that landed, and still counts both against the requester", async () => {
-    const { mintTransaction, freeLeft, SETTLE_AFTER_MS, SETTLE_EVERY_MS } = await import("../src/site/collect.ts");
+  it("gives a number back once its transaction has expired unsent, keeps one whose copy exists, and keeps a wallet's number when it asks again", async () => {
+    const { mintTransaction, freeLeft, settle, SETTLE_AFTER_MS, SETTLE_EVERY_MS } = await import("../src/site/collect.ts");
     const { byDate } = await import("../src/site/data.ts");
-    const { base58encode } = await import("../src/publisher/solana.ts");
     const s = await setup({ COLLECT_DAILY_CAP: "1" });
     const p = (await byDate(db, store, "2026-12-04"))!;
     const at = (ms: number) => new Date(Date.parse("2026-12-05T12:00:00Z") + ms);
     const mint = (who: string, ms: number, env = s.env, ip = "203.0.113.7") => mintTransaction(p, who, "http://localhost", env, db, ip, () => at(ms));
-    const signature = (r: { transaction: string }) => base58encode(Uint8Array.from(atob(r.transaction), (ch) => ch.charCodeAt(0)).subarray(1, 65));
-    const rows = async () => (await db.prepare("SELECT wallet, landed FROM collect_issues ORDER BY rowid").all()).results;
+    const left = (ms: number, env = s.env) => freeLeft(env, db, "2026-12-04", at(ms));
+    const rows = async () => (await db.prepare("SELECT serial, free, landed FROM collect_issues ORDER BY rowid").all()).results;
+    const assetOf = async (wallet: string) => (await db.prepare("SELECT asset FROM collect_issues WHERE wallet = ?").bind(wallet).first<{ asset: string }>())!.asset;
     const LATER = SETTLE_AFTER_MS + 1000;
     const EXPIRE = 200; // blocks: past the 150 a blockhash lasts
 
-    expect((await mint(READER, 0)).message).toContain("pays the fees");
-    // Its transaction can still land: it holds the day's one place.
-    expect((await mint(OTHER, 60_000)).message).toMatch(/^Today's free copies are taken/);
-    expect(await freeLeft(s.env, db, at(60_000))).toBe(0);
+    expect((await mint(READER, 0)).message).toMatch(/^Your copy of No\. 2 is number 1, of the first printing: \S+ The Long Tail Times pays the fees\.$/);
+    // Its transaction can still land: it holds number 1, the one copy the paper pays for.
+    expect((await mint(OTHER, 60_000)).message).toMatch(/^The paper's free copies of this edition are taken\. Your copy of No\. 2 is number 2,/);
+    expect(await left(60_000)).toBe(0);
     expect(s.rpcCalls).not.toContain("getEpochInfo"); // too young to ask about
     // Time alone releases nothing: the chain has not passed its last valid height.
-    expect(await freeLeft(s.env, db, at(LATER))).toBe(0);
-    expect(await rows()).toEqual([{ wallet: READER, landed: null }]);
-    // Nor does an answer from a node behind the finalized slot, which may not have seen it land.
+    expect(await left(LATER)).toBe(0);
+    const open = [{ serial: 1, free: 1, landed: null }, { serial: 2, free: 0, landed: null }];
+    expect(await rows()).toEqual(open);
+    // Nor does an answer from a node behind the finalized slot, which may not have seen the copy.
     s.chain.height += EXPIRE;
     s.chain.lagging = true;
-    expect(await freeLeft(s.env, db, at(LATER + SETTLE_EVERY_MS))).toBe(0);
-    expect(await rows()).toEqual([{ wallet: READER, landed: null }]);
-    // Expired and never sent: the place is free again. Asked at most every SETTLE_EVERY_MS.
+    expect(await left(LATER + SETTLE_EVERY_MS)).toBe(0);
+    expect(await rows()).toEqual(open);
+    // The first was never sent: its number is free again. The second's copy exists: it keeps its own.
+    // The chain is asked at most every SETTLE_EVERY_MS.
     s.chain.lagging = false;
-    expect(await freeLeft(s.env, db, at(LATER + SETTLE_EVERY_MS + 1000))).toBe(0);
-    expect(await freeLeft(s.env, db, at(LATER + 2 * SETTLE_EVERY_MS))).toBe(1);
-    expect(await rows()).toEqual([{ wallet: READER, landed: 0 }]);
-    const second = await mint(OTHER, 2 * LATER);
-    expect(second.message).toContain("pays the fees");
-    // That one landed, so it keeps the place.
-    s.chain.landed.add(signature(second));
-    s.chain.height += EXPIRE;
+    s.chain.copies.set(await assetOf(OTHER), "The Long Tail Times No. 2 #2");
+    expect(await left(LATER + SETTLE_EVERY_MS + 1000)).toBe(0);
+    expect(await left(LATER + 2 * SETTLE_EVERY_MS)).toBe(1);
     const third = await fresh32();
-    expect((await mint(third, 3 * LATER)).message).toMatch(/^Today's free copies are taken/);
-    expect(await rows()).toEqual([{ wallet: READER, landed: 0 }, { wallet: OTHER, landed: 1 }]);
+    expect((await mint(third, 2 * LATER)).message).toMatch(/number 1, of the first printing: \S+ The Long Tail Times pays the fees\.$/);
+    expect((await mint(await fresh32(), 2 * LATER + 20_000)).message).toMatch(/^The paper's free copies of this edition are taken\. Your copy of No\. 2 is number 3,/);
+    expect(await rows()).toEqual([{ serial: 1, free: 1, landed: 0 }, { serial: 2, free: 0, landed: 1 }, { serial: 1, free: 1, landed: null }, { serial: 3, free: 0, landed: null }]);
     // A chain that cannot be read releases nothing.
-    db.exec("UPDATE collect_issues SET landed = NULL");
+    s.chain.height += EXPIRE;
     vi.stubGlobal("fetch", async () => { throw new TypeError("down"); });
-    expect(await freeLeft(s.env, db, at(4 * LATER))).toBe(0);
-    expect(await rows()).toEqual([{ wallet: READER, landed: null }, { wallet: OTHER, landed: null }]);
+    expect(await left(4 * LATER)).toBe(0);
+    expect((await rows()).map((r) => r.landed)).toEqual([0, 1, null, null]);
 
     // A requester who never sends gets three free offers in the day, not three at a time.
     fresh();
     publish(BODY);
     const idle = await setup({ COLLECT_DAILY_CAP: "1" });
     for (let i = 0; i < 3; i++) {
-      expect((await mint(await fresh32(), i * LATER, idle.env, "198.51.100.9")).message).toContain("pays the fees");
+      expect((await mint(await fresh32(), i * LATER, idle.env, "198.51.100.9")).message).toContain("number 1, of the first printing");
       idle.chain.height += EXPIRE;
     }
-    expect((await mint(await fresh32(), 3 * LATER, idle.env, "198.51.100.9")).message).toMatch(/^Today's free copies are taken/);
-    expect((await rows()).map((r) => r.landed)).toEqual([0, 0, 0]);
+    expect((await mint(await fresh32(), 3 * LATER, idle.env, "198.51.100.9")).message).toMatch(/^The paper pays for 3 copies a day from one network, and this one has had them\. Your copy of No\. 2 is number 1,/);
+    expect(await rows()).toEqual([{ serial: 1, free: 1, landed: 0 }, { serial: 1, free: 1, landed: 0 }, { serial: 1, free: 1, landed: 0 }, { serial: 1, free: 0, landed: null }]);
 
-    // Each reservation is settled by its own transaction: one that failed, or that was
-    // abandoned for another mint of the same copy, is released.
+    // A wallet that asks again keeps its number and its one row: the newer transaction makes
+    // the same copy under the same name. A reservation lands when that copy exists under its number.
     fresh();
     publish(BODY);
     const twice = await setup({ COLLECT_DAILY_CAP: "5" });
     const first = await mint(READER, 0, twice.env);
-    // Asked again on the same blockhash: the same transaction, so no second reservation.
-    expect((await mint(READER, 60_000, twice.env)).transaction).toBe(first.transaction);
-    expect((await rows()).length).toBe(1);
-    twice.chain.blockhash = OTHER; // a newer blockhash: another transaction for the same copy
-    twice.chain.landed.add(signature(await mint(READER, 120_000, twice.env)));
-    twice.chain.failed.add(signature(await mint(OTHER, 120_000, twice.env)));
+    expect((await mint(READER, 30_000, twice.env)).transaction).toBe(first.transaction); // still live: handed out again
+    expect((await mint(READER, 60_000, twice.env)).transaction).toBe(first.transaction); // same blockhash, same number: the same bytes
+    twice.chain.blockhash = OTHER;
+    const newer = await mint(READER, 120_000, twice.env);
+    expect(newer.transaction).not.toBe(first.transaction);
+    expect(newer.message).toContain("number 1, of the first printing");
+    expect((await mint(OTHER, 120_000, twice.env)).message).toContain("number 2, of the first printing");
+    expect(await rows()).toEqual([{ serial: 1, free: 1, landed: null }, { serial: 2, free: 1, landed: null }]);
+    twice.chain.copies.set(await assetOf(READER), "The Long Tail Times No. 2 #1");
+    twice.chain.copies.set(await assetOf(OTHER), "The Long Tail Times No. 2 #9"); // a copy, but not this reservation's
     twice.chain.height += EXPIRE;
-    expect(await freeLeft(twice.env, db, at(120_000 + LATER))).toBe(2); // not full, so the chain is not asked
-    expect((await rows()).map((r) => r.landed)).toEqual([null, null, null]);
-    const { settle } = await import("../src/site/collect.ts");
+    expect(await left(120_000 + LATER, twice.env)).toBe(3); // not full, so the chain is not asked
+    expect((await rows()).map((r) => r.landed)).toEqual([null, null]);
     await settle(twice.env, db, at(120_000 + LATER));
-    expect((await rows()).map((r) => r.landed)).toEqual([0, 1, 0]);
-    expect(await freeLeft(twice.env, db, at(120_000 + LATER))).toBe(4);
+    expect((await rows()).map((r) => r.landed)).toEqual([1, 0]);
+    expect(await left(120_000 + LATER, twice.env)).toBe(4);
+    // A copy made and then burned was still made: its number is not given out again.
+    const burner = await fresh32();
+    expect((await mint(burner, 120_000 + 2 * LATER, twice.env)).message).toContain("number 2, of the first printing");
+    twice.chain.burned.add(await assetOf(burner));
+    twice.chain.height += EXPIRE;
+    expect((await mint(await fresh32(), 120_000 + 4 * LATER, twice.env)).message).toContain("number 3, of the first printing");
+    expect((await rows()).map((r) => r.landed)).toEqual([1, 0, 1, null]);
   });
 
   it("refuses addresses nobody can sign for, its own accounts, held or blocked copies, and fails with the headers and no secrets", async () => {

@@ -106,8 +106,11 @@ export const Card: FC<{ p: Published }> = ({ p }) => {
   );
 };
 
-/** The collectible's image: the card's parts stacked in a square, the dial in the middle. */
-export const Square: FC<{ p: Published }> = ({ p }) => {
+const FIRST_PRINTING = 25; // as in collect.ts, which this file does not import: the card is drawn for link previews too
+
+/** The collectible's image: the card's parts stacked in a square, the dial in the middle, and
+ * for a numbered copy its number and printing. */
+export const Square: FC<{ p: Published; serial?: number }> = ({ p, serial }) => {
   const e = p.edition;
   const [lead, ...rest] = e.stories.filter((s) => !hasDeathWord(s.theme));
   const head = (lead && fitSquare(lead.headline)) ?? fitSquare(`${n(e.numbers.stories)} stories of ${e.method.min_story_tokens} tokens or more.`)!;
@@ -126,6 +129,12 @@ export const Square: FC<{ p: Published }> = ({ p }) => {
       <rect width={S} height={S} fill={C.vacuum} />
       <text x={LEFT} y="100" font-family={F.mast} font-size="70" fill={C.cream}>The Long Tail Times</text>
       <text x={LEFT} y="146" font-family={F.mono} font-size="24" fill={C.ice}>Edition No. {e.edition_number} · {longDate(e.edition_date)}</text>
+      {serial && (
+        <g text-anchor="end">
+          <text x={S - LEFT} y="100" font-family={F.count} font-size="60" fill={C.cream}>Copy {n(serial)}</text>
+          <text x={S - LEFT} y="146" font-family={F.mono} font-size="24" fill={serial <= FIRST_PRINTING ? C.yellow : C.steel}>{serial <= FIRST_PRINTING ? "First" : "Second"} printing</text>
+        </g>
+      )}
       <line x1={LEFT} y1="170" x2={S - LEFT} y2="170" stroke={C.rule} stroke-width="1" />
       <text x={LEFT - 4} y="296" font-family={F.count} font-size="124" fill={C.yellow}>{n(e.numbers.tokens_seen)}</text>
       <text x={S - LEFT} y="258" text-anchor="end" font-family={F.count} font-size="44" fill={C.cream} letter-spacing="1">TOKENS LAUNCHED</text>
@@ -146,4 +155,4 @@ export const Square: FC<{ p: Published }> = ({ p }) => {
 };
 
 export const cardSvg = (p: Published) => (<Card p={p} />).toString();
-export const squareSvg = (p: Published) => (<Square p={p} />).toString();
+export const squareSvg = (p: Published, serial?: number) => (<Square p={p} serial={serial} />).toString();

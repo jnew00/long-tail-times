@@ -1,4 +1,5 @@
 import type { FC } from "hono/jsx";
+import { FIRST_PRINTING, ROYALTY_PERCENT } from "./collect.ts";
 import { type ArchiveEntry, type Around, type Correction, type Edition, type News, type Published, type Story, type WordDay, allStories, frontNames, storyHourly, storyPeak } from "./data.ts";
 import { hasDeathWord } from "./death.ts";
 import { Footer, Layout, Masthead } from "./layout.tsx";
@@ -519,6 +520,19 @@ export const Method: FC<{ p: Published | null }> = ({ p }) => {
         <p>
           Published editions never change. Each edition's SHA-256 is written to Solana in a memo transaction,
           so anyone can download the edition data, hash it and compare. Mistakes are listed on the <a href="/corrections">corrections page</a>.
+        </p>
+        <h2>Collecting an edition</h2>
+        <p>
+          The latest edition can be collected as a Solana collectible, a Metaplex Core asset that its holder may keep, send or
+          sell. An edition can be collected only until the next one is published; after that no more copies are made, and its
+          collect page gives the number that were. One wallet can hold one copy of an edition.
+        </p>
+        <p>
+          From No. 4, copies are numbered within their edition in the order they are reserved, and the number is part of the
+          copy's name on Solana. Copies 1 to {FIRST_PRINTING} are the first printing. A reservation that is never sent gives
+          its number back, so a number can be missing only if its reservation was still open when the edition closed. The
+          paper pays Solana's costs for the first copies of each edition and never charges for one. If a copy is sold on, the
+          collection asks for {ROYALTY_PERCENT}% of the sale, paid to the wallet that funds the free copies.
         </p>
         {m && (
           <>

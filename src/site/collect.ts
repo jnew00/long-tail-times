@@ -12,7 +12,7 @@ import { longDate } from "./format.ts";
 export interface CollectEnv {
   COLLECT_SECRET_KEY?: string; // the payer and collection authority, a hot wallet with a small balance
   COLLECT_COLLECTION?: string; // the collection's address (tools/collect.ts creates it)
-  COLLECT_DAILY_CAP?: string; // copies issued per UTC day, across editions
+  COLLECT_DAILY_CAP?: string; // copies of an edition the paper pays for (an edition is collected for about a day)
   SOLANA_RPC?: string; // a mainnet RPC that serves Workers (public ones refuse them)
   COLLECT_LIMIT?: RateLimit; // POSTs per IP address a minute
   COLLECT_RPC_LIMIT?: RateLimit; // RPC lookups a minute, all requesters together: the RPC's quota is shared with the publisher
@@ -36,37 +36,53 @@ const MICRO_LAMPORTS = 20_000; // per unit: 0.0000016 SOL a mint, so it lands wh
 export const collecting = (env: CollectEnv) => Boolean(env.COLLECT_SECRET_KEY && env.COLLECT_COLLECTION && env.SOLANA_RPC);
 
 
-export const copyName = (p: Published) => `The Long Tail Times No. ${p.edition.edition_number}`;
+/** A copy's name. Copies are numbered within their edition from No. 4; earlier ones have no number. */
+export const copyName = (p: Published, serial?: number | null) => `The Long Tail Times No. ${p.edition.edition_number}${serial ? ` #${serial}` : ""}`;
+
+export const FIRST_PRINTING = 25; // an edition's copies 1 to 25
+export const printing = (serial: number) => (serial <= FIRST_PRINTING ? "first" : "second");
+export const ROYALTY_PERCENT = 5; // on the collection (tools/collect.ts royalties), paid to the wallet that funds free copies
+
+/** Whether an edition is the latest published: only that one can be collected. */
+export const isLatest = async (db: Db, editionDate: string) =>
+  (await db.prepare("SELECT MAX(edition_date) AS d FROM editions").first<{ d: string | null }>())?.d === editionDate;
 
 export const COPY_COST = "about 0.003 SOL"; // a copy's rent, 0.00305 SOL for No. 2, and its fees
 
-/** The action's description, for GET, with the free copies left today. disabled with a reason
- * when this edition cannot be collected. */
-export function describe(p: Published, origin: string, env: CollectEnv, left: number, funded = true) {
+/** The action's description, for GET, with the free copies left. disabled with a reason when
+ * this edition cannot be collected. closed: the copies that landed, once a later edition is out. */
+export function describe(p: Published, origin: string, env: CollectEnv, left: number, funded = true, closed: { copies: number; pending: number } | null = null) {
   const e = p.edition;
-  const why = !collecting(env) ? "Collecting is not open yet." : !p.signature ? "This edition is not anchored on Solana yet." : null;
+  const n = e.edition_number;
+  const why = !collecting(env) ? "Collecting is not open yet."
+    : !p.signature ? "This edition is not anchored on Solana yet."
+    : closed ? `No. ${n} is closed: an edition can be collected only until the next one is published. ${closed.copies === 1 ? "1 copy was" : `${closed.copies.toLocaleString("en-US")} copies were`} collected.${closed.pending ? ` ${closed.pending} more ${closed.pending === 1 ? "is" : "are"} still being checked on Solana.` : ""}`
+    : null;
   const cap = dailyCap(env) ?? 0;
   const own = `you pay only Solana's own costs, ${COPY_COST} for storage and network fees. None of it goes to the paper, which never charges for a copy.`;
-  const terms = cap <= 0 ? `To collect, ${own}`
-    : funded ? `The paper pays for the first ${cap} copies each day, across all editions: ${left} left today. After that ${own}`
-    : `The paper pays for the first ${cap} copies each day, but its wallet cannot pay right now: ${own}`;
+  const numbered = `Copies are numbered, and No. ${n} can be collected only until the next edition is published. Copies 1 to ${FIRST_PRINTING} are its first printing.`;
+  const terms = closed ? ""
+    : cap <= 0 ? `${numbered} To collect, ${own}`
+    : funded ? `${numbered} The paper pays for the first ${cap} copies: ${left} left. After that ${own}`
+    : `${numbered} The paper pays for the first ${cap} copies, but its wallet cannot pay right now: ${own}`;
+  const resale = closed ? "" : ` If a copy is sold on, the collection asks for ${ROYALTY_PERCENT}% of the sale, paid to the wallet that funds free copies.`;
   return {
     type: "action",
-    icon: `${origin}/edition/${e.edition_date}/card.png`,
+    icon: `${origin}/edition/${e.edition_date}/collect.png`,
     title: copyName(p),
     description: `The front page for ${longDate(e.edition_date)}, built from the names of ${e.numbers.tokens_seen.toLocaleString("en-US")} Solana tokens launched on ` +
-      `${longDate(e.covers)}, as a collectible in your wallet. It carries the edition's SHA-256. ${terms}`,
+      `${longDate(e.covers)}, as a collectible in your wallet. It carries the edition's SHA-256. ${terms}${resale}`.trim(),
     label: left > 0 && funded ? "Collect, free" : "Collect, Solana fees only",
     ...(why ? { disabled: true, error: { message: why } } : {}),
   };
 }
 
 /** The copy's metadata, in the Metaplex JSON standard. */
-export function metadata(p: Published, origin: string) {
+export function metadata(p: Published, origin: string, serial?: number) {
   const e = p.edition;
-  const card = `${origin}/edition/${e.edition_date}/collect.png`;
+  const card = serial ? `${origin}/edition/${e.edition_date}/copy/${serial}.png` : `${origin}/edition/${e.edition_date}/collect.png`;
   return {
-    name: copyName(p),
+    name: copyName(p, serial),
     symbol: "LTT",
     description: `The front page of The Long Tail Times for ${longDate(e.edition_date)}: the names of the ${e.numbers.tokens_seen.toLocaleString("en-US")} ` +
       `Solana tokens launched on ${longDate(e.covers)}, UTC. Data by Coingecko API.`,
@@ -74,6 +90,7 @@ export function metadata(p: Published, origin: string) {
     external_url: `${origin}/edition/${e.edition_date}`,
     attributes: [
       { trait_type: "Edition", value: e.edition_number },
+      ...(serial ? [{ trait_type: "Copy", value: serial }, { trait_type: "Printing", value: printing(serial) === "first" ? "First" : "Second" }] : []),
       { trait_type: "Covers", value: e.covers },
       { trait_type: "Tokens launched", value: e.numbers.tokens_seen },
       { trait_type: "SHA-256", value: p.sha256 },
@@ -87,6 +104,7 @@ export class Refused extends Error {}
 
 export const DEFAULT_DAILY_CAP = 25;
 export const PER_REQUESTER = 3; // free copies per requester per UTC day
+export const PER_REQUESTER_ALL = 12; // reservations of any kind per requester per UTC day: each holds a number until it lands or expires
 // Below this the paper's wallet cannot be relied on to pay for a copy (about 0.003 SOL) and stay
 // rent-exempt itself, so the reader's wallet pays.
 export const PAYER_FLOOR_LAMPORTS = 5_000_000;
@@ -97,8 +115,9 @@ const ASSET_ATTEMPTS = 3;
 
 const iso = (d: Date) => d.toISOString().replace(/\.\d{3}Z$/, "Z");
 
-/** The free copies a day from its setting; null when the setting is not a whole number, and
- * then no copy is free. */
+/** How many of an edition's copies the paper pays for, from its setting (named for the day,
+ * since an edition is collected for about one); null when the setting is not a whole number,
+ * and then no copy is free. */
 export function dailyCap(env: CollectEnv): number | null {
   const raw = env.COLLECT_DAILY_CAP ?? String(DEFAULT_DAILY_CAP);
   return /^\d{1,6}$/.test(raw.trim()) ? Number(raw.trim()) : null;
@@ -111,13 +130,14 @@ const dayOf = (t: Date) => `${iso(t).slice(0, 10)}T00:00:00Z`;
 // not asked about a younger one, nor more often than every SETTLE_EVERY_MS by one running Worker.
 export const SETTLE_AFTER_MS = 90_000;
 export const SETTLE_EVERY_MS = 15_000;
-const SETTLE_BATCH = 200; // getSignatureStatuses takes 256
+const SETTLE_BATCH = 200;
 const SETTLE_TIMEOUT_MS = 3_000;
 let settleTriedAt = -Infinity;
 
-/** Settle today's reservations whose transactions have expired, each by its own signature:
- * landed where the transaction succeeded, released where it failed or was never sent. A released
- * reservation no longer counts against the daily cap. `limited`: ask the RPC limit first.
+/** Settle the reservations whose transactions have expired, of any edition, each by its copy on
+ * the chain: landed where the copy exists under the reservation's number, or was made and then
+ * burned; released where there is none (the transaction failed, was never sent, or another
+ * reservation's made the copy). A released reservation gives its number back. `limited`: ask the RPC limit first.
  * Only the time of the last try is shared between requests, set before any waiting, so
  * requests that arrive together do not each ask. A failure settles nothing. */
 export async function settle(env: CollectEnv, db: Db, now = new Date(), limited = true): Promise<void> {
@@ -131,11 +151,25 @@ export async function settle(env: CollectEnv, db: Db, now = new Date(), limited 
   }
 }
 
+const NAME_AT = 66; // in a Core asset's account: key, owner, the collection as update authority, then the name
+const NAME_BYTES = 4 + 96;
+const BURNED = -1; // a burned copy: Core keeps its account, one byte long, so its name is gone
+
+/** The number at the end of a copy's name as its account holds it; null when it has none. */
+export function serialOnChain(data: string): number | null {
+  const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+  if (bytes.length < 4) return null;
+  const length = bytes[0] | (bytes[1] << 8) | (bytes[2] << 16) | (bytes[3] << 24);
+  const m = /#(\d+)$/.exec(new TextDecoder().decode(bytes.subarray(4, 4 + length)));
+  return m ? Number(m[1]) : null;
+}
+
 async function settleOnce(env: CollectEnv, db: Db, now: Date, limited: boolean): Promise<void> {
   const { results } = await db.prepare(
-    "SELECT rowid AS id, tx, last_valid_height AS last FROM collect_issues " +
-    "WHERE landed IS NULL AND last_valid_height IS NOT NULL AND issued_at >= ? AND issued_at <= ? ORDER BY issued_at LIMIT ?",
-  ).bind(dayOf(now), iso(new Date(now.getTime() - SETTLE_AFTER_MS)), SETTLE_BATCH).all<{ id: number; tx: string; last: number }>();
+    "SELECT rowid AS id, asset, serial, last_valid_height AS last FROM collect_issues " +
+    "WHERE landed IS NULL AND last_valid_height IS NOT NULL AND issued_at <= ? ORDER BY issued_at LIMIT ?",
+  ).bind(iso(new Date(now.getTime() - SETTLE_AFTER_MS)), SETTLE_BATCH)
+    .all<{ id: number; asset: string; serial: number | null; last: number }>();
   if (!results.length) return;
   if (limited && env.COLLECT_RPC_LIMIT && !(await env.COLLECT_RPC_LIMIT.limit({ key: "rpc" })).success) return;
   const quick: typeof fetch = (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(SETTLE_TIMEOUT_MS) });
@@ -147,30 +181,52 @@ async function settleOnce(env: CollectEnv, db: Db, now: Date, limited: boolean):
   const height = tip.blockHeight;
   const expired = results.filter((r) => r.last < height);
   if (!expired.length) return;
-  // The transaction's id is its first signature, the paper's as fee payer.
-  const signatures = expired.map((r) => base58encode(Uint8Array.from(atob(r.tx), (c) => c.charCodeAt(0)).subarray(1, 65)));
-  const { context, value } = (await call("getSignatureStatuses", [signatures, { searchTransactionHistory: true }])) as
-    { context?: { slot?: unknown }; value?: ({ err: unknown } | null)[] };
-  // Answered by a node that has not reached that slot: an unseen signature proves nothing.
+  // Every transaction of a reservation makes the same account with the same name, so the
+  // copy as finalized says whether one of them landed, whoever paid its fee.
+  const assets = [...new Set(expired.map((r) => r.asset))].slice(0, 100); // getMultipleAccounts takes 100
+  const { context, value } = (await call("getMultipleAccounts", [assets, { encoding: "base64", commitment: "finalized", dataSlice: { offset: NAME_AT, length: NAME_BYTES } }])) as
+    { context?: { slot?: unknown }; value?: ({ owner?: unknown; data?: unknown } | null)[] };
+  // Answered by a node that has not reached that slot: a copy it does not show proves nothing.
   if (typeof context?.slot !== "number" || context.slot < tip.absoluteSlot) return;
-  if (!Array.isArray(value) || value.length !== expired.length) return;
-  const landed = expired.filter((_, i) => value[i] && value[i]!.err === null).map((r) => r.id);
-  await db.prepare("UPDATE collect_issues SET landed = (rowid IN (SELECT value FROM json_each(?))) WHERE landed IS NULL AND rowid IN (SELECT value FROM json_each(?))")
-    .bind(JSON.stringify(landed), JSON.stringify(expired.map((r) => r.id))).run();
+  if (!Array.isArray(value) || value.length !== assets.length) return;
+  const held = new Map<string, number | null>(); // the copies that exist, with their numbers
+  assets.forEach((a, i) => {
+    const v = value[i];
+    if (v?.owner === CORE_PROGRAM && Array.isArray(v.data) && typeof v.data[0] === "string") held.set(a, v.data[0] === "" ? BURNED : serialOnChain(v.data[0]));
+  });
+  const asked = expired.filter((r) => assets.includes(r.asset));
+  // A burned copy was this reservation's: an earlier one of the same address was released
+  // only after its transaction had expired with no copy made.
+  const landed = asked.filter((r) => held.has(r.asset) && (held.get(r.asset) === BURNED || held.get(r.asset) === (r.serial ?? null))).map((r) => r.id);
+  // Not a row whose wallet has asked again since it was read: its newer transaction can still land.
+  await db.prepare("UPDATE collect_issues SET landed = (rowid IN (SELECT value FROM json_each(?))) WHERE landed IS NULL AND last_valid_height < ? AND rowid IN (SELECT value FROM json_each(?))")
+    .bind(JSON.stringify(landed), height, JSON.stringify(asked.map((r) => r.id))).run();
 }
 
-/** The free copies left today, across all editions. When none seem left, expired reservations
- * are settled first, so one that was never sent does not hold its place for the day. */
-export async function freeLeft(env: CollectEnv, db: Db, now = new Date()): Promise<number> {
+/** The copies of an edition the paper still pays for: its setting less the reservations that
+ * hold a number within it. When none seem left, expired reservations are settled first, so one
+ * that was never sent does not keep its number. */
+export async function freeLeft(env: CollectEnv, db: Db, editionDate: string, now = new Date()): Promise<number> {
   const cap = dailyCap(env) ?? 0;
   const left = async () => {
-    const issued = await db.prepare("SELECT COUNT(*) AS n FROM collect_issues WHERE issued_at >= ? AND landed IS NOT 0").bind(dayOf(now)).first<{ n: number }>();
-    return Math.max(0, cap - (issued?.n ?? 0));
+    const held = await db.prepare("SELECT COUNT(*) AS n FROM collect_issues WHERE edition_date = ? AND serial <= ? AND landed IS NOT 0").bind(editionDate, cap).first<{ n: number }>();
+    return Math.max(0, cap - (held?.n ?? 0));
   };
   const n = await left();
   if (n > 0 || cap === 0) return n;
   await settle(env, db, now);
   return left();
+}
+
+/** The copies of an edition that landed, settled first, and the reservations not yet settled:
+ * the figures a closed edition shows. Copies, not rows: before numbering one copy could have two. */
+export async function copiesOf(env: CollectEnv, db: Db, editionDate: string, now = new Date()): Promise<{ copies: number; pending: number }> {
+  await settle(env, db, now);
+  const r = await db.prepare(
+    "SELECT COUNT(DISTINCT CASE WHEN landed = 1 THEN asset END) AS copies, COUNT(DISTINCT CASE WHEN landed IS NULL AND last_valid_height IS NOT NULL THEN asset END) AS pending " +
+    "FROM collect_issues WHERE edition_date = ?",
+  ).bind(editionDate).first<{ copies: number; pending: number }>();
+  return { copies: r?.copies ?? 0, pending: r?.pending ?? 0 };
 }
 
 // The paper's balance as last read, for the offer: read at most once a minute by each running
@@ -235,44 +291,46 @@ async function requesterOf(ip: string, day: string): Promise<string> {
 }
 
 /** POST: the mint transaction for wallet's copy of this edition, signed by the paper as
- * collection authority and with the copy's own key, for the wallet to sign and send. While free
- * copies are left the paper is also the fee payer and pays the rent: each such transaction is a
- * row counted against the daily cap and the requester's limit, reserved in one statement, and
- * within LIVE_MS the same one is handed out again. After that the reader's wallet pays, and the
- * paper's key signs only as a read-only authority, so it spends nothing. */
+ * collection authority and with the copy's own key, for the wallet to sign and send. Only the
+ * latest edition can be collected. Every transaction is a row that holds the copy's number,
+ * the lowest free one in its edition, reserved in one statement; within LIVE_MS the same one is
+ * handed out again, and after that a wallet whose reservation is still open keeps its number
+ * under a newer transaction. While the number is within the copies the paper pays for, and the requester
+ * within their limit, the paper is the fee payer and pays the rent. Otherwise the reader's
+ * wallet pays, and the paper's key signs only as a read-only authority, so it spends nothing. */
 export async function mintTransaction(p: Published, account: unknown, origin: string, env: CollectEnv, db: Db, ip: string, clock = () => new Date()) {
   if (!collecting(env)) throw new Refused("Collecting is not open yet.");
   if (!p.signature) throw new Refused("This edition is not anchored on Solana yet.");
+  const date = p.edition.edition_date;
+  const n = p.edition.edition_number;
+  if (!(await isLatest(db, date))) throw new Refused(`No. ${n} is closed: an edition can be collected only until the next one is published.`);
   const cap = dailyCap(env) ?? 0;
   const payer = await signer(env.COLLECT_SECRET_KEY!);
   const reader = wallet(account);
   // Not one of the transaction's own accounts, which would leave the paper as its only signer.
   const own = [payer.address, env.COLLECT_COLLECTION, CORE_PROGRAM, SYSTEM_PROGRAM, COMPUTE_BUDGET_PROGRAM, MEMO_PROGRAM];
   if (reader === null || own.includes(reader)) throw new Refused("That is not a Solana wallet address.");
-  const date = p.edition.edition_date;
-  const n = p.edition.edition_number;
-  const reply = (tx: string, asset: string, free: boolean, why = "Today's free copies are taken.") => ({
-    type: "transaction", transaction: tx,
-    message: free
-      ? `Your copy of No. ${n} will be ${asset}. The Long Tail Times pays the fees.`
-      : `${why} Your copy of No. ${n} will be ${asset}. Your wallet pays only Solana's storage and network fees, ${COPY_COST}; the paper charges nothing.`,
-  });
+  const TAKEN = cap > 0 ? "The paper's free copies of this edition are taken." : "";
+  const reply = (tx: string, asset: string, serial: number | null, free: boolean, why = TAKEN) => {
+    const copy = serial ? `Your copy of No. ${n} is number ${serial}, of the ${printing(serial)} printing: ${asset}.` : `Your copy of No. ${n} will be ${asset}.`;
+    return {
+      type: "transaction", transaction: tx,
+      message: free
+        ? `${copy} The Long Tail Times pays the fees.`
+        : `${why} ${copy} Your wallet pays only Solana's storage and network fees, ${COPY_COST}; the paper charges nothing.`.trim(),
+    };
+  };
   const liveSince = (t: Date) => iso(new Date(t.getTime() - LIVE_MS));
-
-  const live = await db.prepare("SELECT tx, asset FROM collect_issues WHERE edition_date = ? AND wallet = ? AND issued_at > ? ORDER BY issued_at DESC LIMIT 1")
-    .bind(date, reader, liveSince(clock())).first<{ tx: string; asset: string }>();
-  if (live) return reply(live.tx, live.asset, true);
+  const live = () => db.prepare("SELECT tx, asset, serial, free FROM collect_issues WHERE edition_date = ? AND wallet = ? AND issued_at > ? ORDER BY issued_at DESC LIMIT 1")
+    .bind(date, reader, liveSince(clock())).first<{ tx: string; asset: string; serial: number | null; free: number }>();
+  /** A transaction handed out before, again: why it was not free is known only where its number says so. */
+  const replay = (r: { tx: string; asset: string; serial: number | null; free: number }) => reply(r.tx, r.asset, r.serial, r.free === 1, r.serial !== null && r.serial > cap ? TAKEN : "");
+  const again = await live();
+  if (again) return replay(again);
 
   if (env.COLLECT_RPC_LIMIT && !(await env.COLLECT_RPC_LIMIT.limit({ key: "rpc" })).success) {
     throw new Refused("The paper is busy. Try again in a minute.");
   }
-  // Reservations that were never sent stop counting against the day. They still count against
-  // their requester, so a requester who never sends gets three, not three at a time.
-  const count = async (sql: string, ...args: string[]) => (await db.prepare(sql).bind(...args).first<{ n: number }>())?.n ?? 0;
-  const taken = () => count("SELECT COUNT(*) AS n FROM collect_issues WHERE issued_at >= ? AND landed IS NOT 0", dayOf(clock()));
-  if (cap > 0 && (await taken()) >= cap) await settle(env, db, clock(), false);
-  const free = (await taken()) < cap &&
-    (await count("SELECT COUNT(*) AS n FROM collect_issues WHERE requester = ?", await requesterOf(ip, dayOf(clock())))) < PER_REQUESTER;
 
   // Already collected: a Core asset at any address this copy can have, or was issued at before
   // (the payer may have changed). Otherwise the first of its addresses with no account. The
@@ -287,42 +345,86 @@ export async function mintTransaction(p: Published, account: unknown, origin: st
   if (accounts.some((a) => a?.owner === CORE_PROGRAM)) throw new Refused(`This wallet already holds its copy of No. ${n}.`);
   const asset = candidates.find((a, i) => !accounts[i] && a.address !== reader);
   if (!asset) throw new Refused("Other accounts already sit at this copy's addresses, so it cannot be minted.");
+  balance = { at: Date.now(), lamports: accounts[addresses.length - 1]?.lamports ?? 0 };
+  const canPay = balance.lamports >= PAYER_FLOOR_LAMPORTS;
 
   const { value } = (await call("getLatestBlockhash", [{ commitment: "confirmed" }])) as { value: { blockhash: string; lastValidBlockHeight?: unknown } };
-  /** The mint with `funder` as fee payer and rent payer: the paper, or the reader. */
-  const mint = async (funder: string) => {
+  /** Copy number `serial`, with `funder` as fee payer and rent payer: the paper, or the reader. */
+  const mint = async (funder: string, serial: number) => {
     const { message, signers } = compile(funder, [
       ...computeBudget(COMPUTE_UNITS, MICRO_LAMPORTS),
       createAsset({
         asset: asset.address, collection: env.COLLECT_COLLECTION!, authority: payer.address, payer: funder, owner: reader,
-        name: copyName(p), uri: `${origin}/edition/${date}/collect.json`,
+        name: copyName(p, serial), uri: `${origin}/edition/${date}/copy/${serial}.json`,
       }),
       memo(`Collected The Long Tail Times No. ${n}, ${date}`, reader),
     ], value.blockhash);
     return btoa(String.fromCharCode(...(await partiallySigned(message, signers, [payer, asset]))));
   };
-  if (!free) return reply(await mint(reader), asset.address, false);
-  balance = { at: Date.now(), lamports: accounts[addresses.length - 1]?.lamports ?? 0 };
-  if (balance.lamports < PAYER_FLOOR_LAMPORTS) {
-    return reply(await mint(reader), asset.address, false, "The paper cannot pay for copies right now.");
+  const HELD = "edition_date = ? AND serial IS NOT NULL AND landed IS NOT 0";
+  /** The lowest number no reservation of this edition holds. */
+  const lowest = async () => (await db.prepare(
+    `SELECT MIN(s) AS s FROM (SELECT 1 AS s UNION ALL SELECT serial + 1 FROM collect_issues WHERE ${HELD}) WHERE s NOT IN (SELECT serial FROM collect_issues WHERE ${HELD})`,
+  ).bind(date, date).first<{ s: number }>())!.s;
+
+  // Without the height its blockhash lasts to, a reservation could never be settled, and would hold its number for good.
+  if (!Number.isSafeInteger(value.lastValidBlockHeight)) throw new Error("no last valid block height");
+  const height = value.lastValidBlockHeight as number;
+  /** Why a copy within the paper's own is not free, for the message. */
+  const why = (serial: number, underLimit: boolean) =>
+    serial > cap ? TAKEN : !underLimit ? `The paper pays for ${PER_REQUESTER} copies a day from one network, and this one has had them.` : "The paper cannot pay for copies right now.";
+
+  // The reservation, in one statement so two requests cannot both take a number, and on the
+  // clock at this moment so it counts against the day the signature is handed out. A signed
+  // transaction leaves the Worker only if its row was written. A request that loses its number
+  // to another takes the next.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const at = clock();
+    const requester = await requesterOf(ip, dayOf(at));
+    const mine = await db.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(free), 0) AS free FROM collect_issues WHERE requester = ?").bind(requester).first<{ n: number; free: number }>();
+    const underLimit = (mine?.free ?? 0) < PER_REQUESTER;
+
+    // This wallet's open reservation of the same copy keeps its number: the row takes the newer
+    // transaction, which makes the same account under the same name as the older one. Who pays
+    // stays as first decided, the paper only while it can: asking again never earns a free copy.
+    // The row keeps the latest height any of its transactions lasts to, so its number is not
+    // given back while one of them can still land.
+    const open = await db.prepare("SELECT rowid AS id, serial, free FROM collect_issues WHERE edition_date = ? AND wallet = ? AND asset = ? AND serial IS NOT NULL AND landed IS NULL ORDER BY issued_at DESC LIMIT 1")
+      .bind(date, reader, asset.address).first<{ id: number; serial: number; free: number }>();
+    if (open) {
+      const free = open.free === 1 && canPay;
+      const tx = await mint(free ? payer.address : reader, open.serial);
+      const r = await db.prepare(
+        "UPDATE collect_issues SET tx = ?, issued_at = ?, last_valid_height = MAX(COALESCE(last_valid_height, 0), ?), free = ? WHERE rowid = ? AND landed IS NULL AND ? = (SELECT MAX(edition_date) FROM editions)",
+      ).bind(tx, iso(at), height, free ? 1 : 0, open.id, date).run();
+      if (r.meta.changes === 1) return reply(tx, asset.address, open.serial, free, open.serial > cap ? TAKEN : open.free === 1 ? "The paper cannot pay for copies right now." : "");
+      continue;
+    }
+
+    if ((mine?.n ?? 0) >= PER_REQUESTER_ALL) throw new Refused("Too many copies were requested from this network today. Try again tomorrow.");
+    // Reservations that were never sent give their numbers back first, so the lowest free number
+    // is the next one. They still count against their requester, so a requester who never sends
+    // gets three free offers, not three at a time.
+    if (attempt === 0) await settle(env, db, at, false);
+    const serial = await lowest();
+    const offered = serial <= cap && underLimit;
+    const free = offered && canPay;
+    const tx = await mint(free ? payer.address : reader, serial);
+    const r = await db.prepare(
+      "INSERT OR IGNORE INTO collect_issues (edition_date, wallet, asset, requester, issued_at, tx, last_valid_height, serial, free) SELECT ?,?,?,?,?,?,?,?,? " +
+      `WHERE NOT EXISTS (SELECT 1 FROM collect_issues WHERE ${HELD} AND serial = ?) ` +
+      "AND (SELECT COUNT(*) FROM collect_issues WHERE requester = ?) < ? " +
+      "AND (SELECT COUNT(*) FROM collect_issues WHERE requester = ? AND free = 1) < ? " +
+      "AND NOT EXISTS (SELECT 1 FROM collect_issues WHERE edition_date = ? AND wallet = ? AND (issued_at > ? OR (asset = ? AND serial IS NOT NULL AND landed IS NULL))) " +
+      "AND ? = (SELECT MAX(edition_date) FROM editions)",
+    ).bind(
+      date, reader, asset.address, requester, iso(at), tx, height, serial, free ? 1 : 0,
+      date, serial, requester, PER_REQUESTER_ALL, requester, free ? PER_REQUESTER : Number.MAX_SAFE_INTEGER, date, reader, liveSince(at), asset.address, date,
+    ).run();
+    if (r.meta.changes === 1) return reply(tx, asset.address, serial, free, why(serial, underLimit));
+    // Lost to another request of this wallet's: its transaction is the one to hand out.
+    const theirs = await live();
+    if (theirs) return replay(theirs);
   }
-  const tx = await mint(payer.address);
-  // The same signed transaction as one already reserved (the RPC gave the same blockhash): it
-  // can land once, so it is handed out again without a second reservation.
-  const same = await db.prepare("SELECT 1 AS n FROM collect_issues WHERE edition_date = ? AND wallet = ? AND tx = ? LIMIT 1").bind(date, reader, tx).first<{ n: number }>();
-  if (same) return reply(tx, asset.address, true);
-  // The reservation, in one statement so two requests cannot both take the last place, and on
-  // the clock at this moment so it counts against the day the signature is handed out. A
-  // signed transaction leaves the Worker only if its row was written.
-  const at = clock();
-  const requester = await requesterOf(ip, dayOf(at));
-  const r = await db.prepare(
-    "INSERT INTO collect_issues (edition_date, wallet, asset, requester, issued_at, tx, last_valid_height) SELECT ?,?,?,?,?,?,? " +
-    "WHERE (SELECT COUNT(*) FROM collect_issues WHERE issued_at >= ? AND landed IS NOT 0) < ? " +
-    "AND (SELECT COUNT(*) FROM collect_issues WHERE requester = ?) < ? " +
-    "AND NOT EXISTS (SELECT 1 FROM collect_issues WHERE edition_date = ? AND wallet = ? AND issued_at > ?)",
-  ).bind(date, reader, asset.address, requester, iso(at), tx, Number.isSafeInteger(value.lastValidBlockHeight) ? (value.lastValidBlockHeight as number) : null, dayOf(at), cap, requester, PER_REQUESTER, date, reader, liveSince(at)).run();
-  // Lost to another request: the last free copy went, or this one was just handed out free.
-  if (r.meta.changes !== 1) return reply(await mint(reader), asset.address, false);
-  return reply(tx, asset.address, true);
+  throw new Refused("The paper is busy. Try again in a minute.");
 }
