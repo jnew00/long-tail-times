@@ -115,7 +115,7 @@ function gap(x: News, theme: string): string {
 
 /** Marks a link that leaves the paper. */
 const Out: FC = () => (
-  <svg class="out" viewBox="0 0 12 12" aria-hidden="true"><path d="M4 2.5h5.5V8M9.5 2.5 2.5 9.5" /></svg>
+  <svg class="ext" viewBox="0 0 12 12" aria-hidden="true"><path d="M4 2.5h5.5V8M9.5 2.5 2.5 9.5" /></svg>
 );
 
 /** A saved headline in the outlet's own words, credited, with its time beside the tokens'. */

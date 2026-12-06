@@ -30,6 +30,27 @@ async function rpc(method, params) {
 
 const bytesToBase64 = (bytes) => btoa(String.fromCharCode(...bytes));
 
+/** The transaction's id when the paper pays: its signature is the first and is already there.
+ * When the reader pays, the first signature is theirs and is still empty. */
+function paperSignature(transaction) {
+  const first = transaction.subarray(1, 65);
+  return transaction[0] >= 1 && first.length === 64 && first.some((b) => b !== 0) ? base58encode(first) : null;
+}
+
+/** Wallets throw Errors, strings and plain { code, message } objects. */
+const reason = (e) => (typeof e === "string" ? e : e?.message ?? e?.error?.message ?? "the wallet gave no reason");
+
+/** "landed", "failed", or "pending" after `tries` checks 3 seconds apart. */
+async function outcome(signature, tries) {
+  for (let i = 0; i < tries; i++) {
+    await new Promise((r) => setTimeout(r, 3000));
+    const status = await rpc("getSignatureStatuses", [[signature]]).then((r) => r?.value?.[0]).catch(() => null);
+    if (status?.err) return "failed";
+    if (status?.confirmationStatus === "confirmed" || status?.confirmationStatus === "finalized") return "landed";
+  }
+  return "pending";
+}
+
 function init(box) {
   const date = box.dataset.date;
   const list = box.querySelector("[data-wallets]");
@@ -56,6 +77,8 @@ function init(box) {
 
   async function collect(w) {
     busy(true);
+    let asked = null; // the paper-paid transaction's id, once the wallet has been asked to sign it
+    let note;
     try {
       say([`Connecting to ${w.name}…`]);
       const { accounts } = await w.features[CONNECT].connect();
@@ -71,6 +94,8 @@ function init(box) {
 
       say([body.message, `Approve the transaction in ${w.name}.`]);
       const transaction = Uint8Array.from(atob(body.transaction), (c) => c.charCodeAt(0));
+      note = body.message;
+      asked = paperSignature(transaction);
       let signature;
       if (w.features[SIGN_AND_SEND]) {
         const [r] = await w.features[SIGN_AND_SEND].signAndSendTransaction({ account, transaction, chain: CHAIN });
@@ -81,19 +106,21 @@ function init(box) {
       }
 
       say(["Sent. Waiting for Solana to confirm…", body.message, txLink(signature)], "sent");
-      for (let i = 0; i < CONFIRM_TRIES; i++) {
-        await new Promise((r) => setTimeout(r, 3000));
-        const status = await rpc("getSignatureStatuses", [[signature]]).then((r) => r?.value?.[0]).catch(() => null);
-        if (status?.err) throw Object.assign(new Error("Solana rejected the transaction"), { signature });
-        if (status?.confirmationStatus === "confirmed" || status?.confirmationStatus === "finalized") {
-          say(["Collected. The copy is in your wallet.", body.message, txLink(signature)], "done");
+      asked = null; // from here the signature in hand is the one to report
+      const result = await outcome(signature, CONFIRM_TRIES);
+      if (result === "failed") throw Object.assign(new Error("Solana rejected the transaction"), { signature });
+      if (result === "landed") say(["Collected. The copy is in your wallet.", body.message, txLink(signature)], "done");
+      else say(["Sent, but not confirmed yet. Check the transaction in a minute.", body.message, txLink(signature)], "sent");
+    } catch (e) {
+      // A wallet can report an error for a transaction it did send, so the chain is asked before the reader is told.
+      if (asked) {
+        say(["Checking whether the transaction was sent…"]);
+        if ((await outcome(asked, 5)) === "landed") {
+          say(["Collected. The copy is in your wallet.", note, txLink(asked)], "done");
           return;
         }
       }
-      say(["Sent, but not confirmed yet. Check the transaction in a minute.", body.message, txLink(signature)], "sent");
-    } catch (e) {
-      const message = e instanceof Error ? e.message : String(e);
-      say([`Not collected: ${message.replace(/\.$/, "")}.`, e?.signature ? txLink(e.signature) : null], "error");
+      say([`Not collected: ${reason(e).replace(/\.$/, "")}.`, e?.signature ? txLink(e.signature) : null], "error");
     } finally {
       busy(false);
     }

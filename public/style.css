@@ -270,7 +270,7 @@ a.busiest:hover { background: rgb(249 209 30 / 0.12); color: var(--yellow); }
   font: 400 12px/18px var(--mono); color: var(--steel); white-space: nowrap;
 }
 .record a { color: var(--cream); }
-.out { display: inline-block; width: 0.6em; height: 0.6em; margin-left: 0.3em; fill: none; stroke: currentColor; stroke-width: 1.4; vertical-align: 0.06em; }
+.ext { display: inline-block; width: 0.6em; height: 0.6em; margin-left: 0.3em; fill: none; stroke: currentColor; stroke-width: 1.4; vertical-align: 0.06em; }
 
 .dial { position: absolute; top: 0; right: -20px; width: 674px; margin: 0; container-type: inline-size; }
 .dial svg { display: block; width: 100%; height: auto; overflow: visible; }
