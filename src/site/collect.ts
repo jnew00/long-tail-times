@@ -64,7 +64,7 @@ export function describe(p: Published, origin: string, env: CollectEnv, left: nu
 /** The copy's metadata, in the Metaplex JSON standard. */
 export function metadata(p: Published, origin: string) {
   const e = p.edition;
-  const card = `${origin}/edition/${e.edition_date}/card.png`;
+  const card = `${origin}/edition/${e.edition_date}/collect.png`;
   return {
     name: copyName(p),
     symbol: "LTT",

@@ -4,7 +4,7 @@ import type { Db } from "../db/types.ts";
 import { allStories, archive, byDate, byDateAround, corrections, latest, latestAround, wordDays, type Published, type Store } from "./data.ts";
 import { notCounted } from "./death.ts";
 import { MAX_WORD_CHARS, normalise } from "../builder/normalise.ts";
-import { cardSvg } from "./card.tsx";
+import { cardSvg, squareSvg } from "./card.tsx";
 import { ACTION_HEADERS, Refused, collecting, dailyCap, describe, freeLeft, funded, metadata, mintTransaction, network, type CollectEnv } from "./collect.ts";
 import { useAssetVersion } from "./layout.tsx";
 import { MiniDial, storyHours } from "./dial.tsx";
@@ -160,6 +160,19 @@ app.get("/edition/:date/card.png", async (c) => {
   return resp ?? c.notFound();
 });
 
+/** The collectible's image: the same card as a 1200 x 1200 square, since wallets crop to one. */
+app.get("/edition/:date/collect.png", async (c) => {
+  const day = c.req.param("date");
+  if (!DAY.test(day)) return c.notFound();
+  const resp = await cachedImage(c, `/edition/${day}/collect.png`, "image/png", async () => {
+    const p = await byDate(c.env.DB, c.env.EDITIONS, day);
+    if (!p) return null;
+    const [{ toPng }, { WASM, FONTS }] = await Promise.all([import("./png.ts"), import("./card_assets.ts")]);
+    return toPng(squareSvg(p), WASM, FONTS);
+  });
+  return resp ?? c.notFound();
+});
+
 app.get("/edition/:date/story/:rank", async (c) => {
   const day = c.req.param("date");
   const rank = c.req.param("rank");
@@ -280,7 +293,7 @@ app.get("/collection.json", (c) => {
     name: "The Long Tail Times",
     symbol: "LTT",
     description: "Daily front pages built from the names of the Solana tokens launched in one UTC day. Data by Coingecko API.",
-    image: `${origin}/edition/2026-12-03/card.png`,
+    image: `${origin}/edition/2026-12-03/collect.png`,
     external_url: origin,
   }, 200, { "Access-Control-Allow-Origin": "*", "Cache-Control": LONG });
 });

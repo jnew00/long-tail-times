@@ -460,6 +460,18 @@ describe("share card", () => {
     expect([view.getUint32(16), view.getUint32(20)]).toEqual([1200, 630]);
     if (process.env.CARD_OUT) (await import("node:fs")).writeFileSync(process.env.CARD_OUT, png);
   });
+
+  it("renders the collectible's image as a 1200 x 1200 PNG", async () => {
+    const { squareSvg } = await import("../src/site/card.tsx");
+    const { toPng } = await import("../src/site/png.ts");
+    const svg = squareSvg({ edition, body: BODY, sha256: sha(BODY), signature: null, published_at: "2026-12-04T00:20:00Z" });
+    expect(svg).toContain(`>${edition.numbers.tokens_seen}<`);
+    expect(svg).toContain("Data by Coingecko API");
+    const png = await toPng(svg, readFileSync(new URL("../node_modules/@resvg/resvg-wasm/index_bg.wasm", import.meta.url)), fonts());
+    const view = new DataView(png.buffer, png.byteOffset);
+    expect([view.getUint32(16), view.getUint32(20)]).toEqual([1200, 1200]);
+    if (process.env.SQUARE_OUT) (await import("node:fs")).writeFileSync(process.env.SQUARE_OUT, png);
+  });
 });
 
 describe("death-word themes, where no news is printed", () => {
@@ -631,7 +643,7 @@ describe("collect this edition (R13)", () => {
     expect((await call("/edition/2026-12-04")).body).toContain('<a href="/edition/2026-12-04/collect">Collect this edition on Solana</a><span> · the first 25 each day are free, then only Solana&#39;s network fees (about 0.003 SOL). The paper never charges for a copy.</span>');
     expect((await call("/edition/2026-12-03")).body).not.toContain("Collect this edition");
     expect((await call("/edition/2026-12-04/collect.json")).body).toMatchObject({
-      name: "The Long Tail Times No. 2", image: "http://localhost/edition/2026-12-04/card.png",
+      name: "The Long Tail Times No. 2", image: "http://localhost/edition/2026-12-04/collect.png",
       attributes: expect.arrayContaining([{ trait_type: "SHA-256", value: sha(BODY) }, { trait_type: "Anchor transaction", value: "sig2" }]),
     });
   });

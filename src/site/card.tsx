@@ -5,10 +5,11 @@ import { WIDTHS } from "./card_metrics.ts";
 import type { Published } from "./data.ts";
 import { hasDeathWord } from "./death.ts";
 import { MiniDial, storyColor, storyHours } from "./dial.tsx";
-import { longDate, n } from "./format.ts";
+import { longDate, n, shortDate } from "./format.ts";
 
 export const W = 1200;
 export const H = 630;
+export const S = 1200; // the square copy, for wallets, which crop an image to a square
 const LEFT = 48;
 const TEXT_MAX = 580; // the text column's width
 const C = { vacuum: "#020A12", cream: "#F2EBDD", steel: "#A7B3C2", ice: "#8FC4EE", yellow: "#F9D11E", rule: "#7E858C" };
@@ -55,6 +56,16 @@ function fit(text: string): { px: number; lines: string[] } | null {
   return null;
 }
 
+/** The same for the square copy: two lines across its full width. */
+function fitSquare(text: string): { px: number; lines: string[] } | null {
+  if (!printsOnCard(text)) return null;
+  for (const px of [46, 42, 38, 34, 30, 26]) {
+    const lines = wrap(text, px, S - 2 * LEFT, 2);
+    if (lines) return { px, lines };
+  }
+  return null;
+}
+
 export const Card: FC<{ p: Published }> = ({ p }) => {
   const e = p.edition;
   // The card prints no news, so it leaves out any story whose theme has a death word (see death.ts).
@@ -95,4 +106,44 @@ export const Card: FC<{ p: Published }> = ({ p }) => {
   );
 };
 
+/** The collectible's image: the card's parts stacked in a square, the dial in the middle. */
+export const Square: FC<{ p: Published }> = ({ p }) => {
+  const e = p.edition;
+  const [lead, ...rest] = e.stories.filter((s) => !hasDeathWord(s.theme));
+  const head = (lead && fitSquare(lead.headline)) ?? fitSquare(`${n(e.numbers.stories)} stories of ${e.method.min_story_tokens} tokens or more.`)!;
+  const chips: { x: number; color: string; theme: string; count: string }[] = [];
+  let x = LEFT;
+  for (const s of rest) {
+    if (!printsOnCard(s.theme)) continue;
+    const count = n(s.count);
+    const w = textWidth(`${s.theme}  ${count}`, 22) + 28;
+    if (x + w > S - LEFT) break;
+    chips.push({ x, color: storyColor(s.rank), theme: s.theme, count });
+    x += w;
+  }
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" width={S} height={S} viewBox={`0 0 ${S} ${S}`}>
+      <rect width={S} height={S} fill={C.vacuum} />
+      <text x={LEFT} y="100" font-family={F.mast} font-size="70" fill={C.cream}>The Long Tail Times</text>
+      <text x={LEFT} y="146" font-family={F.mono} font-size="24" fill={C.ice}>Edition No. {e.edition_number} · {longDate(e.edition_date)}</text>
+      <line x1={LEFT} y1="170" x2={S - LEFT} y2="170" stroke={C.rule} stroke-width="1" />
+      <text x={LEFT - 4} y="296" font-family={F.count} font-size="124" fill={C.yellow}>{n(e.numbers.tokens_seen)}</text>
+      <text x={S - LEFT} y="258" text-anchor="end" font-family={F.count} font-size="44" fill={C.cream} letter-spacing="1">TOKENS LAUNCHED</text>
+      <text x={S - LEFT} y="294" text-anchor="end" font-family={F.mono} font-size="22" fill={C.ice}>on {shortDate(e.covers)}, UTC</text>
+      <MiniDial stories={e.stories} hourly={e.numbers.hourly_utc ?? storyHours(e.stories)} x={275} y={318} size={650} />
+      <g font-family={F.text} font-size={head.px} fill={C.cream}>
+        {head.lines.map((l, i) => <text x={LEFT} y={1024 + i * Math.round(head.px * 1.1)}>{l}</text>)}
+      </g>
+      {chips.map((c) => (
+        <g>
+          <rect x={c.x} y="1106" width="40" height="3" fill={c.color} />
+          <text x={c.x} y="1136" font-family={F.text} font-size="22" fill={C.cream}>{c.theme} <tspan fill={C.steel}>{c.count}</tspan></text>
+        </g>
+      ))}
+      <text x={LEFT} y="1178" font-family={F.mono} font-size="16" fill={C.steel}>Data by Coingecko API · Edition SHA-256 {p.sha256.slice(0, 16)}…</text>
+    </svg>
+  );
+};
+
 export const cardSvg = (p: Published) => (<Card p={p} />).toString();
+export const squareSvg = (p: Published) => (<Square p={p} />).toString();
