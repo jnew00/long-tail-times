@@ -567,6 +567,17 @@ describe("collect this edition (R13)", () => {
   const fresh32 = async () => (await (await core()).seedSigner(crypto.getRandomValues(new Uint8Array(32)))).address;
   let READER = "";
 
+  it("encodes a royalty on the collection, and refuses shares that do not add up", async () => {
+    const { collectionRoyalties, CORE_PROGRAM } = await core();
+    const { base58decode } = await import("../src/publisher/solana.ts");
+    const ix = collectionRoyalties({ collection: OTHER, authority: OTHER, payer: OTHER, basisPoints: 500, creators: [{ address: OTHER, percentage: 100 }] });
+    expect(ix.program).toBe(CORE_PROGRAM);
+    expect(ix.keys.map((k) => [k.signer, k.writable])).toEqual([[false, true], [true, true], [true, false], [false, false], [false, false]]);
+    // AddCollectionPluginV1, Royalties, 500 as u16, one creator with 100%, no rule set, no plugin authority
+    expect([...ix.data]).toEqual([3, 0, 0xf4, 0x01, 1, 0, 0, 0, ...base58decode(OTHER), 100, 0, 0]);
+    expect(() => collectionRoyalties({ collection: OTHER, authority: OTHER, payer: OTHER, basisPoints: 500, creators: [{ address: OTHER, percentage: 90 }] })).toThrow();
+  });
+
   async function setup(over: Record<string, string> = {}, accounts: unknown[] = [null], lamports = 1_000_000_000) {
     const { seedSigner } = await core();
     const { base58encode } = await import("../src/publisher/solana.ts");

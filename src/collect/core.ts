@@ -138,6 +138,30 @@ export function createAsset(o: { asset: string; collection: string; authority: s
   };
 }
 
+/** mpl-core AddCollectionPluginV1 (discriminator 3) with the Royalties plugin (plugin 0): a
+ * share of each sale, in basis points, split between creators whose percentages add up to 100.
+ * No rule set, so any program may transfer a copy; the plugin's authority is left as the
+ * collection's update authority. Marketplaces read it from the collection for every copy. */
+export function collectionRoyalties(o: { collection: string; authority: string; payer: string; basisPoints: number; creators: { address: string; percentage: number }[] }): Instruction {
+  if (!Number.isInteger(o.basisPoints) || o.basisPoints < 0 || o.basisPoints > 10_000) throw new Error("basis points must be a whole number from 0 to 10000");
+  if (o.creators.length === 0 || o.creators.reduce((sum, c) => sum + c.percentage, 0) !== 100) throw new Error("creators' percentages must add up to 100");
+  return {
+    program: CORE_PROGRAM,
+    keys: [
+      { key: o.collection, signer: false, writable: true },
+      { key: o.payer, signer: true, writable: true },
+      { key: o.authority, signer: true, writable: false },
+      { key: SYSTEM_PROGRAM, signer: false, writable: false },
+      { key: CORE_PROGRAM, signer: false, writable: false },
+    ],
+    // Plugin::Royalties { basis_points, creators, RuleSet::None }, init_authority None
+    data: Uint8Array.from([
+      3, 0, o.basisPoints & 0xff, o.basisPoints >> 8, ...u32(o.creators.length),
+      ...o.creators.flatMap((c) => [...base58decode(c.address), c.percentage]), 0, 0,
+    ]),
+  };
+}
+
 /** A memo the given account signs: what makes the reader a signer of the transaction. */
 export const memo = (text: string, signer: string): Instruction =>
   ({ program: MEMO_PROGRAM, keys: [{ key: signer, signer: true, writable: false }], data: new TextEncoder().encode(text) });

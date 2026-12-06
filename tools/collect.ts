@@ -8,7 +8,7 @@
  *       collects a copy into a new throwaway wallet through the live action, as a wallet would
  *
  * Secrets come in through the environment and are never printed. */
-import { compile, computeBudget, createCollection, seedSigner, CORE_PROGRAM } from "../src/collect/core.ts";
+import { collectionRoyalties, compile, computeBudget, createCollection, seedSigner, CORE_PROGRAM } from "../src/collect/core.ts";
 import { base58encode, rpc, signer, shortvec, type Rpc, type Signer } from "../src/publisher/solana.ts";
 import { parseTransaction } from "../public/verify.js";
 
@@ -80,7 +80,26 @@ if (cmd === "keygen") {
   const asset = tx.keys[1];
   const info = (await call("getAccountInfo", [asset, { encoding: "base64", commitment: "confirmed" }])) as { value: { owner: string } | null };
   console.log(`reader ${reader.address} collected ${asset} in ${landed}; owner program ${info.value?.owner} (${info.value?.owner === CORE_PROGRAM ? "Core" : "NOT Core"})`);
+} else if (cmd === "royalties") {
+  // royalties COLLECTION BASIS_POINTS RECIPIENT [AUTHORITY]: with AUTHORITY, only simulates
+  // as that address, with no key; without it, signs with COLLECT_SECRET_KEY, simulates and sends.
+  const [, collection, bps, recipient, as] = process.argv.slice(2);
+  const call = rpc(need("SOLANA_RPC"));
+  const payer = as ? null : await signer(need("COLLECT_SECRET_KEY"));
+  const authority = as ?? payer!.address;
+  const { value } = (await call("getLatestBlockhash", [{ commitment: "confirmed" }])) as { value: { blockhash: string } };
+  const { message, signers } = compile(authority, [
+    ...computeBudget(60_000, 20_000),
+    collectionRoyalties({ collection, authority, payer: authority, basisPoints: Number(bps), creators: [{ address: recipient, percentage: 100 }] }),
+  ], value.blockhash);
+  const sigs = payer ? [await payer.sign(message)] : signers.map(() => new Uint8Array(64));
+  const wire = Uint8Array.from([...shortvec(sigs.length), ...sigs.flatMap((x) => [...x]), ...message]);
+  const sim = (await call("simulateTransaction", [b64(wire), { encoding: "base64", sigVerify: false, replaceRecentBlockhash: !payer, commitment: "confirmed" }])) as
+    { value: { err: unknown; logs: string[] | null; unitsConsumed?: number } };
+  if (sim.value.err) throw new Error(`simulation failed: ${JSON.stringify(sim.value.err)}\n${(sim.value.logs ?? []).join("\n")}`);
+  console.log(`simulation passed (${sim.value.unitsConsumed} units): ${Number(bps) / 100}% to ${recipient} on ${collection}`);
+  if (payer) console.log(`royalties set in ${await send(call, wire)}`);
 } else {
-  console.error("usage: keygen | create-collection SITE | test-mint SITE DATE");
+  console.error("usage: keygen | create-collection SITE | test-mint SITE DATE | royalties COLLECTION BASIS_POINTS RECIPIENT [AUTHORITY]");
   process.exit(2);
 }
