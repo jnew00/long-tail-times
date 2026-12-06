@@ -793,7 +793,7 @@ describe("collect this edition (R13)", () => {
     // The offer says so to that network, and to no other.
     const told = await busy.call("/api/actions/collect/2026-12-04", { headers: { "cf-connecting-ip": "198.51.100.1" } });
     expect(told.body.label).toBe("Collect, protocol fees only");
-    expect(told.body.description).toContain("at most 3 a day from one network, and this network has had its offers today: you pay about 0.003 SOL");
+    expect(told.body.description).toContain("at most 3 a day from one network, and this network has had its offers today, so you pay about 0.003 SOL: Solana's storage rent");
     expect((await busy.call("/api/actions/collect/2026-12-04", { headers: { "cf-connecting-ip": "198.51.100.2" } })).body.label).toBe("Collect, free");
     expect((await busy.call("/edition/2026-12-04/collect", { headers: { "cf-connecting-ip": "198.51.100.1" } })).body).toContain('data-label="Collect with"');
     expect(decode((await busy.post(await fresh32(), { ip: "198.51.100.2" })).body.transaction).keys[0]).toBe(busy.payer.address);
@@ -811,7 +811,7 @@ describe("collect this edition (R13)", () => {
     const poor = await setup({}, [null], 1_000_000);
     const offer = (await poor.call("/api/actions/collect/2026-12-04")).body;
     expect(offer.label).toBe("Collect, protocol fees only");
-    expect(offer.description).toContain("The paper pays for the first 25 copies, but its wallet cannot pay right now: you pay about 0.003 SOL");
+    expect(offer.description).toContain("The paper pays for the first 25 copies, but its wallet cannot pay right now, so you pay about 0.003 SOL: Solana's storage rent");
     expect((await poor.call("/edition/2026-12-04/collect")).body).toContain('data-label="Collect with"');
     expect(poor.rpcCalls).toEqual(["getBalance"]); // read once, then kept for a minute
     const unpaid = await poor.post(READER);

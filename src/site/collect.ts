@@ -69,8 +69,8 @@ export function describe(p: Published, origin: string, env: CollectEnv, left: nu
   const numbered = `Copies are numbered, and No. ${n} can be collected only until the next edition is published. Copies 1 to ${FIRST_PRINTING} are its first printing.`;
   const terms = closed ? ""
     : cap <= 0 ? `${numbered} To collect, ${own}`
-    : !funded ? `${numbered} The paper pays for the first ${cap} copies, but its wallet cannot pay right now: ${own}`
-    : !mine ? `${numbered} The paper pays for the first ${cap} copies, at most ${PER_REQUESTER} a day from one network, and this network has had its offers today: ${own}`
+    : !funded ? `${numbered} The paper pays for the first ${cap} copies, but its wallet cannot pay right now, so ${own}`
+    : !mine ? `${numbered} The paper pays for the first ${cap} copies, at most ${PER_REQUESTER} a day from one network, and this network has had its offers today, so ${own}`
     : `${numbered} The paper pays for the first ${cap} copies, at most ${PER_REQUESTER} a day from one network: ${left} left. After that ${own}`;
   const resale = closed ? "" : ` If a copy is sold on, the collection asks for ${ROYALTY_PERCENT}% of the sale, paid to the wallet that funds free copies.`;
   return {
