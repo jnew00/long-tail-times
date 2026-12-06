@@ -243,15 +243,16 @@ p { text-wrap: pretty; }
 
 /* The event: the day's count beside its display */
 .event { position: relative; min-height: 596px; }
-.tally { position: relative; z-index: 1; width: 352px; padding: 30px 0 12px; }
+/* The column is as tall as the event, so the key pinned to its foot sits in the band under the dial. */
+.tally { position: relative; z-index: 1; box-sizing: border-box; width: 352px; min-height: 596px; padding: 22px 0 50px; }
 .count { font-weight: 800; }
 .count .figure { display: block; font: 800 131px/104px var(--semi); letter-spacing: -0.01em; color: var(--yellow); margin-left: -4px; }
 .count .unit { display: block; margin-top: 8px; font: 800 42px/40px var(--semi); text-transform: uppercase; letter-spacing: 0.01em; color: var(--cream); }
 .count .day { display: block; margin-top: 6px; font: 400 15px/20px var(--mono); letter-spacing: 0.01em; color: var(--ice); }
-.tally-rule { position: relative; width: 300px; height: 20px; margin: 14px 0 0 2px; }
+.tally-rule { position: relative; width: 300px; height: 20px; margin: 8px 0 0 2px; }
 .tally-rule::before { content: ""; position: absolute; left: 0; right: 16px; top: 10px; border-top: 1.5px solid var(--cream); }
 .tally-rule::after { content: ""; position: absolute; right: 0; top: 3px; width: 12px; height: 12px; border: 1.5px solid var(--cream); border-radius: 50%; }
-.lead-head { margin-top: 10px; font: 600 35px/37px var(--text); letter-spacing: -0.005em; color: var(--cream); text-wrap: pretty; }
+.lead-head { margin-top: 6px; font: 600 31px/34px var(--text); letter-spacing: -0.005em; color: var(--cream); text-wrap: pretty; }
 .lead-head a { text-decoration: none; }
 .lead-head, .stories h2, .wire h3, .story h1, .tallies dd { overflow-wrap: anywhere; }
 /* The day's busiest hour: a chip when it links to the hour table, a plain line when the edition has none. */
@@ -263,7 +264,7 @@ p { text-wrap: pretty; }
 .busiest .t { font: 400 13px var(--mono); }
 a.busiest { justify-content: center; width: 352px; border: 2px solid var(--yellow); border-radius: 6px; line-height: 34px; }
 a.busiest:hover { background: rgb(249 209 30 / 0.12); color: var(--yellow); }
-.key { margin-top: 12px; max-width: 344px; font: 500 13px/1.35 var(--text); color: var(--steel); text-wrap: pretty; }
+.key { position: absolute; left: 0; bottom: 0; width: 620px; font: 500 12.5px/1.4 var(--text); color: var(--steel); text-wrap: pretty; }
 /* The edition's record, pinned in the display's corner. */
 .record {
   position: absolute; right: 0; bottom: 0; display: flex; flex-direction: column; align-items: flex-end;
@@ -379,7 +380,10 @@ a.busiest:hover { background: rgb(249 209 30 / 0.12); color: var(--yellow); }
   font: 400 12px/16px var(--mono); letter-spacing: 0.05em; text-transform: uppercase; color: var(--ice); vertical-align: 1px;
 }
 .run .chip.new { border-color: var(--yellow); color: var(--yellow); }
-.tally .run { margin-top: 10px; font-size: 15px; }
+.tally .run { margin-top: 6px; font-size: 15px; }
+/* The lead's images stay on one row of the column. */
+.tally .strip { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; }
+.tally .strip img { width: 100%; height: auto; aspect-ratio: 1; box-sizing: border-box; }
 
 /* A story's most common names and its busiest hour */
 .context { margin-top: 5px; font: 500 14px/18px var(--text); color: var(--steel); }
@@ -611,7 +615,9 @@ html { overflow-x: clip; }
   .event .count { order: 1; padding-top: 22px; }
   .event .busiest { order: 2; }
   .event > .dial { order: 3; position: relative; right: auto; left: -12px; width: calc(100% + 24px); max-width: 640px; margin: 10px auto 0; }
-  .event .key { order: 4; max-width: 36em; margin-top: 6px; }
+  .event .key { order: 4; position: static; width: auto; max-width: 36em; margin-top: 6px; }
+  .event .strip { display: flex; }
+  .event .strip img { width: 40px; height: 40px; }
   .event .tally-rule { margin-top: 16px; }
   .event .record { order: 6; position: static; align-items: flex-start; margin-top: 14px; white-space: normal; }
   a.busiest { width: auto; max-width: 352px; }

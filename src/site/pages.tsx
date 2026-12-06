@@ -166,9 +166,9 @@ export const Front: FC<{ p: Published; around?: Around; image?: string }> = ({ p
             {lead && <Context s={lead} deg={dirs[0]} />}
             {lead && <Strip s={lead} />}
             <p class="key">
-              Each spray points to its story's busiest hour. Its width shows how many tokens, not how long they took:
+              Each spray points to its story's busiest hour. Wider means more tokens, not more time:
               one track per {perTrack === 1 ? "token" : `${perTrack} tokens`}.
-              {moved > 0 && ` Sprays that would overlap are moved apart, here by up to ${Math.round(moved)} minutes.`}
+              {moved > 0 && ` Overlapping sprays are moved apart, by up to ${Math.round(moved)} minutes.`}
               {" "}Red rim: {hourly ? "all launches" : `tokens in these ${e.stories.length} stories`} per hour.
             </p>
           </div>
