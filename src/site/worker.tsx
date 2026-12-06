@@ -5,7 +5,7 @@ import { allStories, archive, byDate, byDateAround, corrections, latest, latestA
 import { notCounted } from "./death.ts";
 import { MAX_WORD_CHARS, normalise } from "../builder/normalise.ts";
 import { cardSvg, squareSvg } from "./card.tsx";
-import { ACTION_HEADERS, Refused, collecting, copiesOf, dailyCap, describe, freeLeft, funded, isLatest, metadata, mintTransaction, network, type CollectEnv } from "./collect.ts";
+import { ACTION_HEADERS, Refused, collecting, copiesOf, dailyCap, describe, eligible, freeLeft, funded, isLatest, metadata, mintTransaction, network, settle, type CollectEnv } from "./collect.ts";
 import { useAssetVersion } from "./layout.tsx";
 import { MiniDial, storyHours } from "./dial.tsx";
 import { shortDate } from "./format.ts";
@@ -68,14 +68,23 @@ function collectable(p: Published, env: CollectEnv, latest: boolean) {
 
 /** What the collect action offers for an edition: the free copies left while it is the latest,
  * the copies that landed once it is closed. */
-async function offer(c: { env: Env["Bindings"]; req: { url: string } }, p: Published) {
-  const origin = new URL(c.req.url).origin;
+type Asked = { env: Env["Bindings"]; req: { url: string; header(name: string): string | undefined } };
+
+/** The origin in everything a copy carries: the configured one, so that a copy made through
+ * another host of this Worker does not name that host for good. */
+const site = (c: Asked) => c.env.SITE_ORIGIN ?? new URL(c.req.url).origin;
+const asker = (c: Asked) => network(c.req.header("cf-connecting-ip") ?? "unknown");
+
+async function offer(c: Asked, p: Published) {
+  const origin = site(c);
   const date = p.edition.edition_date;
   const open = await isLatest(c.env.DB, date);
   if (!open) return { free: false, action: describe(p, origin, c.env, 0, true, await copiesOf(c.env, c.env.DB, date)) };
   const left = collecting(c.env) ? await freeLeft(c.env, c.env.DB, date) : 0;
-  const pays = left > 0 && p.signature ? await funded(c.env) : true;
-  return { free: left > 0 && pays, action: describe(p, origin, c.env, left, pays) };
+  const anchored = left > 0 && p.signature !== null;
+  const pays = anchored ? await funded(c.env, c.env.DB) : true;
+  const mine = anchored && pays ? await eligible(c.env.DB, asker(c)) : true;
+  return { free: left > 0 && pays && mine, action: describe(p, origin, c.env, left, pays, null, mine) };
 }
 
 /** The absolute URL of an edition's share card. */
@@ -252,7 +261,7 @@ async function smallBody(req: Request): Promise<string | null> {
 
 app.post("/api/actions/collect/:date", async (c) => {
   try {
-    const ip = network(c.req.header("cf-connecting-ip") ?? "unknown");
+    const ip = asker(c);
     if (c.env.COLLECT_LIMIT && !(await c.env.COLLECT_LIMIT.limit({ key: ip })).success) {
       return c.json({ message: "Too many requests from here. Try again in a minute." }, 429, ACTION_HEADERS);
     }
@@ -265,7 +274,7 @@ app.post("/api/actions/collect/:date", async (c) => {
       body = null;
     }
     const account = body !== null && typeof body === "object" ? (body as { account?: unknown }).account : undefined;
-    return action(c, (p) => mintTransaction(p, account, new URL(c.req.url).origin, c.env, c.env.DB, ip));
+    return action(c, (p) => mintTransaction(p, account, site(c), c.env, c.env.DB, ip));
   } catch (e) {
     console.log(`collect: failed (${(e as Error).name})`);
     return c.json({ message: "The paper could not prepare the transaction. Try again in a minute." }, 500, ACTION_HEADERS);
@@ -278,7 +287,7 @@ app.post("/api/actions/collect/:date", async (c) => {
 app.get("/edition/:date/collect", async (c) => {
   const p = await edition(c, c.req.param("date"));
   if (!p) return c.notFound();
-  const origin = new URL(c.req.url).origin;
+  const origin = site(c);
   const { free, action } = await offer(c, p);
   c.header("Cache-Control", "no-store");
   return c.html(<CollectPage p={p} page={`${origin}/edition/${p.edition.edition_date}/collect`} image={cardUrl(c.req.url, p.edition.edition_date)} free={free} action={action} />);
@@ -291,29 +300,46 @@ app.get("/edition/:date/copy/:file", async (c) => {
   const m = /^([1-9]\d{0,6})\.(json|png)$/.exec(c.req.param("file"));
   if (!DAY.test(day) || !m) return c.notFound();
   const serial = Number(m[1]);
-  const held = () => c.env.DB.prepare("SELECT 1 AS n FROM collect_issues WHERE edition_date = ? AND serial = ? AND landed IS NOT 0 LIMIT 1").bind(day, serial).first<{ n: number }>();
-  if (m[2] === "json") {
-    const p = (await held()) ? await byDate(c.env.DB, c.env.EDITIONS, day) : null;
-    if (!p) return c.notFound();
-    return c.json(metadata(p, new URL(c.req.url).origin, serial), 200, { "Access-Control-Allow-Origin": "*", "Cache-Control": LONG });
-  }
-  const resp = await cachedImage(c, `/edition/${day}/copy/${serial}.png`, "image/png", async () => {
-    const p = (await held()) ? await byDate(c.env.DB, c.env.EDITIONS, day) : null;
-    if (!p) return null;
+  const draw = async (p: Published) => {
     const [{ toPng }, { WASM, FONTS }] = await Promise.all([import("./png.ts"), import("./card_assets.ts")]);
     return toPng(squareSvg(p, serial), WASM, FONTS);
-  });
-  return resp ?? c.notFound();
+  };
+  const holder = () => c.env.DB.prepare("SELECT landed FROM collect_issues WHERE edition_date = ? AND serial = ? AND landed IS NOT 0 LIMIT 1").bind(day, serial).first<{ landed: number | null }>();
+  // A landed copy's image comes from the edge cache without a look at the database: only landed
+  // copies are kept there, and neither a landed copy nor its edition changes.
+  if (m[2] === "png") {
+    const kept = await cachedImage(c, `/edition/${day}/copy/${serial}.png`, "image/png", async () => {
+      const p = (await holder())?.landed === 1 ? await byDate(c.env.DB, c.env.EDITIONS, day) : null;
+      return p ? draw(p) : null;
+    });
+    if (kept) return kept;
+  }
+  let held = await holder();
+  // A wallet reads these right after a mint: that is when its reservation can be settled.
+  if (held && held.landed === null) {
+    await settle(c.env, c.env.DB);
+    held = await holder();
+  }
+  const p = held ? await byDate(c.env.DB, c.env.EDITIONS, day) : null;
+  if (!held || !p) return c.notFound();
+  // Kept by caches only once the copy exists: a reservation can still give its number back.
+  const landed = held.landed === 1;
+  if (m[2] === "json") {
+    return c.json(metadata(p, site(c), serial), 200, { "Access-Control-Allow-Origin": "*", "Cache-Control": landed ? LONG : "no-store" });
+  }
+  if (!landed) return new Response(await draw(p), { headers: { "Content-Type": "image/png", "Cache-Control": "no-store" } });
+  // Landed while this request was settling it.
+  return (await cachedImage(c, `/edition/${day}/copy/${serial}.png`, "image/png", () => draw(p))) ?? c.notFound();
 });
 
 app.get("/edition/:date/collect.json", async (c) => {
   const p = await edition(c, c.req.param("date"));
   if (!p) return c.notFound();
-  return c.json(metadata(p, new URL(c.req.url).origin), 200, { "Access-Control-Allow-Origin": "*", "Cache-Control": LONG });
+  return c.json(metadata(p, site(c)), 200, { "Access-Control-Allow-Origin": "*", "Cache-Control": LONG });
 });
 
 app.get("/collection.json", (c) => {
-  const origin = new URL(c.req.url).origin;
+  const origin = site(c);
   return c.json({
     name: "The Long Tail Times",
     symbol: "LTT",

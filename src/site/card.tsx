@@ -2,6 +2,7 @@
  * sites. Built as SVG from the edition alone, and turned into PNG by png.ts. */
 import type { FC } from "hono/jsx";
 import { WIDTHS } from "./card_metrics.ts";
+import { printing } from "./collect.ts";
 import type { Published } from "./data.ts";
 import { hasDeathWord } from "./death.ts";
 import { MiniDial, storyColor, storyHours } from "./dial.tsx";
@@ -106,8 +107,6 @@ export const Card: FC<{ p: Published }> = ({ p }) => {
   );
 };
 
-const FIRST_PRINTING = 25; // as in collect.ts, which this file does not import: the card is drawn for link previews too
-
 /** The collectible's image: the card's parts stacked in a square, the dial in the middle, and
  * for a numbered copy its number and printing. */
 export const Square: FC<{ p: Published; serial?: number }> = ({ p, serial }) => {
@@ -132,7 +131,7 @@ export const Square: FC<{ p: Published; serial?: number }> = ({ p, serial }) => 
       {serial && (
         <g text-anchor="end">
           <text x={S - LEFT} y="100" font-family={F.count} font-size="60" fill={C.cream}>Copy {n(serial)}</text>
-          <text x={S - LEFT} y="146" font-family={F.mono} font-size="24" fill={serial <= FIRST_PRINTING ? C.yellow : C.steel}>{serial <= FIRST_PRINTING ? "First" : "Second"} printing</text>
+          <text x={S - LEFT} y="146" font-family={F.mono} font-size="24" fill={printing(serial) === "first" ? C.yellow : C.steel}>{printing(serial) === "first" ? "First" : "Second"} printing</text>
         </g>
       )}
       <line x1={LEFT} y1="170" x2={S - LEFT} y2="170" stroke={C.rule} stroke-width="1" />

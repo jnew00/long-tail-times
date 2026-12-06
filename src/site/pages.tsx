@@ -528,11 +528,13 @@ export const Method: FC<{ p: Published | null }> = ({ p }) => {
           out just before can still be sent for about a minute), and its collect page gives the number of copies made. One wallet can hold one copy of an edition.
         </p>
         <p>
-          From No. 4, copies are numbered within their edition in the order they are reserved, and the number is part of the
-          copy's name on Solana. Copies 1 to {FIRST_PRINTING} are the first printing. A reservation that is never sent gives
-          its number back, so a number can be missing only if its reservation was still open when the edition closed. The
-          paper pays Solana's costs for the first copies of each edition and never charges for one. If a copy is sold on, the
-          collection asks for {ROYALTY_PERCENT}% of the sale, paid to the wallet that funds the free copies.
+          From No. 4, copies are numbered within their edition, and the number is part of the copy's name on Solana. Each
+          new copy takes the lowest number not in use. Copies 1 to {FIRST_PRINTING} are the first printing. A reservation
+          whose transaction is never sent gives its number back to the next reader, so an edition's numbers can have gaps
+          when it closes. A copy costs about 0.003 SOL: Solana's storage rent and network fee, and the Metaplex protocol's
+          fee for making the asset. The paper pays that for the first copies of each edition, at most three a day from one
+          network, and never charges for a copy. If a copy is sold on, the collection asks for {ROYALTY_PERCENT}% of the
+          sale, paid to the wallet that funds the free copies.
         </p>
         {m && (
           <>

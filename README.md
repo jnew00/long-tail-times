@@ -64,9 +64,10 @@ All of it adds up to about 5,000 calls a day, about 150,000 a month.
   one before stops handing out mints (one handed out just before can still be sent for about
   a minute) and its collect page gives the number of copies made. Copies are numbered
   within their edition, the number is in the copy's name on Solana, and copies 1 to 25 are the
-  first printing. The paper signs each mint and pays the fees for an edition's first 25 copies;
-  after that the reader pays the network fee, about 0.003 SOL. The paper never charges for a
-  copy. A copy can be kept, sent or sold; the collection asks for 5% of a resale, paid to the
+  first printing. The paper signs each mint and pays for an edition's first 25 copies, at
+  most three a day from one network; after that the reader pays about 0.003 SOL (Solana's
+  rent and network fee, and the Metaplex protocol's fee for making a Core asset). The paper
+  never charges for a copy. A copy can be kept, sent or sold; the collection asks for 5% of a resale, paid to the
   wallet that funds the free copies.
   `/edition/DATE/collect` is the paper's own page for it, using the Wallet Standard.
 

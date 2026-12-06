@@ -122,7 +122,7 @@ export const Footer: FC<{ p?: Published; here?: string }> = ({ p, here }) => {
               <a href={`/edition/${p.edition.edition_date}/collect`}>Collect this edition on Solana</a>
               <span>
                 {" "}· numbered copies, until the next edition is published.
-                {p.freeDaily ? ` The paper pays for the first ${p.freeDaily}, then you pay only Solana's network fees (about 0.003 SOL).` : " You pay only Solana's network fees (about 0.003 SOL)."}
+                {p.freeDaily ? ` The paper pays for the first ${p.freeDaily}; after that a copy costs about 0.003 SOL in Solana and Metaplex protocol fees.` : " A copy costs about 0.003 SOL in Solana and Metaplex protocol fees."}
                 {" "}The paper never charges for a copy.
               </span>
             </p>

@@ -41,6 +41,25 @@ function paperSignature(transaction) {
 const reason = (e) => (typeof e === "string" ? e : e?.message ?? e?.error?.message ?? "the wallet gave no reason");
 
 /** "landed", "failed", or "pending" after `tries` checks 3 seconds apart. */
+/** The copy's address: the transaction's second account, whoever pays. */
+function copyAddress(transaction) {
+  const at = 1 + 64 * transaction[0] + 3 + 1 + 32;
+  return transaction[0] >= 1 && transaction.length >= at + 32 ? base58encode(transaction.subarray(at, at + 32)) : null;
+}
+
+const CORE_PROGRAM = "CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d";
+
+/** Whether the copy exists on Solana, asked a few times: its account is there once a mint has landed. */
+async function made(address, tries) {
+  for (let i = 0; i < tries; i++) {
+    await new Promise((r) => setTimeout(r, 3000));
+    const owner = await rpc("getAccountInfo", [address, { encoding: "base64", commitment: "confirmed", dataSlice: { offset: 0, length: 0 } }])
+      .then((r) => r?.value?.owner).catch(() => null);
+    if (owner === CORE_PROGRAM) return true;
+  }
+  return false;
+}
+
 async function outcome(signature, tries) {
   for (let i = 0; i < tries; i++) {
     await new Promise((r) => setTimeout(r, 3000));
@@ -78,6 +97,7 @@ function init(box) {
   async function collect(w) {
     busy(true);
     let asked = null; // the paper-paid transaction's id, once the wallet has been asked to sign it
+    let copy = null; // the copy's address, from then on
     let note;
     try {
       say([`Connecting to ${w.name}…`]);
@@ -96,6 +116,7 @@ function init(box) {
       const transaction = Uint8Array.from(atob(body.transaction), (c) => c.charCodeAt(0));
       note = body.message;
       asked = paperSignature(transaction);
+      copy = copyAddress(transaction);
       let signature;
       if (w.features[SIGN_AND_SEND]) {
         const [r] = await w.features[SIGN_AND_SEND].signAndSendTransaction({ account, transaction, chain: CHAIN });
@@ -112,15 +133,28 @@ function init(box) {
       if (result === "landed") say(["Collected. The copy is in your wallet.", body.message, txLink(signature)], "done");
       else say(["Sent, but not confirmed yet. Check the transaction in a minute.", body.message, txLink(signature)], "sent");
     } catch (e) {
-      // A wallet can report an error for a transaction it did send, so the chain is asked before the reader is told.
-      if (asked) {
-        say(["Checking whether the transaction was sent…"]);
-        if ((await outcome(asked, 5)) === "landed") {
-          say(["Collected. The copy is in your wallet.", note, txLink(asked)], "done");
-          return;
-        }
+      // Declined in the wallet: nothing was sent, so there is nothing to look for.
+      if (e?.code === 4001 || /reject|declin|denied|cancel/i.test(reason(e))) {
+        say([`Not collected: ${reason(e).replace(/\.$/, "")}.`], "error");
+        return;
       }
-      say([`Not collected: ${reason(e).replace(/\.$/, "")}.`, e?.signature ? txLink(e.signature) : null], "error");
+      // A wallet can report any other error for a transaction it did send, so the chain is asked before the reader
+      // is told: for the paper-paid transaction by its id, and for either kind by the copy's own account.
+      if (asked || copy) say(["Checking whether the transaction was sent…"]);
+      if (asked && (await outcome(asked, 5)) === "landed") {
+        say(["Collected. The copy is in your wallet.", note, txLink(asked)], "done");
+        return;
+      }
+      if (copy && (await made(copy, asked ? 1 : 5))) {
+        say(["Collected. The copy is in your wallet.", note], "done");
+        return;
+      }
+      // Not seen is not the same as not sent: a transaction the wallet did send can still land for about a minute.
+      say([
+        `Not collected so far: ${reason(e).replace(/\.$/, "")}.`,
+        copy ? "If your wallet did send the transaction, the copy can still arrive within a minute; check your wallet before trying again." : null,
+        e?.signature ? txLink(e.signature) : null,
+      ], "error");
     } finally {
       busy(false);
     }
