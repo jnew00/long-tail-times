@@ -3,6 +3,9 @@
   "name": "long-tail-times",
   "main": "src/site/entry.ts",
   "compatibility_date": "2026-12-01",
+  // No preview hosts: an old version there would still hold the collect key and the database,
+  // and mint under rules since replaced.
+  "preview_urls": false,
   "assets": { "directory": "public" },
   // Every page reads D1, so the Worker runs near it when Cloudflare sees that is faster.
   "placement": { "mode": "smart" },
