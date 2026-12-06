@@ -524,8 +524,8 @@ export const Method: FC<{ p: Published | null }> = ({ p }) => {
         <h2>Collecting an edition</h2>
         <p>
           The latest edition can be collected as a Solana collectible, a Metaplex Core asset that its holder may keep, send or
-          sell. An edition can be collected only until the next one is published; after that no more copies are made, and its
-          collect page gives the number that were. One wallet can hold one copy of an edition.
+          sell. An edition can be collected only until the next one is published. After that no mint is handed out (one handed
+          out just before can still be sent for about a minute), and its collect page gives the number of copies made. One wallet can hold one copy of an edition.
         </p>
         <p>
           From No. 4, copies are numbered within their edition in the order they are reserved, and the number is part of the

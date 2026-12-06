@@ -61,7 +61,8 @@ All of it adds up to about 5,000 calls a day, about 150,000 a month.
 - **Collect this edition.** A Solana Action (`/api/actions/collect/DATE`) gives the reader's
   wallet a transaction that mints the day's front page as a Metaplex Core asset in the paper's
   collection. Only the latest edition can be collected: when the next one is published, the
-  one before closes and its collect page gives the number of copies made. Copies are numbered
+  one before stops handing out mints (one handed out just before can still be sent for about
+  a minute) and its collect page gives the number of copies made. Copies are numbered
   within their edition, the number is in the copy's name on Solana, and copies 1 to 25 are the
   first printing. The paper signs each mint and pays the fees for an edition's first 25 copies;
   after that the reader pays the network fee, about 0.003 SOL. The paper never charges for a

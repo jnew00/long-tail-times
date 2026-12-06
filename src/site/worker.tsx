@@ -72,7 +72,7 @@ async function offer(c: { env: Env["Bindings"]; req: { url: string } }, p: Publi
   const origin = new URL(c.req.url).origin;
   const date = p.edition.edition_date;
   const open = await isLatest(c.env.DB, date);
-  if (!open) return { free: false, action: describe(p, origin, c.env, 0, true, collecting(c.env) && p.signature ? await copiesOf(c.env, c.env.DB, date) : null) };
+  if (!open) return { free: false, action: describe(p, origin, c.env, 0, true, await copiesOf(c.env, c.env.DB, date)) };
   const left = collecting(c.env) ? await freeLeft(c.env, c.env.DB, date) : 0;
   const pays = left > 0 && p.signature ? await funded(c.env) : true;
   return { free: left > 0 && pays, action: describe(p, origin, c.env, left, pays) };

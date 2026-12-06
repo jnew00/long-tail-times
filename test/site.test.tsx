@@ -583,7 +583,7 @@ describe("collect this edition (R13)", () => {
     expect(() => collectionRoyalties({ collection: OTHER, authority: OTHER, payer: OTHER, basisPoints: 500, creators: [{ address: OTHER, percentage: 90 }] })).toThrow();
   });
 
-  async function setup(over: Record<string, string> = {}, accounts: unknown[] = [null], lamports = 1_000_000_000) {
+  async function setup(over: Record<string, string> = {}, accounts: unknown[] = [null], lamports = 1_000_000_000, anchored = true) {
     const { seedSigner } = await core();
     const { base58encode } = await import("../src/publisher/solana.ts");
     const seed = new Uint8Array(32).fill(9);
@@ -597,7 +597,7 @@ describe("collect this edition (R13)", () => {
     }
     db.exec("DELETE FROM collect_issues");
     (await import("../src/site/collect.ts")).forgetState();
-    db.prepare("UPDATE editions SET signature = 'sig2' WHERE edition_number = 2").run();
+    if (anchored) db.prepare("UPDATE editions SET signature = 'sig2' WHERE edition_number = 2").run();
     const rpcCalls: string[] = [];
     // The chain as settling reads it: its finalized height, and the copies it holds, by address, with their names.
     // A burned copy keeps its account, one byte long.
@@ -654,7 +654,6 @@ describe("collect this edition (R13)", () => {
     expect(a.body.disabled).toBeUndefined();
     expect(a.body.description).toContain("No. 2 can be collected only until the next edition is published. Copies 1 to 25 are its first printing. The paper pays for the first 25 copies: 25 left.");
     expect(a.body.description).toContain("the collection asks for 5% of the sale");
-    expect((await call("/api/actions/collect/2026-12-03")).body).toMatchObject({ disabled: true, error: { message: "This edition is not anchored on Solana yet." } });
     expect((await call("/actions.json")).body).toEqual({ rules: [{ pathPattern: "/edition/*/collect", apiPath: "/api/actions/collect/*" }] });
     // The paper's own page, where the reader's wallet signs; no outside Blink client.
     const page = await call("/edition/2026-12-04/collect");
@@ -664,20 +663,28 @@ describe("collect this edition (R13)", () => {
     expect(page.body).toContain("25 left.");
     expect(page.body).toContain(`https://phantom.app/ul/browse/${encodeURIComponent("http://localhost/edition/2026-12-04/collect")}?ref=`);
     expect(page.body).not.toContain("dial.to");
-    const unanchored = await call("/edition/2026-12-03/collect");
-    expect(unanchored.body).toContain("This edition is not anchored on Solana yet.");
-    expect(unanchored.body).not.toContain("collect.js");
     expect((await call("/edition/2026-12-04")).body).toContain('<a href="/edition/2026-12-04/collect">Collect this edition on Solana</a><span> · numbered copies, until the next edition is published. The paper pays for the first 25, then you pay only Solana&#39;s network fees (about 0.003 SOL). The paper never charges for a copy.</span>');
     expect((await call("/edition/2026-12-03")).body).not.toContain("Collect this edition");
     expect((await call("/edition/2026-12-04/collect.json")).body).toMatchObject({
       name: "The Long Tail Times No. 2", image: "http://localhost/edition/2026-12-04/collect.png",
       attributes: expect.arrayContaining([{ trait_type: "SHA-256", value: sha(BODY) }, { trait_type: "Anchor transaction", value: "sig2" }]),
     });
+    // The latest edition before its memo is written.
+    fresh();
+    publish(BODY);
+    const bare = await setup({}, [null], 1_000_000_000, false);
+    const wait = "This edition is not anchored on Solana yet.";
+    expect((await bare.call("/api/actions/collect/2026-12-04")).body).toMatchObject({ disabled: true, error: { message: wait } });
+    expect((await bare.post(READER)).body).toEqual({ message: wait });
+    const unanchored = await bare.call("/edition/2026-12-04/collect");
+    expect(unanchored.body).toContain(wait);
+    expect(unanchored.body).not.toContain("collect.js");
+    expect((await bare.call("/edition/2026-12-04")).body).not.toContain("Collect this edition");
   });
 
   it("closes an edition once a later one is published, and says how many copies it has", async () => {
-    const { call, post } = await setup();
-    db.prepare("UPDATE editions SET signature = 'sig1' WHERE edition_number = 1").run();
+    const { call, post, env } = await setup();
+    expect((await call("/api/actions/collect/2026-12-03")).body.error.message).toBe("No. 1 is closed: an edition can be collected only until the next one is published. 0 copies were collected.");
     db.prepare("INSERT INTO collect_issues (edition_date, wallet, asset, requester, issued_at, tx, landed) VALUES ('2026-12-03', ?, ?, 'r', '2026-12-03T09:00:00Z', 'tx', 1)").bind(READER, OTHER).run();
     const closed = "No. 1 is closed: an edition can be collected only until the next one is published.";
     expect((await call("/api/actions/collect/2026-12-03")).body).toMatchObject({ disabled: true, error: { message: `${closed} 1 copy was collected.` } });
@@ -690,6 +697,9 @@ describe("collect this edition (R13)", () => {
     db.prepare("INSERT INTO collect_issues (edition_date, wallet, asset, requester, issued_at, tx, landed) VALUES ('2026-12-03', ?, ?, 'r', '2026-12-03T09:05:00Z', 'tx2', 1)").bind(READER, OTHER).run();
     db.prepare("INSERT INTO collect_issues (edition_date, wallet, asset, requester, issued_at, tx, last_valid_height, serial) VALUES ('2026-12-03', ?, ?, 'r', '2026-12-03T23:59:00Z', 'tx3', 5000, 2)").bind(OTHER, READER).run();
     expect((await call("/api/actions/collect/2026-12-03")).body.error.message).toBe(`${closed} 1 copy was collected. 1 more is still being checked on Solana.`);
+    // The totals are the paper's record: they show whether or not it can mint now.
+    const off = await app.request("/api/actions/collect/2026-12-03", {}, { ...env, COLLECT_SECRET_KEY: "" });
+    expect(((await off.json()) as { error: { message: string } }).error.message).toContain("1 copy was collected.");
   });
 
   it("hands the wallet a mint the paper has signed as payer and as the copy, the same one while it is live", async () => {
@@ -714,7 +724,7 @@ describe("collect this edition (R13)", () => {
     expect(text).toContain("The Long Tail Times No. 2 #1");
     expect(text).toContain("http://localhost/edition/2026-12-04/copy/1.json");
     // Asked again while its blockhash is live: the same transaction, not a second one to pay for.
-    expect((await post(READER)).body.transaction).toBe(r.body.transaction);
+    expect((await post(READER)).body).toEqual(r.body);
     expect((await db.prepare("SELECT wallet, asset, serial, free FROM collect_issues").all()).results).toEqual([{ wallet: READER, asset: asset.address, serial: 1, free: 1 }]);
     expect((await call("/edition/2026-12-04/copy/1.json")).body).toMatchObject({
       name: "The Long Tail Times No. 2 #1", image: "http://localhost/edition/2026-12-04/copy/1.png",
@@ -865,8 +875,15 @@ describe("collect this edition (R13)", () => {
     expect((await mint(burner, 120_000 + 2 * LATER, twice.env)).message).toContain("number 2, of the first printing");
     twice.chain.burned.add(await assetOf(burner));
     twice.chain.height += EXPIRE;
-    expect((await mint(await fresh32(), 120_000 + 4 * LATER, twice.env)).message).toContain("number 3, of the first printing");
+    const idler = await fresh32();
+    expect((await mint(idler, 120_000 + 4 * LATER, twice.env)).message).toContain("number 3, of the first printing");
     expect((await rows()).map((r) => r.landed)).toEqual([1, 0, 1, null]);
+    // Asking again keeps a number for RENEW_MS from its first transaction, no longer.
+    const { RENEW_MS } = await import("../src/site/collect.ts");
+    twice.chain.blockhash = BLOCKHASH;
+    expect((await mint(idler, 120_000 + 4 * LATER + RENEW_MS, twice.env)).message).toContain("number 3, of the first printing");
+    await expect(mint(idler, 120_000 + 4 * LATER + RENEW_MS + 1000, twice.env)).rejects.toThrow("Number 3 was held for this wallet, but none of its transactions has been sent. Try again in a few minutes.");
+    expect((await rows()).map((r) => r.free)).toEqual([1, 1, 1, 0]); // the fourth from one network: its reader pays
   });
 
   it("refuses addresses nobody can sign for, its own accounts, held or blocked copies, and fails with the headers and no secrets", async () => {
@@ -879,7 +896,7 @@ describe("collect this edition (R13)", () => {
       expect((await post(bad)).body).toEqual({ message: "That is not a Solana wallet address." });
     }
     expect((await post(null, { raw: "null" })).body).toEqual({ message: "That is not a Solana wallet address." });
-    expect((await post(READER, { date: "2026-12-03" })).body).toEqual({ message: "This edition is not anchored on Solana yet." });
+    expect((await post(READER, { date: "2026-12-03" })).body).toEqual({ message: "No. 1 is closed: an edition can be collected only until the next one is published." });
     vi.unstubAllGlobals();
     const { CORE_PROGRAM } = await core();
     expect((await (await setup({}, [{ owner: CORE_PROGRAM }])).post(OTHER)).body).toEqual({ message: "This wallet already holds its copy of No. 2." });

@@ -54,9 +54,9 @@ export const COPY_COST = "about 0.003 SOL"; // a copy's rent, 0.00305 SOL for No
 export function describe(p: Published, origin: string, env: CollectEnv, left: number, funded = true, closed: { copies: number; pending: number } | null = null) {
   const e = p.edition;
   const n = e.edition_number;
-  const why = !collecting(env) ? "Collecting is not open yet."
+  const why = closed ? `No. ${n} is closed: an edition can be collected only until the next one is published. ${closed.copies === 1 ? "1 copy was" : `${closed.copies.toLocaleString("en-US")} copies were`} collected.${closed.pending ? ` ${closed.pending} more ${closed.pending === 1 ? "is" : "are"} still being checked on Solana.` : ""}`
+    : !collecting(env) ? "Collecting is not open yet."
     : !p.signature ? "This edition is not anchored on Solana yet."
-    : closed ? `No. ${n} is closed: an edition can be collected only until the next one is published. ${closed.copies === 1 ? "1 copy was" : `${closed.copies.toLocaleString("en-US")} copies were`} collected.${closed.pending ? ` ${closed.pending} more ${closed.pending === 1 ? "is" : "are"} still being checked on Solana.` : ""}`
     : null;
   const cap = dailyCap(env) ?? 0;
   const own = `you pay only Solana's own costs, ${COPY_COST} for storage and network fees. None of it goes to the paper, which never charges for a copy.`;
@@ -104,6 +104,7 @@ export class Refused extends Error {}
 
 export const DEFAULT_DAILY_CAP = 25;
 export const PER_REQUESTER = 3; // free copies per requester per UTC day
+export const RENEW_MS = 5 * 60_000; // how long after its first transaction a reservation can take a newer one
 export const PER_REQUESTER_ALL = 12; // reservations of any kind per requester per UTC day: each holds a number until it lands or expires
 // Below this the paper's wallet cannot be relied on to pay for a copy (about 0.003 SOL) and stay
 // rent-exempt itself, so the reader's wallet pays.
@@ -290,20 +291,31 @@ async function requesterOf(ip: string, day: string): Promise<string> {
   return [...new Uint8Array(d)].slice(0, 16).map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+/** Whether a handed-out transaction has the paper as fee payer: its first signature is then the
+ * paper's, where a reader's slot is left empty for the wallet. */
+const paperPays = (tx: string) => {
+  const wire = atob(tx);
+  for (let i = 1; i <= 64; i++) if (wire.charCodeAt(i) !== 0) return true;
+  return false;
+};
+
 /** POST: the mint transaction for wallet's copy of this edition, signed by the paper as
  * collection authority and with the copy's own key, for the wallet to sign and send. Only the
- * latest edition can be collected. Every transaction is a row that holds the copy's number,
+ * latest edition can be collected: once a later one is published no transaction is handed out,
+ * though one handed out just before can still land while its blockhash lasts, about a minute.
+ * Every transaction is a row that holds the copy's number,
  * the lowest free one in its edition, reserved in one statement; within LIVE_MS the same one is
- * handed out again, and after that a wallet whose reservation is still open keeps its number
- * under a newer transaction. While the number is within the copies the paper pays for, and the requester
+ * handed out again, and for RENEW_MS a wallet whose reservation is still open keeps its number
+ * under a newer transaction. `free` records that the paper signed as payer for the reservation
+ * at least once; who pays a given transaction is read from the transaction. While the number is within the copies the paper pays for, and the requester
  * within their limit, the paper is the fee payer and pays the rent. Otherwise the reader's
  * wallet pays, and the paper's key signs only as a read-only authority, so it spends nothing. */
 export async function mintTransaction(p: Published, account: unknown, origin: string, env: CollectEnv, db: Db, ip: string, clock = () => new Date()) {
   if (!collecting(env)) throw new Refused("Collecting is not open yet.");
-  if (!p.signature) throw new Refused("This edition is not anchored on Solana yet.");
   const date = p.edition.edition_date;
   const n = p.edition.edition_number;
   if (!(await isLatest(db, date))) throw new Refused(`No. ${n} is closed: an edition can be collected only until the next one is published.`);
+  if (!p.signature) throw new Refused("This edition is not anchored on Solana yet.");
   const cap = dailyCap(env) ?? 0;
   const payer = await signer(env.COLLECT_SECRET_KEY!);
   const reader = wallet(account);
@@ -324,7 +336,7 @@ export async function mintTransaction(p: Published, account: unknown, origin: st
   const live = () => db.prepare("SELECT tx, asset, serial, free FROM collect_issues WHERE edition_date = ? AND wallet = ? AND issued_at > ? ORDER BY issued_at DESC LIMIT 1")
     .bind(date, reader, liveSince(clock())).first<{ tx: string; asset: string; serial: number | null; free: number }>();
   /** A transaction handed out before, again: why it was not free is known only where its number says so. */
-  const replay = (r: { tx: string; asset: string; serial: number | null; free: number }) => reply(r.tx, r.asset, r.serial, r.free === 1, r.serial !== null && r.serial > cap ? TAKEN : "");
+  const replay = (r: { tx: string; asset: string; serial: number | null }) => reply(r.tx, r.asset, r.serial, paperPays(r.tx), r.serial !== null && r.serial > cap ? TAKEN : "");
   const again = await live();
   if (again) return replay(again);
 
@@ -384,28 +396,33 @@ export async function mintTransaction(p: Published, account: unknown, origin: st
     const mine = await db.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(free), 0) AS free FROM collect_issues WHERE requester = ?").bind(requester).first<{ n: number; free: number }>();
     const underLimit = (mine?.free ?? 0) < PER_REQUESTER;
 
+    // Reservations that were never sent give their numbers back first, so the lowest free number
+    // is the next one. They still count against their requester, so a requester who never sends
+    // gets three free offers, not three at a time.
+    if (attempt === 0) await settle(env, db, at, false);
+
     // This wallet's open reservation of the same copy keeps its number: the row takes the newer
     // transaction, which makes the same account under the same name as the older one. Who pays
-    // stays as first decided, the paper only while it can: asking again never earns a free copy.
-    // The row keeps the latest height any of its transactions lasts to, so its number is not
-    // given back while one of them can still land.
-    const open = await db.prepare("SELECT rowid AS id, serial, free FROM collect_issues WHERE edition_date = ? AND wallet = ? AND asset = ? AND serial IS NOT NULL AND landed IS NULL ORDER BY issued_at DESC LIMIT 1")
-      .bind(date, reader, asset.address).first<{ id: number; serial: number; free: number }>();
+    // stays as first decided, the paper only while it can: asking again never earns a free copy,
+    // and `free` stays set, since the paper's earlier transaction can still land. The row keeps
+    // its first time and the latest height any of its transactions lasts to, so its number is not
+    // given back while one of them can still land, and is not held past RENEW_MS by asking again.
+    const open = await db.prepare("SELECT rowid AS id, serial, free, issued_at FROM collect_issues WHERE edition_date = ? AND wallet = ? AND asset = ? AND serial IS NOT NULL AND landed IS NULL ORDER BY issued_at DESC LIMIT 1")
+      .bind(date, reader, asset.address).first<{ id: number; serial: number; free: number; issued_at: string }>();
     if (open) {
+      if (at.getTime() - Date.parse(open.issued_at) > RENEW_MS) {
+        throw new Refused(`Number ${open.serial} was held for this wallet, but none of its transactions has been sent. Try again in a few minutes.`);
+      }
       const free = open.free === 1 && canPay;
       const tx = await mint(free ? payer.address : reader, open.serial);
       const r = await db.prepare(
-        "UPDATE collect_issues SET tx = ?, issued_at = ?, last_valid_height = MAX(COALESCE(last_valid_height, 0), ?), free = ? WHERE rowid = ? AND landed IS NULL AND ? = (SELECT MAX(edition_date) FROM editions)",
-      ).bind(tx, iso(at), height, free ? 1 : 0, open.id, date).run();
+        "UPDATE collect_issues SET tx = ?, last_valid_height = MAX(COALESCE(last_valid_height, 0), ?) WHERE rowid = ? AND landed IS NULL AND ? = (SELECT MAX(edition_date) FROM editions)",
+      ).bind(tx, height, open.id, date).run();
       if (r.meta.changes === 1) return reply(tx, asset.address, open.serial, free, open.serial > cap ? TAKEN : open.free === 1 ? "The paper cannot pay for copies right now." : "");
       continue;
     }
 
     if ((mine?.n ?? 0) >= PER_REQUESTER_ALL) throw new Refused("Too many copies were requested from this network today. Try again tomorrow.");
-    // Reservations that were never sent give their numbers back first, so the lowest free number
-    // is the next one. They still count against their requester, so a requester who never sends
-    // gets three free offers, not three at a time.
-    if (attempt === 0) await settle(env, db, at, false);
     const serial = await lowest();
     const offered = serial <= cap && underLimit;
     const free = offered && canPay;
