@@ -2,6 +2,7 @@
 import type { Db } from "../db/types.ts";
 import { deathWords, namesBlocklist, type Blocklist } from "./blocklist.ts";
 import * as db from "./db.ts";
+import { CLUES_RULE, linkedHandles, lookupMints, postsToVerify, storyClues, type StoryClues } from "./clues.ts";
 import type { Day, TokenRow } from "./db.ts";
 import * as group from "./group.ts";
 import type { Story, Variant } from "./group.ts";
@@ -213,6 +214,8 @@ export interface StoryJson {
   news: StoryNews[];
   // The strip of token images (see IMAGES_RULE): empty in the regulars strip.
   images: StoryImage[];
+  // R24 (see CLUES_RULE): null in the regulars strip.
+  clues: StoryClues | null;
 }
 
 export interface StoryNews {
@@ -413,6 +416,7 @@ export function frontNames(variants: Variant[], blocklist: Blocklist): Variant[]
 
 export function storyJson(
   s: Story<Kept>, rank: number, blocklist: Blocklist, news: db.NewsRow[] = [], earlier: Earlier[] = [], images: StoryImage[] = [],
+  clues: StoryClues | null = null,
 ): StoryJson {
   const id = storyId(s);
   const before = earlier[0]?.counts.get(id);
@@ -447,6 +451,7 @@ export function storyJson(
       before_first_seconds: Math.round((first.getTime() - db.parse(n.posted_at).getTime()) / 1000),
     })),
     images,
+    clues,
   };
 }
 
@@ -454,15 +459,15 @@ function shape(
   day: Day, now: Date, rows: TokenRow[], a: Analysis, hour: [string, number], hourly: number[], keep: number,
   blocklist: Blocklist, coverage: [string | null, string | null], dex: Record<string, number>, coinIds: number,
   news: NewsChoice, earlier: Earlier[], followup: Followup | null, trendingRows: db.TrendingRow[],
-  pictures: Map<string, StoryImage[]>,
+  pictures: Map<string, StoryImage[]>, clues: Map<string, StoryClues>,
 ) {
   const [earliest, firstLive] = coverage;
   const start = db.dayStart(day);
   const { front, regulars } = frontPage(a.stories, keep, blocklist, news.links, earlier);
-  const stories = front.map((s, i) => storyJson(s, i + 1, blocklist, news.links.get(s.root_key), earlier, pictures.get(s.root_key)));
+  const stories = front.map((s, i) => storyJson(s, i + 1, blocklist, news.links.get(s.root_key), earlier, pictures.get(s.root_key), clues.get(s.root_key)));
   const regularsJson = regulars.map((s, i) => storyJson(s, front.length + i + 1, blocklist, news.links.get(s.root_key), earlier));
   return {
-    schema: 7,
+    schema: 8,
     covers: day,
     edition_date: db.addDays(day, 1),
     edition_number: db.daysBetween(day, FIRST_EDITION_DAY) + 1,
@@ -493,6 +498,7 @@ function shape(
       names: NAMES_RULE,
       searched: SEARCHED_RULE,
       images: IMAGES_RULE,
+      clues: CLUES_RULE,
     },
     // The earlier days whose saved story counts this edition was compared with, nearest first.
     compared: earlier.map((e) => e.covers),
@@ -580,6 +586,11 @@ export async function build(
     const candidates = imageCandidates(s.tokens, urls);
     pictures.set(s.root_key, storyImages(candidates, await db.imageChecks(conn, candidates)));
   }
-  const edition = shape(day, now ?? new Date(), rows, a, hour, hourly, keep, blocklist, [earliest, firstLive], dex, coinIds, news, earlier, followup, await db.trending(conn, day), pictures);
+  // R24: the front page's clues, from the links the publisher has looked up.
+  const linked = await db.tokenLinks(conn, front.flatMap((s) => lookupMints(s.tokens)));
+  const accounts = await db.xAccounts(conn, linkedHandles(linked.values()));
+  const authors = await db.xPosts(conn, front.flatMap((s) => postsToVerify(s.tokens, linked, accounts)));
+  const clues = new Map(front.map((s) => [s.root_key, storyClues(s.tokens, linked, accounts, authors, blocklist, db.dayBounds(day)[1])]));
+  const edition = shape(day, now ?? new Date(), rows, a, hour, hourly, keep, blocklist, [earliest, firstLive], dex, coinIds, news, earlier, followup, await db.trending(conn, day), pictures, clues);
   return [edition, a];
 }

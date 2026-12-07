@@ -15,6 +15,7 @@ import * as followup from "./followup.ts";
 import { check, unchecked } from "./nsfw.ts";
 import { look, unlooked, type ImageStore, type See, type Thumb } from "./images.ts";
 import * as trending from "./trending.ts";
+import * as clues from "./clues.ts";
 import { anchor, memoText, type Rpc, type Signer } from "./solana.ts";
 
 const LEASE_MS = 16 * 60_000; // longer than the 15 minutes a scheduled run may last, so runs never overlap
@@ -22,6 +23,8 @@ const NSFW_PER_RUN = 1500; // token info calls per run, about 4 minutes at 3 at 
 const NEWS_GRACE_MS = 3 * 3600_000; // after the day ends, keep retrying a failed news choice, follow-up or image check this long
 const IMAGE_GROUPS_PER_RUN = 24; // image checks per run, one Claude request each
 const WORD_DAYS_PER_RUN = 3;
+const LINKS_PER_RUN = 400; // token info calls for clues per run
+const CLUE_LOOKUPS_MS = 4 * 60_000; // no clue lookup starts later than this into a run
 
 /** Where edition bodies go: R2Bucket satisfies this. */
 export interface Store {
@@ -36,6 +39,8 @@ export interface Deps {
   cg: Api | null; // CoinGecko, for is_nsfw
   ask: Ask | null; // the news choice; null publishes without news
   images?: { store: ImageStore; see: See; thumb: Thumb; fetch?: typeof fetch } | null; // the image strips; null publishes without them
+  judge?: clues.Judge | null; // which X accounts may be named; null names none
+  xFetch?: typeof fetch; // X's oEmbed endpoint, for post authors
   solana: { rpc: Rpc; signer: Signer; sleep?: (ms: number) => Promise<void> } | null; // null leaves editions unanchored
   dryRun: boolean; // do everything but write the edition and its memo
   keep?: number;
@@ -215,6 +220,38 @@ export async function runOnce(d: Deps): Promise<string> {
             log(`${day}: image check failed again (${(e as Error).message}); publishing the strips as they are`);
             break images;
           }
+        }
+      }
+    }
+
+    // The clues (R24): the links of each candidate story's tokens, which X accounts they name
+    // may be named, and who wrote the posts linked under those names. Each step is optional:
+    // within the grace period a failure holds the edition for the next run; past it, the steps
+    // are skipped and the clues show what was saved.
+    if (now.getTime() < db.parse(db.dayBounds(day)[1]).getTime() + NEWS_GRACE_MS) {
+      const until = Date.now() + CLUE_LOOKUPS_MS;
+      if (d.cg) {
+        const todo = await clues.unlooked(d.db, day, d.blocklist, keep);
+        if (todo.length) {
+          const [saved, failed] = await clues.lookUp(d.db, d.cg, todo.slice(0, LINKS_PER_RUN), { ...d.fetchOptions, now: () => d.now?.() ?? new Date(), until });
+          log(`${day}: links looked up for ${saved} tokens${failed ? `, ${failed} failed` : ""}`);
+          if (saved < todo.length) return `${day}: ${todo.length - saved} tokens' links left to look up next run`;
+        }
+      }
+      if (d.judge) {
+        const handles = await clues.unjudged(d.db, day, d.blocklist, keep);
+        if (handles.length) {
+          try {
+            log(`${day}: ${handles.length} X accounts judged, ${await clues.judge(d.db, d.judge, handles, now)} may be named`);
+          } catch (e) {
+            return `${day}: account check failed (${(e as Error).message}); next run tries again`;
+          }
+        }
+        const ids = await clues.unverified(d.db, day, d.blocklist, keep);
+        if (ids.length) {
+          const [saved, failed] = await clues.verify(d.db, ids, { fetch: d.xFetch, now: () => d.now?.() ?? new Date(), until });
+          log(`${day}: authors checked for ${saved} posts${failed ? `, ${failed} failed` : ""}`);
+          if (saved < ids.length) return `${day}: ${ids.length - saved} posts' authors left to check next run`;
         }
       }
     }

@@ -391,3 +391,66 @@ export async function trending(db: Db, day: Day): Promise<TrendingRow[]> {
     .bind(day).all<TrendingRow>();
   return results;
 }
+
+/** A token's links as CoinGecko's token info gave them (see migrations/0016_clues.sql). */
+export interface TokenLinks {
+  twitter: string | null;
+  websites: string; // a JSON array
+}
+
+/** mint -> its saved links, for the tokens whose links were looked up. */
+export async function tokenLinks(db: Db, mints: string[]): Promise<Map<string, TokenLinks>> {
+  const out = new Map<string, TokenLinks>();
+  for (let i = 0; i < mints.length; i += CHUNK) {
+    const chunk = mints.slice(i, i + CHUNK);
+    const rows = await all<TokenLinks & { mint: string }>(db,
+      `SELECT mint, twitter, websites FROM token_links WHERE mint IN (${marks(chunk.length)})`, ...chunk);
+    for (const r of rows) out.set(r.mint, { twitter: r.twitter, websites: r.websites });
+  }
+  return out;
+}
+
+/** lowercase handle -> 1 (may be named) or 0, for the X accounts judged. */
+export async function xAccounts(db: Db, handles: string[]): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  for (let i = 0; i < handles.length; i += CHUNK) {
+    const chunk = handles.slice(i, i + CHUNK);
+    const rows = await all<{ handle: string; public: number }>(db,
+      `SELECT handle, public FROM x_accounts WHERE handle IN (${marks(chunk.length)})`, ...chunk);
+    for (const r of rows) out.set(r.handle, r.public);
+  }
+  return out;
+}
+
+/** id -> the lowercase handle X gave as its author (null when X did not return it), for the posts checked. */
+export async function xPosts(db: Db, ids: string[]): Promise<Map<string, string | null>> {
+  const out = new Map<string, string | null>();
+  for (let i = 0; i < ids.length; i += CHUNK) {
+    const chunk = ids.slice(i, i + CHUNK);
+    const rows = await all<{ id: string; author: string | null }>(db,
+      `SELECT id, author FROM x_posts WHERE id IN (${marks(chunk.length)})`, ...chunk);
+    for (const r of rows) out.set(r.id, r.author);
+  }
+  return out;
+}
+
+/** Each exact name and symbol among the mints: its count, the UTC hours it launched in, and its
+ * first token as "launch time mint", counted in SQL. */
+export async function pairCounts(db: Db, mints: string[]): Promise<{ name: string | null; symbol: string | null; count: number; hours: number; first: string }[]> {
+  const pairs = new Map<string, { name: string | null; symbol: string | null; count: number; hours: Set<string>; first: string }>();
+  for (let i = 0; i < mints.length; i += CHUNK) {
+    const chunk = mints.slice(i, i + CHUNK);
+    const rows = await all<{ name: string | null; symbol: string | null; h: string; n: number; first: string }>(db,
+      "SELECT name, symbol, substr(first_pool_created_at, 12, 2) AS h, COUNT(*) AS n, MIN(first_pool_created_at || ' ' || mint) AS first " +
+      `FROM tokens WHERE mint IN (${marks(chunk.length)}) GROUP BY name, symbol, h`, ...chunk);
+    for (const r of rows) {
+      const k = JSON.stringify([r.name, r.symbol]);
+      let p = pairs.get(k);
+      if (!p) pairs.set(k, p = { name: r.name, symbol: r.symbol, count: 0, hours: new Set(), first: r.first });
+      p.count += r.n;
+      p.hours.add(r.h);
+      if (r.first < p.first) p.first = r.first;
+    }
+  }
+  return [...pairs.values()].map((p) => ({ name: p.name, symbol: p.symbol, count: p.count, hours: p.hours.size, first: p.first }));
+}

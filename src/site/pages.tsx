@@ -1,6 +1,6 @@
 import type { FC } from "hono/jsx";
 import { FIRST_PRINTING, ROYALTY_PERCENT } from "./collect.ts";
-import { type ArchiveEntry, type Around, type Correction, type Edition, type News, type Published, type Story, type WordDay, allStories, frontNames, storyHourly, storyPeak } from "./data.ts";
+import { type ArchiveEntry, type Around, type Correction, type Edition, type News, type Published, type Story, type WordDay, type XPost, allStories, frontNames, storyHourly, storyPeak } from "./data.ts";
 import { hasDeathWord } from "./death.ts";
 import { Footer, Layout, Masthead } from "./layout.tsx";
 import { Timeline } from "./timeline.tsx";
@@ -119,14 +119,72 @@ const Out: FC = () => (
   <svg class="ext" viewBox="0 0 12 12" aria-hidden="true"><path d="M4 2.5h5.5V8M9.5 2.5 2.5 9.5" /></svg>
 );
 
-/** A saved headline in the outlet's own words, credited, with its time beside the tokens'. */
-const Wire: FC<{ x: News; theme: string }> = ({ x, theme }) => (
-  <article class="wire">
-    <p class="source">{x.source ?? "News"} · {dayMon(x.posted_at.slice(0, 10))} {hm(x.posted_at)} UTC</p>
-    <h3><a href={x.url} rel="nofollow noopener">{x.title}<Out /></a></h3>
-    <p class="gap">{gap(x, theme)}</p>
-  </article>
-);
+const NUMBER_WORDS = ["no", "one", "two", "three"];
+
+/** "186 of the 207 reuse two names and symbols, again and again" */
+function repeated(s: Story): string {
+  const series = s.clues!.series;
+  const sum = series.reduce((a, x) => a + x.count, 0);
+  const k = series.length;
+  return `${sum === s.count ? `All ${n(sum)}` : `${n(sum)} of the ${n(s.count)}`} reuse ` +
+    `${k === 1 ? "one name and symbol" : `${NUMBER_WORDS[k] ?? k} names and symbols`}, again and again`;
+}
+
+/** "10 seconds before the first token linking it" */
+function postGap(x: XPost): string {
+  const s = Math.round((Date.parse(x.first_link_at) - Date.parse(x.posted_at)) / 1000);
+  const span = Math.abs(s) < 60 ? `${Math.abs(s)} second${Math.abs(s) === 1 ? "" : "s"}` : shortDuration(Math.abs(s));
+  return `${span} ${s >= 0 ? "before" : "after"} the first token linking it`;
+}
+
+/** "11 of the 35 tokens checked link" */
+const linkers = (x: XPost, checked: number) =>
+  `${x.linked_by === checked ? `All ${n(checked)}` : `${x.linked_by === 1 ? "One" : n(x.linked_by)} of the ${n(checked)}`} tokens checked ${x.linked_by === 1 ? "links" : "link"}`;
+
+/** The clue a story leads with: its first headline (always, for a death-word story, whose
+ * headline is the report that let it print); else a post on X that two or more of the tokens
+ * checked link, or half of them; else names reused for most of its tokens; else any post; else
+ * names reused for fewer. */
+function firstClue(s: Story): "series" | "post" | "news" | null {
+  const c = s.clues;
+  const x = c?.x_posts[0];
+  const sum = c?.series.reduce((a, v) => a + v.count, 0) ?? 0;
+  if (s.news?.length) return "news";
+  if (x && (x.linked_by >= 2 || x.linked_by * 2 >= c!.looked_up)) return "post";
+  if (c?.series.length && sum * 2 >= s.count) return "series";
+  if (x) return "post";
+  if (c?.series.length) return "series";
+  return null;
+}
+
+const clueCount = (s: Story) => (s.clues?.series.length ? 1 : 0) + (s.clues?.x_posts.length ?? 0) + (s.news?.length ?? 0);
+
+/** One line under a front-page story's headline: its first clue, and how many more its page has.
+ * An edition from before clues shows the first headline, or nothing. */
+const Clue: FC<{ p: Published; s: Story }> = ({ p, s }) => {
+  const kind = firstClue(s);
+  if (!kind) return s.clues ? <p class="clue none"><span class="kicker">Clue</span>None found in its tokens' links or the news feed</p> : null;
+  const more = clueCount(s) - 1;
+  const x = s.clues?.x_posts[0];
+  const news = s.news?.[0];
+  return (
+    <p class="clue">
+      <span class="kicker">Clue</span>
+      {kind === "series" && <>{repeated(s)}: {s.clues!.series.map((v, i) => (
+        <><span class="nm"><bdi>{v.name ?? "unnamed"}</bdi>{v.symbol && ` (${v.symbol})`}</span> {v.hours === 24 ? "in every hour of the day" : `in ${v.hours} of the day's hours`}{i < s.clues!.series.length - 1 && ", "}</>
+      ))}.</>}
+      {kind === "post" && x && <>
+        {linkers(x, s.clues!.looked_up)} <a href={x.url} rel="nofollow noopener">one post on X by @{x.handle}<Out /></a>,
+        posted {dayMon(x.posted_at.slice(0, 10))} {hm(x.posted_at)} UTC, {postGap(x)}.
+      </>}
+      {kind === "news" && news && <>
+        <a class="head" href={news.url} rel="nofollow noopener">{news.title}<Out /></a>{" "}
+        <span class="src">{news.source ?? "News"}, {dayMon(news.posted_at.slice(0, 10))} {hm(news.posted_at)} UTC, {gap(news, s.theme)}</span>
+      </>}
+      {more > 0 && <a class="more" href={storyHref(p, s)}>{more} more ›</a>}
+    </p>
+  );
+};
 
 /** A story's headline with its count, theme and window set apart from the template's words.
  * The text is the headline unchanged; one that does not follow the template prints plain. */
@@ -149,11 +207,6 @@ export const Front: FC<{ p: Published; around?: Around; image?: string }> = ({ p
   const moved = Math.max(0, ...e.stories.map((s, i) => Math.abs(dirs[i] - (storyPeak(s).hour + 0.5) * 15))) * 4;
   const f = e.followup;
   const half = Math.ceil(rest.length / 2);
-  // Headlines for every story in one place: the lead's first three, then one for each further story that has any.
-  const wires = [
-    ...(lead?.news ?? []).slice(0, 3).map((x) => ({ s: lead, x })),
-    ...rest.filter((s) => s.news?.length).map((s) => ({ s, x: s.news![0] })),
-  ];
   const sr = e.searched;
   const rimNote = hourly ? "the red rim, all launches per hour" : `the red rim, tokens in these ${e.stories.length} stories per hour`;
   const dialLabel = `The day's stories as sprays of tracks from the centre, 00:00 at the top, each aimed at the story's busiest hour, wider and denser for more tokens, one track per ${perTrack} tokens; ${rimNote}.`;
@@ -174,6 +227,7 @@ export const Front: FC<{ p: Published; around?: Around; image?: string }> = ({ p
               ? <h2 class="lead-head"><a href={storyHref(p, lead)}>{lead.headline}</a></h2>
               : <h2 class="lead-head">No theme reached {e.method.min_story_tokens} tokens.</h2>}
             {lead && <Run s={lead} e={e} />}
+            {lead && <Clue p={p} s={lead} />}
             {lead && <Context s={lead} deg={dirs[0]} />}
             {lead && <Strip s={lead} />}
             <p class="key">
@@ -204,19 +258,6 @@ export const Front: FC<{ p: Published; around?: Around; image?: string }> = ({ p
             ))}
           </ol>
         )}
-        {wires.length > 0 && (
-          <section class="wires" aria-labelledby="wires-h">
-            <h2 id="wires-h">In the news <span>headlines naming these stories, in the outlets' own words, from CoinGecko's news feed</span></h2>
-            <div class="items">
-              {wires.map(({ s, x }, i) => (
-                <div class={i > 0 && wires[i - 1].s === s ? "item more" : "item"} style={`--c:${storyColor(s.rank)}`}>
-                  <p class="about"><a href={storyHref(p, s)}>{s.rank} · <bdi>{s.theme}</bdi></a></p>
-                  <Wire x={x} theme={s.theme} />
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
         {rest.length > 0 && (
           <section class="stories" aria-label="Further stories">
             {[rest.slice(0, half), rest.slice(half)].map((col) => col.length > 0 && (
@@ -225,6 +266,7 @@ export const Front: FC<{ p: Published; around?: Around; image?: string }> = ({ p
                   <li data-rank={s.rank} style={`--c:${storyColor(s.rank)}`}>
                     <div class="top"><span class="rank" aria-hidden="true">{s.rank}</span><Run s={s} e={e} /><Strip s={s} max={4} /></div>
                     <h2><a href={storyHref(p, s)}><Parts s={s} /></a></h2>
+                    <Clue p={p} s={s} />
                     <Context s={s} />
                   </li>
                 ))}
@@ -329,7 +371,10 @@ export const StoryPage: FC<{ p: Published; s: Story; around?: Around; image?: st
             <h1>{s.headline}</h1>
             <Timeline
               times={s.tokens.map((t) => t.launched_at)}
-              marks={(s.news ?? []).map((x) => ({ at: x.posted_at, label: `${x.source ?? "news"}: ${x.title}` }))}
+              marks={[
+                ...(s.news ?? []).map((x) => ({ at: x.posted_at, label: `${x.source ?? "news"}: ${x.title}` })),
+                ...(s.clues?.x_posts ?? []).map((x) => ({ at: x.posted_at, label: `@${x.handle} on X` })),
+              ]}
             />
           </div>
           {onDial && (
@@ -347,6 +392,41 @@ export const StoryPage: FC<{ p: Published; s: Story; around?: Around; image?: st
             {listed.map((v, i) => <><span class="n"><bdi>{v.example}</bdi> <span class="num">{n(v.count)}</span>{i < listed.length - 1 && "\u00a0·"}</span>{" "}</>)}
             {s.variants.length > listed.length && <span class="said">and {n(s.variants.length - listed.length)} more</span>}
           </p>
+        )}
+        {s.clues && (
+          <section class="clues">
+            <h2>Clues</h2>
+            {s.clues.series.length > 0 && (
+              <>
+                <h3>Names launched again and again</h3>
+                <p>{repeated(s)}.</p>
+                <ul>
+                  {s.clues.series.map((v) => (
+                    <li><bdi>{v.name ?? "unnamed"}</bdi>{v.symbol && <span class="mono"> ({v.symbol})</span>}: {n(v.count)} times, in {v.hours} of the day's 24 hours</li>
+                  ))}
+                </ul>
+              </>
+            )}
+            {s.clues.x_posts.length > 0 && (
+              <>
+                <h3>Posts on X its tokens link to</h3>
+                <ol>
+                  {s.clues.x_posts.map((x) => (
+                    <li>
+                      <a href={x.url} rel="nofollow noopener">@{x.handle}, {shortDate(x.posted_at.slice(0, 10))}, {hm(x.posted_at)} UTC<Out /></a>
+                      <span class="src">{linkers(x, s.clues!.looked_up)} it. Posted {postGap(x)}.</span>
+                    </li>
+                  ))}
+                </ol>
+              </>
+            )}
+            {clueCount(s) === 0 && <p>None found in the checks: names and symbols reused 10 or more times, posts on X by public accounts among its tokens' links, and headlines in CoinGecko's news feed.</p>}
+            <p class="fine">
+              Facts about the tokens, shown beside them, not as their cause. Links are read from CoinGecko's token info for the first token
+              of each of the story's 40 most common names and symbols ({n(s.clues.looked_up)} tokens checked). A post is named only when a
+              model judged its account a public figure or organisation; its time is read from the post's id.
+            </p>
+          </section>
         )}
         {s.news && s.news.length > 0 && (
           <section class="news">
@@ -565,6 +645,7 @@ export const Method: FC<{ p: Published | null }> = ({ p }) => {
               {m.names && <><dt>Names</dt><dd>{m.names}.</dd></>}
               {m.searched && <><dt>Searched</dt><dd>{m.searched}.</dd></>}
               {m.images && <><dt>Images</dt><dd>{m.images}.</dd></>}
+              {m.clues && <><dt>Clues</dt><dd>{m.clues}.</dd></>}
               <dt>Ranking</dt><dd>{m.rank}</dd>
               <dt>Collection began</dt><dd>{m.collection_started.replace("T", " ").replace("Z", " UTC")}</dd>
               <dt>Blocklist SHA-256</dt><dd class="mono">{m.blocklist_sha256}</dd>

@@ -20,6 +20,7 @@ import { ATTRIBUTION, COMPARE_DAYS, FIRST_EDITION_DAY, FOLLOWUP_USD, FRONT_NAMES
 import * as headline from "./headline.ts";
 import { near } from "./group.ts";
 import { NEWS_PER_STORY, candidates, mentions, newsTerm, printable } from "../news/match.ts";
+import { LOOKUPS_PER_STORY, SERIES_MIN, SERIES_SHOWN, X_HOSTS, X_POSTS_SHOWN, linkTexts } from "./clues.ts";
 import { reportsDeath } from "./edition.ts";
 import { hasQuotation, key, normalise, printableTheme } from "./normalise.ts";
 import { ValueError, commas, eq, int, isDict, repr } from "./py.ts";
@@ -159,6 +160,7 @@ export async function validate(
     p.push(...(await checkSearched(conn, day, at(edition, "searched"), blocklist)));
     if (requireNsfw) p.push(...(await checkNsfw(conn, [...stories, ...regulars, { tokens: analysis.mostCopied }])));
     p.push(...(await checkImages(conn, stories, regulars)));
+    p.push(...(await checkClues(conn, day, stories, regulars, blocklist)));
     // The regulars strip prints no headlines, so no theme with a death word may stand in it.
     for (const s of regulars) if (deathWords(blocklist).hit(at(s, "theme"))) p.push(`regular ${repr(at(s, "theme"))} has a death word`);
   } catch (e) {
@@ -167,6 +169,69 @@ export async function validate(
     else throw e;
   }
   return p;
+}
+
+/** R24, re-derived apart from src/builder/clues.ts: the sample of tokens looked up, and each
+ * series' count and hours, from SQL counts of each exact name and symbol; the looked-up count
+ * from the saved links; each post's account judged public and given by X as its author, its
+ * link count and first linking launch matched against the sample's saved links, and its time
+ * from its id. None in the regulars strip. */
+async function checkClues(conn: Db, day: db.Day, stories: unknown[], regulars: unknown[], blocklist: Blocklist): Promise<string[]> {
+  const p: string[] = [];
+  const death = deathWords(blocklist);
+  for (const s of regulars) if (at(s, "clues") !== null) p.push(`regular ${repr(at(s, "theme"))} has clues`);
+  const dayEnd = db.dayBounds(day)[1];
+  for (const s of stories) {
+    const label = `story ${repr(at(s, "rank"))} clues`;
+    const c = at(s, "clues");
+    const mints = list(at(s, "tokens")).map((t) => at(t, "mint") as string);
+    const pairs = (await db.pairCounts(conn, mints)).sort((a, b) => b.count - a.count || cmp(a.first, b.first));
+    // The sample: the first token of each of the most common pairs, as "launch time mint".
+    const sample = pairs.slice(0, LOOKUPS_PER_STORY).map((x) => x.first.split(" ")).sort((a, b) => cmp(a.join(" "), b.join(" ")));
+    const links = await db.tokenLinks(conn, sample.map(([, m]) => m));
+    if (!eq(at(c, "looked_up"), links.size)) p.push(`${label}: looked_up ${repr(at(c, "looked_up"))} != ${links.size} saved`);
+
+    const series = list(at(c, "series"));
+    if (series.length > SERIES_SHOWN) p.push(`${label}: ${series.length} series, more than ${SERIES_SHOWN}`);
+    const want = pairs.filter((x) => x.count >= SERIES_MIN && death.hit(x.name, x.symbol) === null)
+      .slice(0, SERIES_SHOWN).map(({ name, symbol, count, hours }) => ({ name, symbol, count, hours }));
+    if (!eq(series, want)) p.push(`${label}: series ${repr(series)} != SQL ${repr(want)}`);
+
+    const posts = list(at(c, "x_posts"));
+    if (posts.length > X_POSTS_SHOWN) p.push(`${label}: ${posts.length} posts, more than ${X_POSTS_SHOWN}`);
+    const accounts = await db.xAccounts(conn, posts.map((x) => String(at(x, "handle")).toLowerCase()));
+    const authors = await db.xPosts(conn, posts.map((x) => String(at(x, "id"))));
+    for (const x of posts) {
+      const [handle, id] = [String(at(x, "handle")), String(at(x, "id"))];
+      const what = `${label}: post ${repr(id)}`;
+      if (!/^\d{15,20}$/.test(id) || !/^[A-Za-z0-9_]{1,15}$/.test(handle)) {
+        p.push(`${what} has a malformed id or handle`);
+        continue;
+      }
+      if (accounts.get(handle.toLowerCase()) !== 1) p.push(`${what}: @${handle} is not judged public`);
+      if (authors.get(id) !== handle.toLowerCase()) p.push(`${what}: X does not give @${handle} as its author`);
+      if (blocklist.hit(handle)) p.push(`${what}: @${handle} fails the blocklist`);
+      if (at(x, "url") !== `https://x.com/${handle}/status/${id}`) p.push(`${what}: url does not follow from its handle and id`);
+      const ms = Number(BigInt(id) / 4194304n) + 1288834974657;
+      if (at(x, "posted_at") !== db.iso(new Date(ms)) || !(cmp(at(x, "posted_at"), dayEnd) < 0)) p.push(`${what}: posted_at does not follow from its id`);
+      // A link names the post if its path, on X or a mirror, or the bare handle field, is HANDLE/status/ID.
+      const path = new RegExp(`^/${handle}/status(?:es)?/${id}(?:/.*)?$`, "i");
+      const bare = new RegExp(`^@?${handle}/status(?:es)?/${id}(?:[/?#].*)?$`, "i");
+      const names = ({ text, handleField }: { text: string; handleField: boolean }) => {
+        try {
+          const u = new URL(/^[a-z]+:\/\//i.test(text) ? text : `https://${text}`);
+          if (X_HOSTS.has(u.hostname.toLowerCase().replace(/^(?:www|mobile)\./, ""))) return path.test(u.pathname);
+        } catch {
+          // not a URL
+        }
+        return handleField && bare.test(text);
+      };
+      const linking = sample.filter(([, m]) => links.has(m) && linkTexts(links.get(m)!).some(names));
+      if (!eq(at(x, "linked_by"), linking.length)) p.push(`${what}: linked_by ${repr(at(x, "linked_by"))} != ${linking.length} saved links`);
+      if (linking.length && at(x, "first_link_at") !== linking[0][0]) p.push(`${what}: first_link_at is not its first linking launch`);
+    }
+  }
+  return p.slice(0, 50);
 }
 
 /** Every shown token's name and symbol has an is_nsfw check that came back 0. */

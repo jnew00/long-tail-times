@@ -278,23 +278,32 @@ describe("news beside a story", () => {
     expect(front).toContain(`2m after the first ${s.theme} token`);
   });
 
-  it("puts every story's headlines in one section above the further stories, the lead's first", async () => {
+  it("gives each story one clue under its headline, the rest on its page, and says when there is none", async () => {
     fresh();
     const e = JSON.parse(BODY);
-    const [lead, , s] = e.stories;
-    const item = (url: string, theme: string) => ({ title: "Outlet on " + theme, url, source: "Outlet", posted_at: lead.first_launch, before_first_seconds: 0 });
-    s.news = [item("https://news.example/b", s.theme)];
-    lead.news = [item("https://news.example/a", lead.theme)];
+    const [lead, b, c, d] = e.stories;
+    const post = { handle: "elonmusk", id: "2129719087127466121", url: "https://x.com/elonmusk/status/2129719087127466121", posted_at: "2026-12-06T23:26:13Z", linked_by: 11, first_link_at: "2026-12-06T23:29:40Z" };
+    for (const s of e.stories) s.clues = { looked_up: 35, series: [], x_posts: [] };
+    // Names reused for most of the lead lead, ahead of a post only one token checked links.
+    lead.clues.series = [{ name: "Chaotic Rocket", symbol: "CHAROC", count: Math.ceil(lead.count / 2), hours: 24 }];
+    lead.clues.x_posts = [{ ...post, linked_by: 1 }];
+    b.clues.x_posts = [post];
+    c.news = [{ title: "Outlet on " + c.theme, url: "https://news.example/c", source: "Outlet", posted_at: c.first_launch, before_first_seconds: 600 }];
     publish(JSON.stringify(e, null, 2));
     const front = (await get("/")).text;
-    expect(front.split(`<li data-rank="${s.rank}" style=`)[1].split("</li>")[0]).not.toContain("news.example");
-    const [before, after] = front.split('<section class="wires"');
-    expect(before).not.toContain("news.example");
-    const box = after.split("</section>")[0];
-    expect(after.indexOf("</section>")).toBeLessThan(after.indexOf('class="stories"'));
-    expect(box.match(/class="item"/g)).toHaveLength(2);
-    expect(box.indexOf("news.example/a")).toBeLessThan(box.indexOf("news.example/b"));
-    expect(box).toContain(`href="/edition/${e.edition_date}/story/${s.rank}">${s.rank} · <bdi>${s.theme}</bdi></a>`);
+    const clue = (rank: number) => front.split(`<li data-rank="${rank}" style=`)[1].split("</li>")[0].split('<p class="clue')[1].split("</p>")[0];
+    const leadClue = front.split('class="tally"')[1].split('<p class="clue">')[1].split("</p>")[0];
+    expect(leadClue).toContain(`of the ${lead.count} reuse one name and symbol, again and again`);
+    expect(leadClue).toContain(`href="/edition/${e.edition_date}/story/1">1 more ›</a>`);
+    expect(clue(b.rank)).toContain('11 of the 35 tokens checked link <a href="https://x.com/elonmusk/status/2129719087127466121"');
+    expect(clue(b.rank)).toContain("posted 6 Dec 23:26 UTC, 3m before the first token linking it.");
+    expect(clue(c.rank)).toContain("news.example/c");
+    expect(clue(d.rank)).toContain("None found in its tokens&#39; links or the news feed");
+    expect(front).not.toContain('class="wires"');
+    const page = (await get(`/edition/${e.edition_date}/story/1`)).text;
+    expect(page).toContain("Chaotic Rocket</bdi><span class=\"mono\"> (CHAROC)</span>: ");
+    expect(page).toContain("in 24 of the day&#39;s 24 hours");
+    expect(page).toContain("@elonmusk, ");
   });
 });
 

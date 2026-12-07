@@ -35,6 +35,24 @@ export interface Story {
   news?: News[];
   // From No. 4: the strip of token images, each an 80-pixel PNG at /img/SHA256.png.
   images?: { mint: string; sha256: string }[];
+  // R24, from schema 8: null in the regulars strip.
+  clues?: Clues | null;
+}
+
+/** A front-page story's clues (src/builder/clues.ts). */
+export interface Clues {
+  looked_up: number;
+  series: { name: string | null; symbol: string | null; count: number; hours: number }[];
+  x_posts: XPost[];
+}
+
+export interface XPost {
+  handle: string;
+  id: string;
+  url: string;
+  posted_at: string;
+  linked_by: number;
+  first_link_at: string;
 }
 
 export interface Variant {
@@ -125,6 +143,7 @@ export interface Edition {
     names?: string;
     searched?: string;
     images?: string;
+    clues?: string;
     blocklist_sha256: string;
     collection_started: string;
     first_live_poll: string | null;

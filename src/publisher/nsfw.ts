@@ -4,6 +4,7 @@ import type { Blocklist } from "../builder/blocklist.ts";
 import * as db from "../builder/db.ts";
 import { analyse, earlierDays, frontPageCandidates } from "../builder/edition.ts";
 import { get, type Api, type Options } from "../collector/feed.ts";
+import { linksOf, saveLinks } from "./clues.ts";
 
 export interface Pair {
   name: string;
@@ -49,8 +50,12 @@ export async function check(conn: Db, a: Api, pairs: Pair[], o: Options & { conc
         failed++;
         continue;
       }
-      const r = await conn.prepare("INSERT OR IGNORE INTO nsfw_checks VALUES (?,?,?,?,?)")
-        .bind(p.name, p.symbol, p.mint, flag, db.iso(o.now?.() ?? new Date())).run();
+      const at = o.now?.() ?? new Date();
+      // The same answer carries the token's links (R24), saved so they need no second call.
+      const [r] = await conn.batch([
+        conn.prepare("INSERT OR IGNORE INTO nsfw_checks VALUES (?,?,?,?,?)").bind(p.name, p.symbol, p.mint, flag, db.iso(at)),
+        saveLinks(conn, p.mint, status === 200 ? linksOf(body) : { twitter: null, websites: "[]" }, at),
+      ]);
       saved += r.meta.changes;
     }
   };
