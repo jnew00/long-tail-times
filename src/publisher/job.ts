@@ -230,30 +230,35 @@ export async function runOnce(d: Deps): Promise<string> {
     // are skipped and the clues show what was saved.
     if (now.getTime() < db.parse(db.dayBounds(day)[1]).getTime() + NEWS_GRACE_MS) {
       const until = Date.now() + CLUE_LOOKUPS_MS;
+      const stories = await clues.candidates(d.db, day, d.blocklist, keep);
+      // Each step works on what the steps before it saved; what is left waits for the next run.
+      const left: string[] = [];
       if (d.cg) {
-        const todo = await clues.unlooked(d.db, day, d.blocklist, keep);
+        const todo = await clues.unlooked(d.db, stories);
         if (todo.length) {
           const [saved, failed] = await clues.lookUp(d.db, d.cg, todo.slice(0, LINKS_PER_RUN), { ...d.fetchOptions, now: () => d.now?.() ?? new Date(), until });
           log(`${day}: links looked up for ${saved} tokens${failed ? `, ${failed} failed` : ""}`);
-          if (saved < todo.length) return `${day}: ${todo.length - saved} tokens' links left to look up next run`;
+          if (saved < todo.length) left.push(`${todo.length - saved} tokens' links`);
         }
       }
       if (d.judge) {
-        const handles = await clues.unjudged(d.db, day, d.blocklist, keep);
+        const handles = await clues.unjudged(d.db, stories);
         if (handles.length) {
           try {
             log(`${day}: ${handles.length} X accounts judged, ${await clues.judge(d.db, d.judge, handles, now)} may be named`);
           } catch (e) {
-            return `${day}: account check failed (${(e as Error).message}); next run tries again`;
+            log(`${day}: account check failed (${(e as Error).message})`);
+            left.push(`${handles.length} X accounts`);
           }
         }
-        const ids = await clues.unverified(d.db, day, d.blocklist, keep);
+        const ids = await clues.unverified(d.db, stories);
         if (ids.length) {
           const [saved, failed] = await clues.verify(d.db, ids, { fetch: d.xFetch, now: () => d.now?.() ?? new Date(), until });
           log(`${day}: authors checked for ${saved} posts${failed ? `, ${failed} failed` : ""}`);
-          if (saved < ids.length) return `${day}: ${ids.length - saved} posts' authors left to check next run`;
+          if (saved < ids.length) left.push(`${ids.length - saved} posts' authors`);
         }
       }
+      if (left.length) return `${day}: clues wait for ${left.join(", ")}; next run tries again`;
     }
 
     const [edition, analysis] = await build(d.db, day, d.blocklist, keep, now);

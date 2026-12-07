@@ -11,23 +11,27 @@ import { analyse, earlierDays, frontPageCandidates } from "../builder/edition.ts
 import { linkedHandles, lookupMints, postsToVerify } from "../builder/clues.ts";
 import { get, type Api, type Options } from "../collector/feed.ts";
 
-async function candidates(conn: Db, day: db.Day, blocklist: Blocklist, keep: number) {
+type Tokens = { tokens: { mint: string; name: string | null; symbol: string | null; launched_at: string }[] }[];
+
+/** The stories that could reach the front page, grouped once for the three steps below. */
+export async function candidates(conn: Db, day: db.Day, blocklist: Blocklist, keep: number): Promise<Tokens> {
   const a = analyse(await db.tokensForDay(conn, day), blocklist, await db.nsfwHidden(conn));
   return frontPageCandidates(a.stories, keep, blocklist, await earlierDays(conn, day));
 }
 
-/** The tokens whose links are still to be looked up, for every story that could reach the front page. */
-export async function unlooked(conn: Db, day: db.Day, blocklist: Blocklist, keep: number): Promise<string[]> {
-  const mints = [...new Set((await candidates(conn, day, blocklist, keep)).flatMap((s) => lookupMints(s.tokens)))];
+/** The tokens whose links are still to be looked up. */
+export async function unlooked(conn: Db, stories: Tokens): Promise<string[]> {
+  const mints = [...new Set(stories.flatMap((s) => lookupMints(s.tokens)))];
   const done = await db.tokenLinks(conn, mints);
   return mints.filter((m) => !done.has(m));
 }
 
 const INFO = (mint: string) => `/onchain/networks/solana/tokens/${mint}/info`;
 
-/** The links in a token info answer, as token_links stores them. */
+/** The links in a token info answer, as token_links stores them; none for a token flagged NSFW. */
 export function linksOf(body: unknown): db.TokenLinks {
-  const a = (body as { data?: { attributes?: { twitter_handle?: unknown; websites?: unknown } } })?.data?.attributes;
+  const a = (body as { data?: { attributes?: { twitter_handle?: unknown; websites?: unknown; is_nsfw?: unknown } } })?.data?.attributes;
+  if (a?.is_nsfw !== false) return { twitter: null, websites: "[]" };
   const websites = Array.isArray(a?.websites) ? a.websites.filter((w): w is string => typeof w === "string") : [];
   return { twitter: typeof a?.twitter_handle === "string" && a.twitter_handle ? a.twitter_handle : null, websites: JSON.stringify(websites) };
 }
@@ -55,17 +59,15 @@ export async function lookUp(conn: Db, a: Api, mints: string[], o: Options & { c
   return [saved, failed];
 }
 
-/** The X accounts the candidate stories' looked-up tokens link to that have not been judged. */
-export async function unjudged(conn: Db, day: db.Day, blocklist: Blocklist, keep: number): Promise<string[]> {
-  const mints = (await candidates(conn, day, blocklist, keep)).flatMap((s) => s.tokens.map((t) => t.mint));
-  const handles = linkedHandles((await db.tokenLinks(conn, mints)).values());
+/** The X accounts the looked-up tokens link to that have not been judged. */
+export async function unjudged(conn: Db, stories: Tokens): Promise<string[]> {
+  const handles = linkedHandles((await db.tokenLinks(conn, stories.flatMap((s) => lookupMints(s.tokens)))).values());
   const done = await db.xAccounts(conn, handles);
   return handles.filter((h) => !done.has(h));
 }
 
 /** The posts linked under a public account's handle whose author is still to be checked. */
-export async function unverified(conn: Db, day: db.Day, blocklist: Blocklist, keep: number): Promise<string[]> {
-  const stories = await candidates(conn, day, blocklist, keep);
+export async function unverified(conn: Db, stories: Tokens): Promise<string[]> {
   const links = await db.tokenLinks(conn, stories.flatMap((s) => lookupMints(s.tokens)));
   const accounts = await db.xAccounts(conn, linkedHandles(links.values()));
   const ids = [...new Set(stories.flatMap((s) => postsToVerify(s.tokens, links, accounts)))];
@@ -155,7 +157,8 @@ export function claudeJudge(apiKey?: string, model = JUDGE_MODEL): Judge {
       system: SYSTEM,
       messages: [{ role: "user", content: `${list}\n\nAnswer for all ${handles.length} handles, ids 1 to ${handles.length}.` }],
     });
-    if (response.stop_reason === "refusal") return { model: response.model, public: handles.map(() => false) };
+    // A refusal judges no handle: nothing is saved, and the next run asks again.
+    if (response.stop_reason === "refusal") throw new Error("account check refused");
     if (response.stop_reason === "max_tokens") throw new Error("account check ran out of tokens");
     const text = response.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
     const answers = (JSON.parse(text) as { accounts: { id: number; public: boolean }[] }).accounts;

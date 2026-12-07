@@ -130,13 +130,13 @@ function repeated(s: Story): string {
     `${k === 1 ? "one name and symbol" : `${NUMBER_WORDS[k] ?? k} names and symbols`}, again and again`;
 }
 
-/** "10 seconds before the first token linking it" */
+/** "10 seconds before the first checked token linking it" */
 function postGap(x: XPost): string {
   const s = Math.round((Date.parse(x.first_link_at) - Date.parse(x.posted_at)) / 1000);
   const a = Math.abs(s);
   const days = Math.floor(a / 86400);
   const span = a < 60 ? `${a} second${a === 1 ? "" : "s"}` : a < 2 * 86400 ? shortDuration(a) : `${n(days)} days`;
-  return `${span} ${s >= 0 ? "before" : "after"} the first token linking it`;
+  return `${span} ${s >= 0 ? "before" : "after"} the first checked token linking it`;
 }
 
 /** "11 of the 35 tokens checked link" */
@@ -373,10 +373,7 @@ export const StoryPage: FC<{ p: Published; s: Story; around?: Around; image?: st
             <h1>{s.headline}</h1>
             <Timeline
               times={s.tokens.map((t) => t.launched_at)}
-              marks={[
-                ...(s.news ?? []).map((x) => ({ at: x.posted_at, label: `${x.source ?? "news"}: ${x.title}` })),
-                ...(s.clues?.x_posts ?? []).map((x) => ({ at: x.posted_at, label: `@${x.handle} on X` })),
-              ]}
+              marks={(s.news ?? []).map((x) => ({ at: x.posted_at, label: `${x.source ?? "news"}: ${x.title}` }))}
             />
           </div>
           {onDial && (

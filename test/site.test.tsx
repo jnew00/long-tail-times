@@ -296,7 +296,7 @@ describe("news beside a story", () => {
     expect(leadClue).toContain(`of the ${lead.count} reuse one name and symbol, again and again`);
     expect(leadClue).toContain(`href="/edition/${e.edition_date}/story/1">1 more ›</a>`);
     expect(clue(b.rank)).toContain('11 of the 35 tokens checked link <a href="https://x.com/elonmusk/status/2129719087127466121"');
-    expect(clue(b.rank)).toContain("posted 6 Dec 23:26 UTC, 3m before the first token linking it.");
+    expect(clue(b.rank)).toContain("posted 6 Dec 23:26 UTC, 3m before the first checked token linking it.");
     expect(clue(c.rank)).toContain("news.example/c");
     expect(clue(d.rank)).toContain("None found in its tokens&#39; links or the news feed");
     expect(front).not.toContain('class="wires"');
