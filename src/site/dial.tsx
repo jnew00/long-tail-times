@@ -236,7 +236,7 @@ export const Dial: FC<{ stories: Story[]; hourly: number[]; href: (s: Story) => 
         </g>
         <circle class="ring" cx={CX} cy={CY} r={R_RING} />
         <g class={storiesOnly ? "rim quiet" : "rim"}>
-          {hourly.map((c, i) => <path d={rimBar(i, c, max)} class={c === max ? "peak" : undefined}><title>{`${String(i).padStart(2, "0")}:00 UTC: ${n(c)}`}</title></path>)}
+          {hourly.map((c, i) => <path d={rimBar(i, c, max)} class={c === max ? "peak" : undefined} style={`--i:${i}`}><title>{`${String(i).padStart(2, "0")}:00 UTC: ${n(c)}`}</title></path>)}
         </g>
         <circle class="bound" cx={CX} cy={CY} r={R_TICKS} />
         <g class="ticks">

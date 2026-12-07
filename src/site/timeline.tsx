@@ -88,11 +88,11 @@ export const Timeline: FC<{ times: string[]; marks?: { at: string; label: string
         {markGroups(marks, start, end).map((g) => (
           <div class="mark" style={`left:${pct(g.at)}`} title={g.title}><span>{g.label}</span></div>
         ))}
-        <div class="bars">
+        <div class="bars" style={`--n:${counts.length}`}>
           {counts.map((c, i) => (
             <div class="bin" title={`${range(i)}: ${n(c)} ${c === 1 ? "token" : "tokens"}`}>
               {i === peak && <span class="peak" style={`bottom:${(c / top) * 100}%`}>{n(c)}</span>}
-              <div class="bar" style={`height:${(c / top) * 100}%`} />
+              <div class="bar" style={`height:${(c / top) * 100}%;--i:${i}`} />
             </div>
           ))}
         </div>
