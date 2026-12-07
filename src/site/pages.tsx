@@ -133,7 +133,9 @@ function repeated(s: Story): string {
 /** "10 seconds before the first token linking it" */
 function postGap(x: XPost): string {
   const s = Math.round((Date.parse(x.first_link_at) - Date.parse(x.posted_at)) / 1000);
-  const span = Math.abs(s) < 60 ? `${Math.abs(s)} second${Math.abs(s) === 1 ? "" : "s"}` : shortDuration(Math.abs(s));
+  const a = Math.abs(s);
+  const days = Math.floor(a / 86400);
+  const span = a < 60 ? `${a} second${a === 1 ? "" : "s"}` : a < 2 * 86400 ? shortDuration(a) : `${n(days)} days`;
   return `${span} ${s >= 0 ? "before" : "after"} the first token linking it`;
 }
 
@@ -424,7 +426,8 @@ export const StoryPage: FC<{ p: Published; s: Story; around?: Around; image?: st
             <p class="fine">
               Facts about the tokens, shown beside them, not as their cause. Links are read from CoinGecko's token info for the first token
               of each of the story's 40 most common names and symbols ({n(s.clues.looked_up)} tokens checked). A post is named only when a
-              model judged its account a public figure or organisation; its time is read from the post's id.
+              model judged its account a public figure or organisation and X gives that account as its author; its time is read
+              from the post's id.
             </p>
           </section>
         )}
