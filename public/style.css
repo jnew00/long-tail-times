@@ -387,6 +387,15 @@ a.busiest:hover { background: rgb(249 209 30 / 0.12); color: var(--yellow); }
 .wire.small .source { font-size: 14px; }
 .wire.small h3 { margin-top: 3px; font: 700 16.5px/1.22 var(--serif); }
 .wire.small .gap { font: 500 13px var(--text); color: var(--steel); }
+/* The further stories' headlines, together under their columns. */
+.wires.beside { display: block; margin-top: 0; border-top-width: 1px; }
+.beside .items { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+.beside .item { padding: 0 10px 0 16px; }
+.beside .item + .item { border-left: 1px solid var(--rule-soft); padding-left: 26px; }
+.beside .about { font: 400 13px/1.3 var(--mono); }
+.beside .about::before { content: ""; display: block; width: 48px; height: 3px; margin-bottom: 6px; background: var(--c); }
+.beside .about a { color: var(--c); text-decoration: none; }
+.beside .wire.small { margin-top: 4px; }
 
 /* Further stories */
 .stories {
@@ -398,9 +407,18 @@ a.busiest:hover { background: rgb(249 209 30 / 0.12); color: var(--yellow); }
 .stories::after { content: ""; position: absolute; left: 50%; top: 14px; bottom: 10px; border-left: 1px solid var(--rule-soft); }
 .stories li { position: relative; padding: 0 4px 10px; border-top: 1px solid var(--rule-soft); }
 .stories li:first-child { border-top: 0; }
-.stories h2 { font: 600 25px/25px var(--text); letter-spacing: 0.004em; color: var(--cream); }
+/* Every row has the same parts: rank, run and up to four images on one line, the headline, then the busiest
+   hour and the names. The headline's count, theme and window stand out from the template's words. */
+.stories .top { display: flex; align-items: flex-start; gap: 12px; min-height: 30px; margin: -1px 0 0 -4px; }
+.stories .top .run { margin: 2px 0 0; }
+.stories .top .strip { display: flex; gap: 4px; margin: 4px 0 0 auto; }
+.stories .top .strip img { width: 26px; height: 26px; }
+.stories h2 { margin-top: 2px; font: 500 23px/1.13 var(--text); letter-spacing: 0.004em; color: var(--steel); }
+.stories h2 b { font-weight: 600; color: var(--cream); }
 .stories h2 a { text-decoration: none; }
-.stories .span { margin-top: 6px; font: 400 20px/1 var(--mono); color: var(--cream); }
+.stories h2 a:hover b { color: var(--yellow); }
+.stories .context { display: flex; flex-direction: column; min-height: 2lh; margin-top: 6px; }
+.stories .context .peak { order: -1; }
 
 /* A story against the day before */
 .run { margin-top: 5px; font: 500 14px/18px var(--text); color: var(--steel); }
@@ -430,18 +448,16 @@ a.busiest:hover { background: rgb(249 209 30 / 0.12); color: var(--yellow); }
 .needle circle { fill: color-mix(in srgb, var(--c) 22%, var(--vacuum)); stroke: var(--c); stroke-width: 1.5; }
 .needle line { stroke: var(--c); stroke-width: 2; stroke-linecap: round; }
 .needle .tip { fill: var(--c); stroke: none; }
-.spark { width: 60px; }
+.spark { width: 60px; background: linear-gradient(var(--rule), var(--rule)) bottom / 100% 1px no-repeat; }
 .spark rect { fill: var(--c); opacity: 0.65; }
 .spark rect.peak { opacity: 1; }
 /* A story row is one link to its page, so a tap anywhere on it opens the story. */
 /* Its key to the dial: a segment in its spray's colour on the row's rule, then its rank. */
-.stories .rank { display: flex; align-items: flex-start; gap: 7px; margin: -1px 0 0 -4px; font: 400 12px/20px var(--mono); color: var(--steel); }
+.stories .rank { display: flex; align-items: flex-start; gap: 7px; font: 400 12px/20px var(--mono); color: var(--steel); }
 .stories .rank::before { content: ""; width: 48px; height: 3px; background: var(--c); }
 .stories h2 a::after { content: ""; position: absolute; inset: 0; }
 .stories .rank::before { transform-origin: top; transition: scale 0.2s cubic-bezier(0.16, 1, 0.3, 1); }
 .stories li:is(:hover, :focus-within) .rank::before { scale: 1 2; }
-/* The outlet's headline leaves the paper, so its block is kept out of the row's link. */
-.stories .wire { position: relative; z-index: 1; }
 .tally .context { margin-top: 8px; }
 
 /* Searched and launched */
@@ -660,7 +676,7 @@ html { overflow-x: clip; }
   .dateline { height: auto; min-height: 34px; flex-wrap: wrap; row-gap: 2px; padding: 6px 0; }
   .hours { grid-template-columns: repeat(8, 1fr); margin-top: 12px; }
   .wires { grid-template-columns: 1fr; }
-  .wires .wire + .wire { border-left: 0; border-top: 1px solid var(--rule-soft); padding: 12px 12px 0 16px; margin-top: 12px; }
+  .wires .wire + .wire, .beside .item + .item { border-left: 0; border-top: 1px solid var(--rule-soft); padding: 12px 12px 0 16px; margin-top: 12px; }
   .wire h3 { max-width: 34em; }
   .stories { grid-template-columns: 1fr; }
   .stories::after { display: none; }
@@ -701,6 +717,8 @@ html { overflow-x: clip; }
   .wires, .stories, .tallies, .footer { margin-left: -4px; margin-right: -4px; }
   .wire { padding: 0 4px; }
   .wires .wire + .wire { padding: 12px 4px 0; }
+  .beside .item { padding: 0 4px; }
+  .beside .item + .item { padding: 12px 4px 0; }
   .stories { padding: 6px 4px 8px; }
   .stories h2 { font-size: 21px; line-height: 1.12; }
   .regulars, .followup { margin-left: -4px; margin-right: -4px; padding-left: 8px; padding-right: 8px; }

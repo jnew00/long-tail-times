@@ -53,7 +53,8 @@ describe("front page", () => {
     expect(text).toContain("The Long Tail Times");
     expect(text).toContain("No. 2");
     expect(text).toContain("Friday 4 December 2026");
-    for (const s of edition.stories) expect(text).toContain(s.headline);
+    const plain = text.replace(/<[^>]+>/g, "");
+    for (const s of edition.stories) expect(plain).toContain(s.headline);
     expect(text).toContain(`>${edition.numbers.tokens_seen.toLocaleString("en-US")}<`);
   });
 });
@@ -276,6 +277,21 @@ describe("news beside a story", () => {
     expect(front).toContain('href="https://news.example/a"');
     expect(front).toContain(`2m after the first ${s.theme} token`);
   });
+
+  it("puts the further stories' headlines in one box under their columns, not in the rows", async () => {
+    fresh();
+    const e = JSON.parse(BODY);
+    const s = e.stories[2];
+    s.news = [{ title: "Outlet on " + s.theme, url: "https://news.example/b", source: "Outlet",
+      posted_at: s.first_launch, before_first_seconds: 0 }];
+    publish(JSON.stringify(e, null, 2));
+    const front = (await get("/")).text;
+    expect(front.split(`<li data-rank="${s.rank}" style=`)[1].split("</li>")[0]).not.toContain("news.example");
+    const box = front.split('<section class="wires beside"')[1].split("</section>")[0];
+    expect(box).toContain(`href="/edition/${e.edition_date}/story/${s.rank}">${s.rank} · <bdi>${s.theme}</bdi></a>`);
+    expect(box).toContain('href="https://news.example/b"');
+    expect(box.match(/class="item"/g)).toHaveLength(1);
+  });
 });
 
 describe("image strip", () => {
@@ -398,17 +414,19 @@ describe("verify button", () => {
 });
 
 describe("dial key", () => {
-  it("gives each story row its spray's colour and direction, so it matches without hovering", async () => {
+  it("gives the lead its spray's colour and direction, and each further row its spray's colour", async () => {
     const { aims } = await import("../src/site/dial.tsx");
     const front = (await get("/")).text;
     const dirs = aims(edition.stories).map((a) => a.centre);
-    for (const s of edition.stories) {
-      const color = front.match(new RegExp(`<g class="tracks" data-rank="${s.rank}" stroke="([^"]+)"`))![1];
-      const row = s.rank === 1 ? front.split('class="tally"')[1] : front.split(`data-rank="${s.rank}" style=`)[1];
-      const [, c, x, y] = row.match(/<svg class="needle"[^>]*style="--c:([^"]+)"><circle[^>]*><\/circle><line x1="10" y1="10" x2="([\d.-]+)" y2="([\d.-]+)"/)!;
-      expect(c, `story ${s.rank}`).toBe(color);
-      const deg = (Math.atan2(Number(x) - 10, 10 - Number(y)) * 180) / Math.PI;
-      expect(Math.abs((((deg - dirs[s.rank - 1]) % 360) + 540) % 360 - 180), `story ${s.rank}`).toBeLessThan(2);
+    const color = (rank: number) => front.match(new RegExp(`<g class="tracks" data-rank="${rank}" stroke="([^"]+)"`))![1];
+    const lead = front.split('class="tally"')[1].split('class="key"')[0];
+    const [, c, x, y] = lead.match(/<svg class="needle"[^>]*style="--c:([^"]+)"><circle[^>]*><\/circle><line x1="10" y1="10" x2="([\d.-]+)" y2="([\d.-]+)"/)!;
+    expect(c).toBe(color(1));
+    const deg = (Math.atan2(Number(x) - 10, 10 - Number(y)) * 180) / Math.PI;
+    expect(Math.abs((((deg - dirs[0]) % 360) + 540) % 360 - 180)).toBeLessThan(2);
+    for (const s of edition.stories.slice(1)) {
+      expect(front, `story ${s.rank}`).toContain(`<li data-rank="${s.rank}" style="--c:${color(s.rank)}">`);
+      expect(front.split(`<li data-rank="${s.rank}" style=`)[1].split("</li>")[0]).not.toContain('class="needle"');
     }
   });
 });

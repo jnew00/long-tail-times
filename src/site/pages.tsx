@@ -74,9 +74,9 @@ const Spark: FC<{ s: Story; color: string }> = ({ s, color }) => {
   );
 };
 
-/** A front-page story's key to the dial, its most common names and its busiest hour, the
- * figures its page gives. deg: where its spray points on the dial. */
-const Context: FC<{ s: Story; deg: number }> = ({ s, deg }) => {
+/** A front-page story's most common names and its busiest hour, the figures its page gives.
+ * deg: where its spray points on the dial, for the lead's needle. */
+const Context: FC<{ s: Story; deg?: number }> = ({ s, deg }) => {
   const names = frontNames(s);
   const peak = storyPeak(s);
   const color = storyColor(s.rank);
@@ -86,7 +86,7 @@ const Context: FC<{ s: Story; deg: number }> = ({ s, deg }) => {
         <span class="names">{names.map((v, i) => <><span class="n"><bdi>{v.example}</bdi> <span class="c">{n(v.count)}</span>{i < names.length - 1 && "\u00a0·"}</span>{" "}</>)}</span>
       )}
       <span class="peak">
-        <span class="glyphs"><Needle color={color} deg={deg} /><Spark s={s} color={color} /></span>
+        <span class="glyphs">{deg !== undefined && <Needle color={color} deg={deg} />}<Spark s={s} color={color} /></span>
         <span class="says">{n(peak.tokens)} in its busiest hour, <span class="t">{hh(peak.hour)}–{hh(peak.hour + 1)} UTC</span></span>
       </span>
     </p>
@@ -94,12 +94,12 @@ const Context: FC<{ s: Story; deg: number }> = ({ s, deg }) => {
 };
 
 /** A front-page story's first token images, in launch order, each named for its token. */
-const Strip: FC<{ s: Story }> = ({ s }) => {
+const Strip: FC<{ s: Story; max?: number }> = ({ s, max }) => {
   if (!s.images?.length) return null;
   const names = new Map(s.tokens.map((t) => [t.mint, t.name ?? t.symbol ?? ""]));
   return (
     <ul class="strip" aria-label={`Images of the first ${s.theme} tokens`}>
-      {s.images.map((im) => {
+      {s.images.slice(0, max).map((im) => {
         const name = names.get(im.mint) ?? "";
         return <li><img src={`/img/${im.sha256}.png`} width="40" height="40" alt={name} title={name} loading="lazy" decoding="async" /></li>;
       })}
@@ -128,8 +128,13 @@ const Wire: FC<{ x: News; theme: string; small?: boolean }> = ({ x, theme, small
   </article>
 );
 
-/** Stories that launched within a few hours show their times. */
-const BRIEF_MINUTES = 6 * 60;
+/** A story's headline with its count, theme and window set apart from the template's words.
+ * The text is the headline unchanged; one that does not follow the template prints plain. */
+const Parts: FC<{ s: Story }> = ({ s }) => {
+  const m = s.headline.match(/^([\d,]+)( tokens named for )(.+)( launched(?:, half within | in ))(.+)(\.)$/);
+  if (!m || m[3] !== s.theme) return <>{s.headline}</>;
+  return <><b>{m[1]}</b>{m[2]}<b>{m[3]}</b>{m[4]}<b>{m[5]}</b>{m[6]}</>;
+};
 
 export const Front: FC<{ p: Published; around?: Around; image?: string }> = ({ p, around, image }) => {
   const e = p.edition;
@@ -206,18 +211,26 @@ export const Front: FC<{ p: Published; around?: Around; image?: string }> = ({ p
               <ol start={col[0].rank}>
                 {col.map((s) => (
                   <li data-rank={s.rank} style={`--c:${storyColor(s.rank)}`}>
-                    <span class="rank" aria-hidden="true">{s.rank}</span>
-                    <h2><a href={storyHref(p, s)}>{s.headline}</a></h2>
-                    <Run s={s} e={e} />
-                    <Context s={s} deg={dirs[s.rank - 1]} />
-                    <Strip s={s} />
-                    {s.news?.[0]
-                      ? <Wire x={s.news[0]} theme={s.theme} small />
-                      : s.window_minutes < BRIEF_MINUTES && <p class="span">{hm(s.first_launch)}–{hm(s.last_launch)} UTC</p>}
+                    <div class="top"><span class="rank" aria-hidden="true">{s.rank}</span><Run s={s} e={e} /><Strip s={s} max={4} /></div>
+                    <h2><a href={storyHref(p, s)}><Parts s={s} /></a></h2>
+                    <Context s={s} />
                   </li>
                 ))}
               </ol>
             ))}
+          </section>
+        )}
+        {rest.some((s) => s.news?.length) && (
+          <section class="wires beside" aria-labelledby="beside-h">
+            <h2 id="beside-h">In the news <span>headlines naming these stories, in the outlets' own words, from CoinGecko's news feed</span></h2>
+            <div class="items">
+              {rest.filter((s) => s.news?.length).map((s) => (
+                <div class="item" style={`--c:${storyColor(s.rank)}`}>
+                  <p class="about"><a href={storyHref(p, s)}>{s.rank} · <bdi>{s.theme}</bdi></a></p>
+                  <Wire x={s.news![0]} theme={s.theme} small />
+                </div>
+              ))}
+            </div>
           </section>
         )}
         {e.regulars && e.regulars.length > 0 && (
