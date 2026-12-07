@@ -278,19 +278,23 @@ describe("news beside a story", () => {
     expect(front).toContain(`2m after the first ${s.theme} token`);
   });
 
-  it("puts the further stories' headlines in one box under their columns, not in the rows", async () => {
+  it("puts every story's headlines in one section above the further stories, the lead's first", async () => {
     fresh();
     const e = JSON.parse(BODY);
-    const s = e.stories[2];
-    s.news = [{ title: "Outlet on " + s.theme, url: "https://news.example/b", source: "Outlet",
-      posted_at: s.first_launch, before_first_seconds: 0 }];
+    const [lead, , s] = e.stories;
+    const item = (url: string, theme: string) => ({ title: "Outlet on " + theme, url, source: "Outlet", posted_at: lead.first_launch, before_first_seconds: 0 });
+    s.news = [item("https://news.example/b", s.theme)];
+    lead.news = [item("https://news.example/a", lead.theme)];
     publish(JSON.stringify(e, null, 2));
     const front = (await get("/")).text;
     expect(front.split(`<li data-rank="${s.rank}" style=`)[1].split("</li>")[0]).not.toContain("news.example");
-    const box = front.split('<section class="wires beside"')[1].split("</section>")[0];
+    const [before, after] = front.split('<section class="wires"');
+    expect(before).not.toContain("news.example");
+    const box = after.split("</section>")[0];
+    expect(after.indexOf("</section>")).toBeLessThan(after.indexOf('class="stories"'));
+    expect(box.match(/class="item"/g)).toHaveLength(2);
+    expect(box.indexOf("news.example/a")).toBeLessThan(box.indexOf("news.example/b"));
     expect(box).toContain(`href="/edition/${e.edition_date}/story/${s.rank}">${s.rank} · <bdi>${s.theme}</bdi></a>`);
-    expect(box).toContain('href="https://news.example/b"');
-    expect(box.match(/class="item"/g)).toHaveLength(1);
   });
 });
 

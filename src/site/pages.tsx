@@ -120,11 +120,11 @@ const Out: FC = () => (
 );
 
 /** A saved headline in the outlet's own words, credited, with its time beside the tokens'. */
-const Wire: FC<{ x: News; theme: string; small?: boolean }> = ({ x, theme, small }) => (
-  <article class={small ? "wire small" : "wire"}>
-    <p class="source">{x.source ?? "News"} · {dayMon(x.posted_at.slice(0, 10))} {hm(x.posted_at)} UTC{small && <span class="gap"><span class="sep"> · </span>{gap(x, theme)}</span>}</p>
+const Wire: FC<{ x: News; theme: string }> = ({ x, theme }) => (
+  <article class="wire">
+    <p class="source">{x.source ?? "News"} · {dayMon(x.posted_at.slice(0, 10))} {hm(x.posted_at)} UTC</p>
     <h3><a href={x.url} rel="nofollow noopener">{x.title}<Out /></a></h3>
-    {!small && <p class="gap">{gap(x, theme)}</p>}
+    <p class="gap">{gap(x, theme)}</p>
   </article>
 );
 
@@ -149,6 +149,11 @@ export const Front: FC<{ p: Published; around?: Around; image?: string }> = ({ p
   const moved = Math.max(0, ...e.stories.map((s, i) => Math.abs(dirs[i] - (storyPeak(s).hour + 0.5) * 15))) * 4;
   const f = e.followup;
   const half = Math.ceil(rest.length / 2);
+  // Headlines for every story in one place: the lead's first three, then one for each further story that has any.
+  const wires = [
+    ...(lead?.news ?? []).slice(0, 3).map((x) => ({ s: lead, x })),
+    ...rest.filter((s) => s.news?.length).map((s) => ({ s, x: s.news![0] })),
+  ];
   const sr = e.searched;
   const rimNote = hourly ? "the red rim, all launches per hour" : `the red rim, tokens in these ${e.stories.length} stories per hour`;
   const dialLabel = `The day's stories as sprays of tracks from the centre, 00:00 at the top, each aimed at the story's busiest hour, wider and denser for more tokens, one track per ${perTrack} tokens; ${rimNote}.`;
@@ -199,10 +204,17 @@ export const Front: FC<{ p: Published; around?: Around; image?: string }> = ({ p
             ))}
           </ol>
         )}
-        {lead?.news && lead.news.length > 0 && (
+        {wires.length > 0 && (
           <section class="wires" aria-labelledby="wires-h">
-            <h2 id="wires-h">Headlines naming {lead.theme} <span>outlets' own words, from CoinGecko's news feed</span></h2>
-            {lead.news.slice(0, 3).map((x) => <Wire x={x} theme={lead.theme} />)}
+            <h2 id="wires-h">In the news <span>headlines naming these stories, in the outlets' own words, from CoinGecko's news feed</span></h2>
+            <div class="items">
+              {wires.map(({ s, x }, i) => (
+                <div class={i > 0 && wires[i - 1].s === s ? "item more" : "item"} style={`--c:${storyColor(s.rank)}`}>
+                  <p class="about"><a href={storyHref(p, s)}>{s.rank} · <bdi>{s.theme}</bdi></a></p>
+                  <Wire x={x} theme={s.theme} />
+                </div>
+              ))}
+            </div>
           </section>
         )}
         {rest.length > 0 && (
@@ -218,19 +230,6 @@ export const Front: FC<{ p: Published; around?: Around; image?: string }> = ({ p
                 ))}
               </ol>
             ))}
-          </section>
-        )}
-        {rest.some((s) => s.news?.length) && (
-          <section class="wires beside" aria-labelledby="beside-h">
-            <h2 id="beside-h">In the news <span>headlines naming these stories, in the outlets' own words, from CoinGecko's news feed</span></h2>
-            <div class="items">
-              {rest.filter((s) => s.news?.length).map((s) => (
-                <div class="item" style={`--c:${storyColor(s.rank)}`}>
-                  <p class="about"><a href={storyHref(p, s)}>{s.rank} · <bdi>{s.theme}</bdi></a></p>
-                  <Wire x={s.news![0]} theme={s.theme} small />
-                </div>
-              ))}
-            </div>
           </section>
         )}
         {e.regulars && e.regulars.length > 0 && (
