@@ -25,6 +25,7 @@ const IMAGE_GROUPS_PER_RUN = 24; // image checks per run, one Claude request eac
 const WORD_DAYS_PER_RUN = 3;
 const LINKS_PER_RUN = 400; // token info calls for clues per run
 const CLUE_LOOKUPS_MS = 4 * 60_000; // no clue lookup starts later than this into a run
+const SEARCH_MS = 4 * 60_000; // no story search starts later than this into a run
 
 /** Where edition bodies go: R2Bucket satisfies this. */
 export interface Store {
@@ -40,6 +41,7 @@ export interface Deps {
   ask: Ask | null; // the news choice; null publishes without news
   images?: { store: ImageStore; see: See; thumb: Thumb; fetch?: typeof fetch } | null; // the image strips; null publishes without them
   judge?: clues.Judge | null; // which X accounts may be named; null names none
+  find?: clues.Find | null; // a web search for what each story is named for; null searches none
   xFetch?: typeof fetch; // X's oEmbed endpoint, for post authors
   solana: { rpc: Rpc; signer: Signer; sleep?: (ms: number) => Promise<void> } | null; // null leaves editions unanchored
   dryRun: boolean; // do everything but write the edition and its memo
@@ -164,6 +166,28 @@ export async function runOnce(d: Deps): Promise<string> {
       if (saved === 0) return `${day}: is_nsfw checks are failing; next run tries again`;
     }
 
+    // R24: a web search for what each story that could lead a row is named for, before the news
+    // choice, since a sensitive story is dropped and the next one moves up; past the grace
+    // period it is skipped.
+    if (d.find && now.getTime() < db.parse(db.dayBounds(day)[1]).getTime() + NEWS_GRACE_MS) {
+      const todo = await clues.unsearched(d.db, day, await clues.candidates(d.db, day, d.blocklist, keep));
+      // The links its tokens give are leads for the search: look them up first.
+      if (todo.length && d.cg) {
+        const need = await clues.unlooked(d.db, todo);
+        if (need.length) {
+          const [saved, failed] = await clues.lookUp(d.db, d.cg, need.slice(0, LINKS_PER_RUN), { ...d.fetchOptions, now: () => d.now?.() ?? new Date(), until: Date.now() + SEARCH_MS });
+          log(`${day}: links looked up for ${saved} tokens${failed ? `, ${failed} failed` : ""}`);
+          if (saved < need.length) return `${day}: ${need.length - saved} tokens' links left to look up before the story searches`;
+        }
+      }
+      if (todo.length) {
+        const [saved, failed, dropped] = await clues.search(d.db, d.find, day, todo, () => d.now?.() ?? new Date(), Date.now() + SEARCH_MS);
+        log(`${day}: searched ${saved} stories${dropped ? `, ${dropped} found sensitive` : ""}${failed ? `, ${failed} failed` : ""}`);
+        // A dropped story moves another up, whose names may still need is_nsfw: the next run checks them.
+        if (saved < todo.length || dropped) return `${day}: story searches continue next run`;
+      }
+    }
+
     // The news choice, once per day; past the grace period a failing model is skipped.
     const pick = await db.newsPick(d.db, day);
     if (!pick || pick.stories_kept !== keep) {
@@ -242,20 +266,22 @@ export async function runOnce(d: Deps): Promise<string> {
         }
       }
       if (d.judge) {
-        const handles = await clues.unjudged(d.db, stories);
-        if (handles.length) {
-          try {
-            log(`${day}: ${handles.length} X accounts judged, ${await clues.judge(d.db, d.judge, handles, now)} may be named`);
-          } catch (e) {
-            log(`${day}: account check failed (${(e as Error).message})`);
-            left.push(`${handles.length} X accounts`);
-          }
-        }
+        // Authors first: the judge sees each account's display name, and only an account X gives
+        // as the author of a post linked under its own handle can be named.
         const ids = await clues.unverified(d.db, stories);
         if (ids.length) {
           const [saved, failed] = await clues.verify(d.db, ids, { fetch: d.xFetch, now: () => d.now?.() ?? new Date(), until });
           log(`${day}: authors checked for ${saved} posts${failed ? `, ${failed} failed` : ""}`);
           if (saved < ids.length) left.push(`${ids.length - saved} posts' authors`);
+        }
+        const accounts = await clues.unjudged(d.db, stories);
+        if (accounts.length) {
+          try {
+            log(`${day}: ${accounts.length} X accounts judged, ${await clues.judge(d.db, d.judge, accounts, now)} may be named`);
+          } catch (e) {
+            log(`${day}: account check failed (${(e as Error).message})`);
+            left.push(`${accounts.length} X accounts`);
+          }
         }
       }
       if (left.length) return `${day}: clues wait for ${left.join(", ")}; next run tries again`;

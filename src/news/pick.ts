@@ -37,7 +37,7 @@ export async function storiesForPick(conn: Db, day: db.Day, blocklist: Blocklist
   const a = analyse(await db.tokensForDay(conn, day), blocklist, await db.nsfwHidden(conn));
   const news = await db.newsForDay(conn, day);
   let id = 0;
-  return frontPageCandidates(a.stories, keep, blocklist, await earlierDays(conn, day)).map((s, i) => ({
+  return frontPageCandidates(a.stories, keep, blocklist, await earlierDays(conn, day), await db.droppedStories(conn, day)).map((s, i) => ({
     rank: i + 1,
     root_key: s.root_key,
     theme: s.theme!,

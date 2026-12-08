@@ -434,6 +434,66 @@ export async function xPosts(db: Db, ids: string[]): Promise<Map<string, string 
   return out;
 }
 
+/** id -> its author's display name on X (null when X gave none), for the posts checked. */
+export async function xPostNames(db: Db, ids: string[]): Promise<Map<string, string | null>> {
+  const out = new Map<string, string | null>();
+  for (let i = 0; i < ids.length; i += CHUNK) {
+    const chunk = ids.slice(i, i + CHUNK);
+    const rows = await all<{ id: string; name: string | null }>(db,
+      `SELECT id, name FROM x_posts WHERE id IN (${marks(chunk.length)})`, ...chunk);
+    for (const r of rows) out.set(r.id, r.name);
+  }
+  return out;
+}
+
+/** A web search for what a story's names refer to (see migrations/0017_story_checks.sql). */
+export interface StoryCheck {
+  story_id: string;
+  theme: string;
+  url: string | null;
+  title: string | null;
+  source: string | null;
+  published: string | null;
+  sensitive: number;
+}
+
+/** story key -> its web search, for the covered day's stories searched. */
+export async function storyChecks(db: Db, day: Day): Promise<Map<string, StoryCheck>> {
+  const rows = await all<StoryCheck & { story_key: string }>(db,
+    "SELECT story_key, story_id, theme, url, title, source, published, sensitive FROM story_checks WHERE covers = ?", day);
+  return new Map(rows.map(({ story_key, ...c }) => [story_key, c]));
+}
+
+export const DROPPED_DAYS = 7; // a story found sensitive stays off the front page this many days after
+
+/** The ids (storyId) of stories kept off the front page as sensitive: found so on the covered day
+ * or the DROPPED_DAYS before it. */
+export async function droppedStories(db: Db, day: Day): Promise<Set<string>> {
+  const rows = await all<{ story_id: string }>(db,
+    `SELECT DISTINCT story_id FROM story_checks WHERE sensitive = 1 AND covers BETWEEN date(?, '-${DROPPED_DAYS} days') AND ?`, day, day);
+  return new Set(rows.map((r) => r.story_id));
+}
+
+/** lowercase handle -> the display names it was judged with, for the X accounts judged. */
+export async function xAccountNames(db: Db, handles: string[]): Promise<Map<string, string[]>> {
+  const out = new Map<string, string[]>();
+  for (let i = 0; i < handles.length; i += CHUNK) {
+    const chunk = handles.slice(i, i + CHUNK);
+    const rows = await all<{ handle: string; names: string | null }>(db,
+      `SELECT handle, names FROM x_accounts WHERE handle IN (${marks(chunk.length)})`, ...chunk);
+    for (const r of rows) {
+      let names: unknown = [];
+      try {
+        names = JSON.parse(r.names ?? "[]");
+      } catch {
+        // judged before names were kept
+      }
+      out.set(r.handle, Array.isArray(names) ? names.filter((n): n is string => typeof n === "string") : []);
+    }
+  }
+  return out;
+}
+
 /** Each exact name and symbol among the mints: its count, the UTC hours it launched in, and its
  * first token as "launch time mint", counted in SQL. */
 export async function pairCounts(db: Db, mints: string[]): Promise<{ name: string | null; symbol: string | null; count: number; hours: number; first: string }[]> {

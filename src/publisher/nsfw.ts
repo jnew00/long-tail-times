@@ -18,7 +18,7 @@ export async function unchecked(conn: Db, day: db.Day, blocklist: Blocklist, kee
   const a = analyse(await db.tokensForDay(conn, day), blocklist, await db.nsfwHidden(conn));
   const pairs = new Map<string, Pair>();
   // The front-page candidates' tokens, and those behind the most-copied name the numbers box prints.
-  for (const s of [...frontPageCandidates(a.stories, keep, blocklist, await earlierDays(conn, day)), { tokens: a.mostCopied }]) {
+  for (const s of [...frontPageCandidates(a.stories, keep, blocklist, await earlierDays(conn, day), await db.droppedStories(conn, day)), { tokens: a.mostCopied }]) {
     for (const t of s.tokens) {
       const k = db.pairKey(t.name, t.symbol);
       if (!pairs.has(k)) pairs.set(k, { name: t.name ?? "", symbol: t.symbol ?? "", mint: t.mint });

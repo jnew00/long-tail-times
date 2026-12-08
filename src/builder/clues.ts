@@ -1,10 +1,12 @@
-/** R24 clues: facts about a front-page story's tokens that a reader can follow up, from the
- * database alone, beside its news (src/news):
- * - series: one exact name and symbol launched SERIES_MIN or more times;
+/** R24 clues: what a reader can follow up about a front-page story's names, from the database
+ * alone, beside its news (src/news):
+ * - web: the page a web search returned for what the names refer to (story_checks);
  * - posts on X: posts its tokens link to in their CoinGecko token info (token_links), by an
  *   account judged a public figure or organisation (x_accounts) that X gives as its author
- *   (x_posts). A post's time is read from its id, which X builds from the time it was posted. */
+ *   (x_posts). A post's time is read from its id, which X builds from the time it was posted;
+ * - series: one exact name and symbol launched SERIES_MIN or more times. */
 import { deathWords, type Blocklist } from "./blocklist.ts";
+import { printable } from "../news/match.ts";
 import * as db from "./db.ts";
 
 export const SERIES_MIN = 10; // launches of one exact name and symbol that make a series
@@ -13,12 +15,14 @@ export const X_POSTS_SHOWN = 3;
 export const LOOKUPS_PER_STORY = 40; // the story's most common name and symbol pairs looked up
 
 export const CLUES_RULE =
-  `a front-page story's clues are the exact names and symbols launched ${SERIES_MIN} or more times, and the posts on X ` +
-  "its tokens link to in CoinGecko's token info, read for the first token of each of its " +
-  `${LOOKUPS_PER_STORY} most common names and symbols. A post is shown only when a model has judged its account a ` +
-  "public figure or organisation and X's oEmbed endpoint gives that account as its author; its time is read from " +
-  "the post's id. Clues are facts about the tokens, " +
-  "not claims about why they were launched";
+  "a front-page story's clues are the page a web search by a model returned for what its names refer to, shown " +
+  "with the page's own title and the date the search engine gives for it; the posts on X its tokens link to in " +
+  "CoinGecko's token info, read for the first token of each of its " +
+  `${LOOKUPS_PER_STORY} most common names and symbols; and the exact names and symbols launched ${SERIES_MIN} or more times. ` +
+  "A post is shown only when a model has judged its account a public figure or organisation and X's oEmbed " +
+  "endpoint gives that account as its author; its time is read from the post's id. A story whose page or names the " +
+  "model finds concern violence, abuse, a minor, sexual content, a slur or a private person's death is left off the " +
+  "front page. Clues are shown beside the tokens, not as claims about why they were launched";
 
 export interface Series {
   name: string | null;
@@ -29,6 +33,7 @@ export interface Series {
 
 export interface XPost {
   handle: string; // as the first token linking it gave it
+  name: string | null; // the account's display name on X, as oEmbed gave it
   id: string;
   url: string;
   posted_at: string;
@@ -36,11 +41,32 @@ export interface XPost {
   first_link_at: string; // launch time of the first of them
 }
 
+export interface WebPage {
+  title: string; // the page's own title, as the search engine gave it
+  url: string;
+  source: string; // the page's host
+  published: string | null; // YYYY-MM-DD, as the search engine gave it
+}
+
 export interface StoryClues {
   looked_up: number; // the story's tokens whose links were looked up
+  web: WebPage | null;
   series: Series[];
   x_posts: XPost[];
 }
+
+/** The page a story's web search returned, when it may be shown. */
+export function webPage(check: db.StoryCheck | undefined, blocklist: Blocklist): WebPage | null {
+  if (!check || check.sensitive || !check.url || !check.title || !check.source) return null;
+  // As for a news headline: an http(s) link, a named source, no price, and the blocklist passed.
+  if (!printable({ url: check.url, title: check.title, source_name: check.source }, blocklist)) return null;
+  if (blocklist.hit(check.title) !== null || blocklist.hit(check.source) !== null) return null;
+  return { title: check.title, url: check.url, source: check.source, published: check.published };
+}
+
+/** A display name, when the blocklist passes it. */
+export const shownName = (name: string | null | undefined, blocklist: Blocklist): string | null =>
+  name && blocklist.hit(name) === null ? name : null;
 
 const X_EPOCH = 1288834974657n; // X's ids count milliseconds from 4 Nov 2010 01:42:54.657 UTC
 // X and the mirrors people paste its posts from.
@@ -131,7 +157,7 @@ export function postsToVerify(tokens: Token[], links: Map<string, db.TokenLinks>
  * dayEnd is the end of the covered day. */
 export function storyClues(
   tokens: Token[], links: Map<string, db.TokenLinks>, publicHandles: Map<string, number>, authors: Map<string, string | null>,
-  blocklist: Blocklist, dayEnd: string,
+  blocklist: Blocklist, dayEnd: string, names: Map<string, string | null> = new Map(), check?: db.StoryCheck,
 ): StoryClues {
   const death = deathWords(blocklist);
   const all = pairs(tokens);
@@ -166,8 +192,8 @@ export function storyClues(
     .filter(({ x }) => !shown.has(x.id) && shown.add(x.id))
     .slice(0, X_POSTS_SHOWN)
     .map(({ x, posted }) => ({
-      handle: x.handle, id: x.id, url: `https://x.com/${x.handle}/status/${x.id}`, posted_at: posted!, linked_by: x.linked,
-      first_link_at: x.first.launched_at,
+      handle: x.handle, name: shownName(names.get(x.id), blocklist), id: x.id, url: `https://x.com/${x.handle}/status/${x.id}`,
+      posted_at: posted!, linked_by: x.linked, first_link_at: x.first.launched_at,
     }));
-  return { looked_up: lookedUp, series, x_posts };
+  return { looked_up: lookedUp, web: webPage(check, blocklist), series, x_posts };
 }

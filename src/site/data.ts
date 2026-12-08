@@ -42,12 +42,15 @@ export interface Story {
 /** A front-page story's clues (src/builder/clues.ts). */
 export interface Clues {
   looked_up: number;
+  // From schema 9: the page a web search returned for what the names refer to.
+  web?: { title: string; url: string; source: string; published: string | null } | null;
   series: { name: string | null; symbol: string | null; count: number; hours: number }[];
   x_posts: XPost[];
 }
 
 export interface XPost {
   handle: string;
+  name?: string | null; // from schema 9
   id: string;
   url: string;
   posted_at: string;

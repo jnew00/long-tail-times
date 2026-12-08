@@ -299,15 +299,18 @@ export const DEATH_RULE =
 /** The front page: the top stories whose name prints as a theme, split into the list and the
  * regulars ranked among them (see COMPARE_RULE). A story whose name has a death word appears
  * only when its first chosen headline, the one every story row prints, reports a death; so
- * never in the regulars strip, which prints no headlines. */
+ * never in the regulars strip, which prints no headlines. dropped: the ids of stories a web
+ * search found sensitive (db.droppedStories), never shown. */
 export function frontPage<T extends { theme: string | null; root_key: string; word: string | null }>(
-  stories: T[], keep: number, blocklist: Blocklist, links: Map<string, db.NewsRow[]>, earlier: Earlier[] = [],
+  stories: T[], keep: number, blocklist: Blocklist, links: Map<string, db.NewsRow[]>, earlier: Earlier[],
+  dropped: Set<string>,
 ): { front: T[]; regulars: T[] } {
   const death = deathWords(blocklist);
   const front: T[] = [];
   const regulars: T[] = [];
   for (const s of stories) {
     if (front.length >= keep) break;
+    if (dropped.has(storyId(s))) continue;
     if (!s.theme || !(death.hit(s.theme) === null || reportsDeath((links.get(s.root_key) ?? []).slice(0, 1), blocklist))) continue;
     if (daysRunning(storyId(s), earlier) < REGULAR_DAYS) front.push(s);
     else if (regulars.length < REGULARS_SHOWN && death.hit(s.theme) === null) regulars.push(s);
@@ -328,7 +331,7 @@ export function checkKeep(keep: number): number {
  * that keep of them have no death word and are not regulars, so whatever the news choice,
  * every story shown was offered. */
 export function frontPageCandidates<T extends { theme: string | null; root_key: string; word: string | null }>(
-  stories: T[], keep: number, blocklist: Blocklist, earlier: Earlier[] = [],
+  stories: T[], keep: number, blocklist: Blocklist, earlier: Earlier[], dropped: Set<string>,
 ): T[] {
   const death = deathWords(blocklist);
   const out: T[] = [];
@@ -336,7 +339,7 @@ export function frontPageCandidates<T extends { theme: string | null; root_key: 
   let regulars = 0;
   for (const s of stories) {
     if (plain >= keep) break;
-    if (!s.theme) continue;
+    if (!s.theme || dropped.has(storyId(s))) continue;
     const sure = death.hit(s.theme) === null;
     if (daysRunning(storyId(s), earlier) < REGULAR_DAYS) {
       out.push(s);
@@ -459,15 +462,16 @@ function shape(
   day: Day, now: Date, rows: TokenRow[], a: Analysis, hour: [string, number], hourly: number[], keep: number,
   blocklist: Blocklist, coverage: [string | null, string | null], dex: Record<string, number>, coinIds: number,
   news: NewsChoice, earlier: Earlier[], followup: Followup | null, trendingRows: db.TrendingRow[],
-  pictures: Map<string, StoryImage[]>, clues: Map<string, StoryClues>,
+  pictures: Map<string, StoryImage[]>, clues: Map<string, StoryClues>, dropped: Set<string>,
 ) {
   const [earliest, firstLive] = coverage;
   const start = db.dayStart(day);
-  const { front, regulars } = frontPage(a.stories, keep, blocklist, news.links, earlier);
+  const { front, regulars } = frontPage(a.stories, keep, blocklist, news.links, earlier, dropped);
+  const droppedMints = new Set(a.stories.filter((s) => dropped.has(storyId(s))).flatMap((s) => s.tokens.map((t) => t.mint)));
   const stories = front.map((s, i) => storyJson(s, i + 1, blocklist, news.links.get(s.root_key), earlier, pictures.get(s.root_key), clues.get(s.root_key)));
   const regularsJson = regulars.map((s, i) => storyJson(s, front.length + i + 1, blocklist, news.links.get(s.root_key), earlier));
   return {
-    schema: 8,
+    schema: 9,
     covers: day,
     edition_date: db.addDays(day, 1),
     edition_number: db.daysBetween(day, FIRST_EDITION_DAY) + 1,
@@ -477,6 +481,8 @@ function shape(
     numbers: {
       tokens_seen: rows.length,
       ...a.numbers,
+      // The numbers box prints the most-copied name alone: never one from a story kept off as sensitive.
+      ...(a.mostCopied.some((t) => droppedMints.has(t.mint)) ? { most_copied: { name: null, count: 0 } } : {}),
       busiest_hour_utc: { hour: int(hour[0]), tokens: hour[1] },
       hourly_utc: hourly,
     },
@@ -580,7 +586,9 @@ export async function build(
   const followup = await readFollowup(conn, day);
   // The front page's image strips, from the images the publisher has looked at.
   const pictures = new Map<string, StoryImage[]>();
-  const { front } = frontPage(a.stories, keep, blocklist, links, earlier);
+  const checks = await db.storyChecks(conn, day);
+  const dropped = await db.droppedStories(conn, day);
+  const { front } = frontPage(a.stories, keep, blocklist, links, earlier, dropped);
   const urls = await db.imageUrls(conn, front.flatMap((s) => s.tokens.map((t) => t.mint)));
   for (const s of front) {
     const candidates = imageCandidates(s.tokens, urls);
@@ -589,8 +597,15 @@ export async function build(
   // R24: the front page's clues, from the links the publisher has looked up.
   const linked = await db.tokenLinks(conn, front.flatMap((s) => lookupMints(s.tokens)));
   const accounts = await db.xAccounts(conn, linkedHandles(linked.values()));
-  const authors = await db.xPosts(conn, front.flatMap((s) => postsToVerify(s.tokens, linked, accounts)));
-  const clues = new Map(front.map((s) => [s.root_key, storyClues(s.tokens, linked, accounts, authors, blocklist, db.dayBounds(day)[1])]));
-  const edition = shape(day, now ?? new Date(), rows, a, hour, hourly, keep, blocklist, [earliest, firstLive], dex, coinIds, news, earlier, followup, await db.trending(conn, day), pictures, clues);
+  const shown = front.flatMap((s) => postsToVerify(s.tokens, linked, accounts));
+  const authors = await db.xPosts(conn, shown);
+  // A display name prints only when the account was judged with it.
+  const judgedNames = await db.xAccountNames(conn, [...accounts.keys()]);
+  const names = new Map([...(await db.xPostNames(conn, shown))].filter(([id, name]) => {
+    const author = authors.get(id);
+    return name !== null && author != null && (judgedNames.get(author) ?? []).includes(name);
+  }));
+  const clues = new Map(front.map((s) => [s.root_key, storyClues(s.tokens, linked, accounts, authors, blocklist, db.dayBounds(day)[1], names, checks.get(s.root_key))]));
+  const edition = shape(day, now ?? new Date(), rows, a, hour, hourly, keep, blocklist, [earliest, firstLive], dex, coinIds, news, earlier, followup, await db.trending(conn, day), pictures, clues, dropped);
   return [edition, a];
 }

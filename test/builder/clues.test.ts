@@ -1,9 +1,11 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Blocklist } from "../../src/builder/blocklist.ts";
 import { SERIES_MIN, linkedPosts, lookupMints, postedAt, storyClues } from "../../src/builder/clues.ts";
-import { build } from "../../src/builder/edition.ts";
+import { build, storyId } from "../../src/builder/edition.ts";
 import { validate } from "../../src/builder/validate.ts";
 import { DAY, loadBlocklist, memoryDb } from "./support.ts";
+import { candidates, pageDate, search, unsearched } from "../../src/publisher/clues.ts";
+import { storyChecks } from "../../src/builder/db.ts";
 
 const POST = "2129719087127466121"; // posted 2026-12-06 23:26:13 UTC
 const links = (twitter: string | null, ...websites: string[]) => ({ twitter, websites: JSON.stringify(websites) });
@@ -42,8 +44,9 @@ describe("clues", () => {
     const c = storyClues(tokens, linked, new Map([["elonmusk", 1], ["someone", 0]]), authors, blocklist, "2026-12-07T00:00:00Z");
     expect(c.looked_up).toBe(4);
     expect(c.series).toEqual([{ name: "Chaotic Rocket", symbol: "CHAROC", count: 12, hours: 12 }]);
+    expect(c.web).toBeNull();
     expect(c.x_posts).toEqual([{
-      handle: "elonmusk", id: POST, url: `https://x.com/elonmusk/status/${POST}`, posted_at: "2026-12-06T23:26:13Z",
+      handle: "elonmusk", name: null, id: POST, url: `https://x.com/elonmusk/status/${POST}`, posted_at: "2026-12-06T23:26:13Z",
       linked_by: 2, first_link_at: at(23, 28),
     }]);
     // The day must have ended after the post, and X must give the account as its author.
@@ -53,9 +56,34 @@ describe("clues", () => {
     expect(lookupMints(tokens).slice(0, 2)).toEqual(["a0", "b0"]);
   });
 
+  it("searches each story once, saves only a page with a title, and drops one found sensitive", async () => {
+    const d = await memoryDb();
+    const now = new Date("2026-12-04T00:30:00Z");
+    expect([pageDate("3 days ago", now), pageDate("April 30, 2025", now), pageDate("2 months ago", now), pageDate("soon", now), pageDate(null, now)])
+      .toEqual(["2026-12-01", "2025-04-30", null, null, null]);
+    const stories = await unsearched(d, DAY, await candidates(d, DAY, blocklist, 9));
+    const [first, second, ...rest] = stories;
+    const told: string[] = [];
+    const find = async (s: { theme: string }) => {
+      told.push(s.theme);
+      if (s.theme === first.theme) return { model: "m", url: "https://www.example.com/a", title: "A page", published: "2026-12-02", sensitive: false };
+      if (s.theme === second.theme) return { model: "m", url: null, title: null, published: null, sensitive: true };
+      throw new Error("search failed");
+    };
+    expect(await search(d, find, DAY, stories, () => now)).toEqual([2, rest.length, 1]);
+    const saved = await storyChecks(d, DAY);
+    expect(saved.get(first.root_key)).toEqual({ story_id: storyId(first), theme: first.theme, url: "https://www.example.com/a", title: "A page", source: "example.com", published: "2026-12-02", sensitive: 0 });
+    expect(saved.get(second.root_key)?.sensitive).toBe(1);
+    // The sensitive story is no longer a candidate; the failed ones are searched again.
+    const again = await unsearched(d, DAY, await candidates(d, DAY, blocklist, 9));
+    expect(again.map((s) => s.theme)).not.toContain(second.theme);
+    expect(again.map((s) => s.theme)).toEqual(expect.arrayContaining(rest.map((s) => s.theme)));
+    expect(told).toEqual(stories.map((s) => s.theme));
+  });
+
   it("puts clues in the edition, and the validator recounts them from the saved links", async () => {
     const d = await memoryDb();
-    const [plain] = await build(d, DAY, blocklist, 9);
+    const [plain, analysis] = await build(d, DAY, blocklist, 9);
     // A story of two or more names and symbols.
     const at = plain.stories.findIndex((s) => lookupMints(s.tokens).length > 1);
     const lead = plain.stories[at];
@@ -65,8 +93,9 @@ describe("clues", () => {
     await d.batch([
       d.prepare("INSERT INTO token_links VALUES (?,?,?,?)").bind(first.mint, `elonmusk/status/${POST}`, "[]", "2026-12-04T00:15:00Z"),
       d.prepare("INSERT INTO token_links VALUES (?,?,?,?)").bind(second.mint, null, JSON.stringify([`https://x.com/elonmusk/status/${POST}`]), "2026-12-04T00:15:00Z"),
-      d.prepare("INSERT INTO x_accounts VALUES (?,?,?,?)").bind("elonmusk", 1, "test", "2026-12-04T00:16:00Z"),
-      d.prepare("INSERT INTO x_posts VALUES (?,?,?)").bind("1857000000000000000", "elonmusk", "2026-12-04T00:17:00Z"),
+      d.prepare("INSERT INTO x_accounts VALUES (?,?,?,?,?)").bind("elonmusk", 1, "test", "2026-12-04T00:16:00Z", JSON.stringify(["Elon Musk"])),
+      d.prepare("INSERT INTO x_posts VALUES (?,?,?,?)").bind("1857000000000000000", "elonmusk", "2026-12-04T00:17:00Z", "Elon Musk"),
+      d.prepare("INSERT INTO story_checks VALUES (?,?,?,?,?,?,?,?,?,?,?)").bind(DAY, analysis.stories.find((s) => s.theme === lead.theme)!.root_key, lead.id, lead.theme, "https://knowyourmeme.com/memes/x", "Know the meme", "knowyourmeme.com", "2025-05-07", 0, "test", "2026-12-04T00:16:00Z"),
     ]);
     // The fixture's day ends before the post, so give it an older one.
     const older = "1857000000000000000";
@@ -74,7 +103,8 @@ describe("clues", () => {
     const [edition] = await build(d, DAY, blocklist, 9, new Date("2026-12-04T00:20:00Z"));
     const clues = edition.stories[at].clues!;
     expect(clues.looked_up).toBe(2);
-    expect(clues.x_posts).toMatchObject([{ handle: "elonmusk", id: older, linked_by: 2, first_link_at: first.launched_at }]);
+    expect(clues.x_posts).toMatchObject([{ handle: "elonmusk", name: "Elon Musk", id: older, linked_by: 2, first_link_at: first.launched_at }]);
+    expect(clues.web).toEqual({ title: "Know the meme", url: "https://knowyourmeme.com/memes/x", source: "knowyourmeme.com", published: "2025-05-07" });
     expect(edition.regulars.every((s) => s.clues === null)).toBe(true);
     expect(await validate(d, edition, blocklist, 9)).toEqual([]);
 
@@ -84,6 +114,16 @@ describe("clues", () => {
     const problems = await validate(d, tampered, blocklist, 9);
     expect(problems.some((p) => p.includes("linked_by 3 != 2 saved links"))).toBe(true);
     expect(problems.some((p) => p.includes("posted_at does not follow from its id"))).toBe(true);
+    tampered.stories[at].clues!.web!.title = "Something else";
+    expect((await validate(d, tampered, blocklist, 9)).some((p) => p.includes("clues: web"))).toBe(true);
+
+    // A story its search found sensitive leaves the front page, and an edition that shows it fails.
+    await d.prepare("UPDATE story_checks SET sensitive = 1").run();
+    const [without] = await build(d, DAY, blocklist, 9);
+    expect(without.stories.map((s) => s.theme)).not.toContain(lead.theme);
+    expect(await validate(d, without, blocklist, 9)).toEqual([]);
+    expect((await validate(d, edition, blocklist, 9)).some((p) => p.includes("was found sensitive but is shown"))).toBe(true);
+    await d.prepare("UPDATE story_checks SET sensitive = 0").run();
 
     // An account judged private is not named, whatever its tokens link.
     await d.prepare("UPDATE x_accounts SET public = 0").run();

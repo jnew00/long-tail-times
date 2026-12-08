@@ -282,28 +282,35 @@ describe("news beside a story", () => {
     fresh();
     const e = JSON.parse(BODY);
     const [lead, b, c, d] = e.stories;
-    const post = { handle: "elonmusk", id: "2129719087127466121", url: "https://x.com/elonmusk/status/2129719087127466121", posted_at: "2026-12-06T23:26:13Z", linked_by: 11, first_link_at: "2026-12-06T23:29:40Z" };
-    for (const s of e.stories) s.clues = { looked_up: 35, series: [], x_posts: [] };
-    // Names reused for most of the lead lead, ahead of a post only one token checked links.
+    const post = { handle: "elonmusk", name: "Elon Musk", id: "2129719087127466121", url: "https://x.com/elonmusk/status/2129719087127466121", posted_at: "2026-12-06T23:26:13Z", linked_by: 11, first_link_at: "2026-12-06T23:29:40Z" };
+    for (const s of e.stories) s.clues = { looked_up: 35, web: null, series: [], x_posts: [] };
+    // The page a web search found leads, ahead of a post only one token checked links; names
+    // reused again and again stay on the story page.
+    lead.clues.web = { title: "Gigacat", url: "https://knowyourmeme.com/memes/gigacat", source: "knowyourmeme.com", published: "2025-05-07" };
     lead.clues.series = [{ name: "Chaotic Rocket", symbol: "CHAROC", count: Math.ceil(lead.count / 2), hours: 24 }];
-    lead.clues.x_posts = [{ ...post, linked_by: 1 }];
+    lead.clues.x_posts = [{ ...post, linked_by: 1, name: null }];
     b.clues.x_posts = [post];
     c.news = [{ title: "Outlet on " + c.theme, url: "https://news.example/c", source: "Outlet", posted_at: c.first_launch, before_first_seconds: 600 }];
     publish(JSON.stringify(e, null, 2));
     const front = (await get("/")).text;
     const clue = (rank: number) => front.split(`<li data-rank="${rank}" style=`)[1].split("</li>")[0].split('<p class="clue')[1].split("</p>")[0];
     const leadClue = front.split('class="tally"')[1].split('<p class="clue">')[1].split("</p>")[0];
-    expect(leadClue).toContain(`of the ${lead.count} reuse one name and symbol, again and again`);
+    expect(leadClue).toContain('<a class="head" href="https://knowyourmeme.com/memes/gigacat" rel="nofollow noopener">Gigacat');
+    expect(leadClue).toContain('<span class="src">knowyourmeme.com, May 2025</span>');
+    expect(leadClue).not.toContain("again and again");
     expect(leadClue).toContain(`href="/edition/${e.edition_date}/story/1">1 more ›</a>`);
     expect(clue(b.rank)).toContain('11 of the 35 tokens checked link <a href="https://x.com/elonmusk/status/2129719087127466121"');
+    expect(clue(b.rank)).toContain("one post on X by Elon Musk (@elonmusk)");
     expect(clue(b.rank)).toContain("posted 6 Dec 23:26 UTC, 3m before the first checked token linking it.");
     expect(clue(c.rank)).toContain("news.example/c");
-    expect(clue(d.rank)).toContain("None found in its tokens&#39; links or the news feed");
+    expect(clue(d.rank)).toContain("No news, web page or post on X found for these names");
     expect(front).not.toContain('class="wires"');
     const page = (await get(`/edition/${e.edition_date}/story/1`)).text;
     expect(page).toContain("Chaotic Rocket</bdi><span class=\"mono\"> (CHAROC)</span>: ");
     expect(page).toContain("in 24 of the day&#39;s 24 hours");
     expect(page).toContain("@elonmusk, ");
+    expect(page).toContain("Found by web search");
+    expect(page).toContain("knowyourmeme.com, 7 May 2025");
   });
 });
 

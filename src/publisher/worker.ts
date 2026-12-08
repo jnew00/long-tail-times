@@ -7,7 +7,7 @@ import { claudeAsk } from "../news/claude.ts";
 import { runOnce, type Store } from "./job.ts";
 import { rpc, signer } from "./solana.ts";
 import { THUMB_PX, claudeSee, type ImageStore } from "./images.ts";
-import { claudeJudge } from "./clues.ts";
+import { claudeFind, claudeJudge } from "./clues.ts";
 import { thumbnail } from "../site/png.ts";
 import wasm from "../../node_modules/@resvg/resvg-wasm/index_bg.wasm";
 
@@ -34,6 +34,7 @@ export default {
         ? { store: env.EDITIONS, see: claudeSee(env.ANTHROPIC_API_KEY), thumb: (b, t) => thumbnail(b, t, THUMB_PX, wasm) }
         : null,
       judge: env.ANTHROPIC_API_KEY ? claudeJudge(env.ANTHROPIC_API_KEY) : null,
+      find: env.ANTHROPIC_API_KEY ? claudeFind(env.ANTHROPIC_API_KEY) : null,
       solana: env.SOLANA_SECRET_KEY && env.SOLANA_RPC
         ? { rpc: rpc(env.SOLANA_RPC), signer: await signer(env.SOLANA_SECRET_KEY) }
         : null,

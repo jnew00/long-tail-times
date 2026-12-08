@@ -20,7 +20,7 @@ import { ATTRIBUTION, COMPARE_DAYS, FIRST_EDITION_DAY, FOLLOWUP_USD, FRONT_NAMES
 import * as headline from "./headline.ts";
 import { near } from "./group.ts";
 import { NEWS_PER_STORY, candidates, mentions, newsTerm, printable } from "../news/match.ts";
-import { LOOKUPS_PER_STORY, SERIES_MIN, SERIES_SHOWN, X_HOSTS, X_POSTS_SHOWN, linkTexts } from "./clues.ts";
+import { LOOKUPS_PER_STORY, SERIES_MIN, SERIES_SHOWN, X_HOSTS, X_POSTS_SHOWN, linkTexts, shownName, webPage } from "./clues.ts";
 import { reportsDeath } from "./edition.ts";
 import { hasQuotation, key, normalise, printableTheme } from "./normalise.ts";
 import { ValueError, commas, eq, int, isDict, repr } from "./py.ts";
@@ -181,9 +181,17 @@ async function checkClues(conn: Db, day: db.Day, stories: unknown[], regulars: u
   const death = deathWords(blocklist);
   for (const s of regulars) if (at(s, "clues") !== null) p.push(`regular ${repr(at(s, "theme"))} has clues`);
   const dayEnd = db.dayBounds(day)[1];
+  // A story a web search found sensitive is never shown; a page shown is the one its search saved.
+  const checks = new Map([...(await db.storyChecks(conn, day)).values()].map((c) => [c.story_id, c]));
+  const dropped = await db.droppedStories(conn, day);
+  for (const s of [...stories, ...regulars]) {
+    if (dropped.has(at(s, "id") as string)) p.push(`story ${repr(at(s, "theme"))} was found sensitive but is shown`);
+  }
   for (const s of stories) {
     const label = `story ${repr(at(s, "rank"))} clues`;
     const c = at(s, "clues");
+    const want = webPage(checks.get(at(s, "id") as string), blocklist);
+    if (!eq(at(c, "web"), want)) p.push(`${label}: web ${repr(at(c, "web"))} != saved ${repr(want)}`);
     const mints = list(at(s, "tokens")).map((t) => at(t, "mint") as string);
     const pairs = (await db.pairCounts(conn, mints)).sort((a, b) => b.count - a.count || cmp(a.first, b.first));
     // The sample: the first token of each of the most common pairs, as "launch time mint".
@@ -193,14 +201,16 @@ async function checkClues(conn: Db, day: db.Day, stories: unknown[], regulars: u
 
     const series = list(at(c, "series"));
     if (series.length > SERIES_SHOWN) p.push(`${label}: ${series.length} series, more than ${SERIES_SHOWN}`);
-    const want = pairs.filter((x) => x.count >= SERIES_MIN && death.hit(x.name, x.symbol) === null)
+    const wantSeries = pairs.filter((x) => x.count >= SERIES_MIN && death.hit(x.name, x.symbol) === null)
       .slice(0, SERIES_SHOWN).map(({ name, symbol, count, hours }) => ({ name, symbol, count, hours }));
-    if (!eq(series, want)) p.push(`${label}: series ${repr(series)} != SQL ${repr(want)}`);
+    if (!eq(series, wantSeries)) p.push(`${label}: series ${repr(series)} != SQL ${repr(wantSeries)}`);
 
     const posts = list(at(c, "x_posts"));
     if (posts.length > X_POSTS_SHOWN) p.push(`${label}: ${posts.length} posts, more than ${X_POSTS_SHOWN}`);
     const accounts = await db.xAccounts(conn, posts.map((x) => String(at(x, "handle")).toLowerCase()));
     const authors = await db.xPosts(conn, posts.map((x) => String(at(x, "id"))));
+    const shownNames = await db.xPostNames(conn, posts.map((x) => String(at(x, "id"))));
+    const judgedNames = await db.xAccountNames(conn, posts.map((x) => String(at(x, "handle")).toLowerCase()));
     for (const x of posts) {
       const [handle, id] = [String(at(x, "handle")), String(at(x, "id"))];
       const what = `${label}: post ${repr(id)}`;
@@ -211,6 +221,9 @@ async function checkClues(conn: Db, day: db.Day, stories: unknown[], regulars: u
       if (accounts.get(handle.toLowerCase()) !== 1) p.push(`${what}: @${handle} is not judged public`);
       if (authors.get(id) !== handle.toLowerCase()) p.push(`${what}: X does not give @${handle} as its author`);
       if (blocklist.hit(handle)) p.push(`${what}: @${handle} fails the blocklist`);
+      const name = shownNames.get(id) ?? null;
+      const judged = name !== null && (judgedNames.get(handle.toLowerCase()) ?? []).includes(name);
+      if (at(x, "name") !== (judged ? shownName(name, blocklist) : null)) p.push(`${what}: name is not one X gave and the account was judged with, or fails the blocklist`);
       if (at(x, "url") !== `https://x.com/${handle}/status/${id}`) p.push(`${what}: url does not follow from its handle and id`);
       const ms = Number(BigInt(id) / 4194304n) + 1288834974657;
       if (at(x, "posted_at") !== db.iso(new Date(ms)) || !(cmp(at(x, "posted_at"), dayEnd) < 0)) p.push(`${what}: posted_at does not follow from its id`);

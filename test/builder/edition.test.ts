@@ -167,7 +167,7 @@ describe("edition", () => {
     const story = (theme: string, word: string) => ({ theme, word, root_key: word });
     const earlier = [1, 2, 3].map((i) => ({ covers: `2026-12-0${5 - i}`, counts: new Map([["ripbob", 9], ["bob", 9]]) }));
     const links = new Map([["ripbob", [{ url: "u", title: "Bob dies at 90", source_name: null, posted_at: "2026-12-05T01:00:00Z" }]]]);
-    const { front, regulars } = frontPage([story("RIP Bob", "ripbob"), story("Bob", "bob")], 9, bl, links, earlier);
+    const { front, regulars } = frontPage([story("RIP Bob", "ripbob"), story("Bob", "bob")], 9, bl, links, earlier, new Set());
     expect([front, regulars.map((s) => s.theme)]).toEqual([[], ["Bob"]]);
   });
 

@@ -29,7 +29,7 @@ export interface Look {
  * to spare. Empty when every strip is full or has run out of candidates. */
 export async function unlooked(conn: Db, day: db.Day, blocklist: Blocklist, keep: number): Promise<Look[][]> {
   const a = analyse(await db.tokensForDay(conn, day), blocklist, await db.nsfwHidden(conn));
-  const stories = frontPageCandidates(a.stories, keep, blocklist, await earlierDays(conn, day));
+  const stories = frontPageCandidates(a.stories, keep, blocklist, await earlierDays(conn, day), await db.droppedStories(conn, day));
   const urls = await db.imageUrls(conn, stories.flatMap((s) => s.tokens.map((t) => t.mint)));
   const groups: Look[][] = [];
   for (const s of stories) {
