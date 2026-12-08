@@ -28,11 +28,13 @@ interface EdgeCache {
 
 export const app = new Hono<Env>();
 
-/** The pages load only the site's own script, styles, fonts and images; verify.js also reads two
- * Solana RPCs. Charts set inline style attributes, so those are allowed. No page may be framed. */
+/** The pages load only the site's own script, styles, fonts and images, and Cloudflare Web Analytics'
+ * beacon, which Cloudflare adds to pages on the custom domain; verify.js also reads two Solana RPCs.
+ * Charts set inline style attributes, so those are allowed. No page may be framed. */
 export const CSP = [
-  "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data:", "font-src 'self'",
-  "connect-src 'self' https://solana-rpc.publicnode.com https://solana-mainnet.gateway.tatum.io", // verify.js RPCS
+  "default-src 'self'", "script-src 'self' https://static.cloudflareinsights.com", "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data:", "font-src 'self'",
+  "connect-src 'self' https://cloudflareinsights.com https://solana-rpc.publicnode.com https://solana-mainnet.gateway.tatum.io", // verify.js RPCS
   "object-src 'none'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'",
 ].join("; ");
 

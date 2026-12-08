@@ -257,6 +257,8 @@ p { text-wrap: pretty; }
 .count .figure { display: block; font: 800 131px/104px var(--semi); letter-spacing: -0.01em; color: var(--yellow); margin-left: -4px; }
 .count .unit { display: block; margin-top: 8px; font: 800 42px/40px var(--semi); text-transform: uppercase; letter-spacing: 0.01em; color: var(--cream); }
 .count .day { display: block; margin-top: 6px; font: 400 15px/20px var(--mono); letter-spacing: 0.01em; color: var(--ice); }
+/* What the big number counts, so it is not read as every mint on the chain. */
+.counted { max-width: 352px; margin: 8px 0 0; font: 400 13px/18px var(--text); color: var(--steel); text-wrap: pretty; }
 .tally-rule { position: relative; width: 300px; height: 20px; margin: 8px 0 0 2px; }
 .tally-rule::before { content: ""; position: absolute; left: 0; right: 16px; top: 10px; border-top: 1.5px solid var(--cream); }
 .tally-rule::after { content: ""; position: absolute; right: 0; top: 3px; width: 12px; height: 12px; border: 1.5px solid var(--cream); border-radius: 50%; }
@@ -267,15 +269,13 @@ p { text-wrap: pretty; }
 .lead-head .name, .story h1 .name, .stories h2 b.name { color: var(--name, var(--yellow)); }
 .lead-head a:hover, .stories h2 a:hover { text-decoration: underline 1px; text-underline-offset: 4px; }
 .lead-head, .stories h2, .story h1, .tallies dd { overflow-wrap: anywhere; }
-/* The day's busiest hour: a chip when it links to the hour table, a plain line when the edition has none. */
+/* The day's busiest hour. */
 .busiest {
   display: flex; align-items: baseline; gap: 0.4em; margin: 12px 0 0;
   font: 500 15px/26px var(--text); color: var(--yellow); text-decoration: none; white-space: nowrap;
 }
 .busiest b { font: 800 22px/1 var(--semi); letter-spacing: 0.01em; }
 .busiest .t { font: 400 13px var(--mono); }
-a.busiest { justify-content: center; width: 352px; border: 2px solid var(--yellow); border-radius: 6px; line-height: 34px; }
-a.busiest:hover { background: rgb(249 209 30 / 0.12); color: var(--yellow); }
 /* How to read the dial: an "i" in its corner that opens a note above it. */
 .key { position: absolute; right: 0; bottom: 56px; z-index: 2; }
 .key summary {
@@ -371,18 +371,6 @@ a.busiest:hover { background: rgb(249 209 30 / 0.12); color: var(--yellow); }
 .front:has([data-rank="7"]:is(.tag, li):is(:hover, :focus-within)) .dial :is(.tracks, .leader):not([data-rank="7"]) { opacity: 0.12; }
 .front:has([data-rank="8"]:is(.tag, li):is(:hover, :focus-within)) .dial :is(.tracks, .leader):not([data-rank="8"]) { opacity: 0.12; }
 .front:has([data-rank="9"]:is(.tag, li):is(:hover, :focus-within)) .dial :is(.tracks, .leader):not([data-rank="9"]) { opacity: 0.12; }
-
-/* Launches per hour */
-.hours {
-  display: grid; grid-template-columns: repeat(12, 1fr); width: calc(100% + 24px); margin: 0 -12px 28px; padding: 0; list-style: none;
-  border-top: 1px solid #3F5F7A; border-left: 1px solid #3F5F7A; font-family: var(--mono);
-}
-.hours li { display: flex; flex-direction: column; border-right: 1px solid #3F5F7A; border-bottom: 1px solid #3F5F7A; text-align: center; }
-.hours .h { height: 25px; padding-top: 2px; border-bottom: 1px solid #3F5F7A; font: 400 14px/23px var(--mono); color: var(--ice); }
-.hours .c { height: 37px; font: 500 21px/35px var(--mono); color: var(--cream); }
-.hours .peak { position: relative; outline: 2px solid var(--yellow); outline-offset: -1px; }
-.hours .peak .h { background: var(--yellow); color: var(--vacuum); font-weight: 600; }
-.hours .peak .c { color: var(--yellow); }
 
 /* R24: a story's first clue, under its headline */
 .clue { margin-top: 7px; font: 500 15px/1.35 var(--text); color: var(--steel); text-wrap: pretty; overflow-wrap: anywhere; }
@@ -685,6 +673,7 @@ html { overflow-x: clip; }
   .tally { display: contents; }
   .tally > * { order: 5; }
   .event .count { order: 1; padding-top: 22px; }
+  .event .counted { order: 1; }
   .event .busiest { order: 2; }
   .event > .dial { order: 3; position: relative; right: auto; left: -12px; width: calc(100% + 24px); max-width: 640px; margin: 10px auto 0; }
   .event .key { order: 4; position: relative; align-self: flex-end; margin-top: 4px; }
@@ -692,9 +681,7 @@ html { overflow-x: clip; }
   .event .strip { display: flex; }
   .event .strip img { width: 40px; height: 40px; }
   .event .tally-rule { margin-top: 16px; }
-  a.busiest { width: auto; max-width: 352px; }
   .dateline { height: auto; min-height: 34px; flex-wrap: wrap; row-gap: 2px; padding: 6px 0; }
-  .hours { grid-template-columns: repeat(8, 1fr); margin-top: 12px; }
   .stories { grid-template-columns: 1fr; }
   .stories::after { display: none; }
   .stories ol { grid-row: auto; grid-template-rows: none; }
@@ -731,9 +718,6 @@ html { overflow-x: clip; }
   .lead-head { font-size: 30px; line-height: 1.08; }
   .busiest { flex-wrap: wrap; row-gap: 0; white-space: normal; }
   .busiest .t { white-space: nowrap; }
-  a.busiest { min-height: 44px; align-items: center; padding: 2px 10px; line-height: 26px; }
-  .hours { grid-template-columns: repeat(6, 1fr); width: calc(100% + 8px); margin: 12px -4px 0; }
-  .hours .c { font-size: 17px; }
   .stories, .tallies, .footer { margin-left: -4px; margin-right: -4px; }
   .stories { padding: 6px 4px 8px; }
   .stories h2 { font-size: 21px; line-height: 1.12; }

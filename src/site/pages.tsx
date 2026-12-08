@@ -264,7 +264,8 @@ export const Front: FC<{ p: Published; around?: Around; image?: string }> = ({ p
               <span class="figure">{n(num.tokens_seen)}</span> <span class="unit">tokens launched</span>{" "}
               <span class="day">on {shortDate(e.covers)}, UTC</span>
             </h1>
-            {hourly ? <a class="busiest" href="#hours">{busiest}</a> : <p class="busiest">{busiest}</p>}
+            <p class="counted">Each token once, on the day its first pool was created, from CoinGecko's feed of new Solana pools.</p>
+            <p class="busiest">{busiest}</p>
             <div class="tally-rule" aria-hidden="true" />
             {lead
               ? <h2 class="lead-head" style={`--name:${nameColor(lead.rank)}`}><a href={storyHref(p, lead)}><Parts s={lead} /></a></h2>
@@ -284,19 +285,10 @@ export const Front: FC<{ p: Published; around?: Around; image?: string }> = ({ p
               {" "}Red rim: {hourly ? "all launches" : `tokens in these ${e.stories.length} stories`} per hour.
             </p>
           </details>
-          {!hourly && (
-            <ol class="sr" aria-label={`Tokens in these ${e.stories.length} stories per hour, UTC`}>
-              {storyHours(e.stories).map((c, i) => <li>{hh(i)}: {n(c)}</li>)}
-            </ol>
-          )}
-        </section>
-        {hourly && (
-          <ol class="hours" id="hours" aria-label="Launches per hour, UTC">
-            {hourly.map((c, i) => (
-              <li class={i === busy ? "peak" : undefined}><span class="h">{hh(i)}</span> <span class="c">{n(c)}</span></li>
-            ))}
+          <ol class="sr" aria-label={hourly ? "Launches per hour, UTC" : `Tokens in these ${e.stories.length} stories per hour, UTC`}>
+            {(hourly ?? storyHours(e.stories)).map((c, i) => <li>{hh(i)}: {n(c)}</li>)}
           </ol>
-        )}
+        </section>
         {rest.length > 0 && (
           <section class="stories" aria-label="Further stories" style={`--rows:${half}`}>
             {[rest.slice(0, half), rest.slice(half)].map((col) => col.length > 0 && (
