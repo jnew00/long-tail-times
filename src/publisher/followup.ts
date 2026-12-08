@@ -1,6 +1,7 @@
-/** The follow-up box's checks: what CoinGecko reports, a day later, for the pools of the
- * lead story in the edition before. Saved in followups and followup_pools; the builder reads
- * them from there. */
+/** The follow-up box's checks: what CoinGecko reports, a day later, for the pools of every
+ * story in the edition before (its front-page list and regulars). Saved in followups (the
+ * lead), followup_stories, followup_members and followup_pools; the builder reads them from
+ * there. */
 import type { Db } from "../db/types.ts";
 import * as db from "../builder/db.ts";
 import { get, parsePage, type Api, type Options } from "../collector/feed.ts";
@@ -14,24 +15,40 @@ export interface Bodies {
   get(key: string): Promise<{ text(): Promise<string> } | null>;
 }
 
-interface Lead {
-  about: db.Day;
+interface Story {
+  rank: number;
+  id: string;
   theme: string;
   headline: string;
-  mints: string[];
+  mints: string[]; // in launch order
 }
 
-/** The lead story of the edition published for the day before, from its stored body. */
-async function previousLead(conn: Db, store: Bodies, day: db.Day): Promise<Lead | null> {
+interface BodyStory {
+  rank: number;
+  id: string;
+  theme: string;
+  headline: string;
+  tokens: { mint: string; launched_at: string }[];
+}
+
+/** Every story with a page in the edition published for the day before (the front-page list,
+ * then the regulars), from its stored body; the lead first. */
+async function previousStories(conn: Db, store: Bodies, day: db.Day): Promise<{ about: db.Day; stories: Story[] } | null> {
   const about = db.addDays(day, -1);
   const row = await conn.prepare("SELECT edition_date, sha256 FROM editions WHERE covers = ?").bind(about)
     .first<{ edition_date: string; sha256: string }>();
   if (!row) return null;
   const body = await (await store.get(bodyKey(row.edition_date)))?.text();
   if (body === undefined || (await sha256Hex(body)) !== row.sha256) throw new Error(`edition ${row.edition_date}: stored body missing or not its SHA-256`);
-  const lead = JSON.parse(body).stories?.[0];
-  if (!lead) return null;
-  return { about, theme: lead.theme, headline: lead.headline, mints: lead.tokens.map((t: { mint: string }) => t.mint) };
+  const e = JSON.parse(body) as { stories?: BodyStory[]; regulars?: BodyStory[] };
+  const stories = [...(e.stories ?? []), ...(e.regulars ?? [])].map((s) => ({
+    rank: s.rank, id: s.id, theme: s.theme, headline: s.headline,
+    // Launch order; the body's own order breaks ties.
+    mints: s.tokens.map((t, i) => [t, i] as const)
+      .sort(([a, i], [b, j]) => (a.launched_at < b.launched_at ? -1 : a.launched_at > b.launched_at ? 1 : i - j))
+      .map(([t]) => t.mint),
+  }));
+  return stories.length ? { about, stories } : null;
 }
 
 /** pool address -> mint, for every pool the collector has saved for these tokens, each
@@ -50,7 +67,7 @@ async function poolsOf(conn: Db, mints: string[]): Promise<Map<string, string>> 
   return out;
 }
 
-/** One step of the checks for this day's follow-up: save which story it follows, then look
+/** One step of the checks for this day's follow-up: save which stories it follows, then look
  * up the pools not yet checked. Returns how many pools are still unchecked (0 when the
  * follow-up is complete), or null when there is no edition before to follow up. Without a
  * CoinGecko key nothing is looked up. The answers are saved together once the calls are
@@ -60,11 +77,21 @@ export async function check(
 ): Promise<{ left: number; saved: number } | null> {
   const now = () => db.iso(o.now?.() ?? new Date());
   if ((await db.followup(conn, day))?.completed_at) return { left: 0, saved: 0 };
-  const lead = await previousLead(conn, store, day);
-  if (!lead) return null;
-  await conn.prepare("INSERT OR IGNORE INTO followups (covers, about, theme, headline, tokens, completed_at) VALUES (?,?,?,?,?,NULL)")
-    .bind(day, lead.about, lead.theme, lead.headline, lead.mints.length).run();
-  const pools = await poolsOf(conn, lead.mints);
+  const before = await previousStories(conn, store, day);
+  if (!before) return null;
+  const lead = before.stories[0];
+  await conn.batch([
+    conn.prepare("INSERT OR IGNORE INTO followups (covers, about, theme, headline, tokens, completed_at) VALUES (?,?,?,?,?,NULL)")
+      .bind(day, before.about, lead.theme, lead.headline, lead.mints.length),
+    ...before.stories.flatMap((s) => [
+      conn.prepare("INSERT OR IGNORE INTO followup_stories (covers, rank, story_id, theme, headline, tokens) VALUES (?,?,?,?,?,?)")
+        .bind(day, s.rank, s.id, s.theme, s.headline, s.mints.length),
+      // One statement a story: the mints go in as one JSON array.
+      conn.prepare("INSERT OR IGNORE INTO followup_members (covers, rank, position, mint) SELECT ?, ?, key + 1, value FROM json_each(?)")
+        .bind(day, s.rank, JSON.stringify(s.mints)),
+    ]),
+  ]);
+  const pools = await poolsOf(conn, before.stories.flatMap((s) => s.mints));
   const done = new Set((await conn.prepare("SELECT pool_address FROM followup_pools WHERE covers = ?").bind(day)
     .all<{ pool_address: string }>()).results.map((r) => r.pool_address));
   const todo = [...pools.keys()].filter((p) => !done.has(p));

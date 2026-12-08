@@ -355,6 +355,40 @@ export async function followupCounts(db: Db, day: Day, usd: number): Promise<[nu
   return [r.pools, r.tokens, over.c, r.last];
 }
 
+export interface FollowupStoryRow {
+  rank: number;
+  story_id: string;
+  theme: string;
+  headline: string;
+  tokens: number;
+}
+
+/** The stories this day's follow-up looks at again, in their rank in the edition before. */
+export function followupStories(db: Db, day: Day): Promise<FollowupStoryRow[]> {
+  return all(db, "SELECT rank, story_id, theme, headline, tokens FROM followup_stories WHERE covers = ? ORDER BY rank", day);
+}
+
+export interface HeldRow {
+  rank: number;
+  position: number;
+  mint: string;
+  name: string | null;
+  symbol: string | null;
+  launched_at: string;
+  pool: string; // its pool with the most reserves
+}
+
+/** The follow-up's tokens with a pool above usd, by story rank and launch position. */
+export function followupHeld(db: Db, day: Day, usd: number): Promise<HeldRow[]> {
+  return all(db,
+    "SELECT m.rank, m.position, m.mint, t.name, t.symbol, t.first_pool_created_at AS launched_at, " +
+    "(SELECT f.pool_address FROM followup_pools f WHERE f.covers = m.covers AND f.mint = m.mint " +
+    " ORDER BY f.reserve_in_usd DESC, f.pool_address LIMIT 1) AS pool " +
+    "FROM followup_members m JOIN tokens t ON t.mint = m.mint WHERE m.covers = ? AND EXISTS " +
+    "(SELECT 1 FROM followup_pools f WHERE f.covers = m.covers AND f.mint = m.mint AND f.reserve_in_usd > ?) " +
+    "ORDER BY m.rank, m.position", day, usd);
+}
+
 /** The published edition for a covered day: its date, number and lead headline. */
 export function editionRow(db: Db, day: Day): Promise<{ edition_date: string; edition_number: number; lead: string | null } | null> {
   return first(db, "SELECT edition_date, edition_number, lead FROM editions WHERE covers = ?", day);

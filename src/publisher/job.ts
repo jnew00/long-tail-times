@@ -221,7 +221,7 @@ export async function runOnce(d: Deps): Promise<string> {
       }
     }
 
-    // The follow-up: the lead of the edition before, looked up again. Past the grace period
+    // The follow-up: the stories of the edition before, looked up again. Past the grace period
     // an unfinished follow-up is left out.
     if (d.cg) {
       const f = await followup.check(d.db, d.store, d.cg, day, { ...d.fetchOptions, now: () => d.now?.() ?? new Date() });

@@ -156,13 +156,15 @@ export async function validate(
     const regulars = list(at(edition, "regulars"));
     p.push(...(await checkStories(conn, day, [...stories, ...regulars], blocklist, stories.length)));
     p.push(...(await checkCompared(conn, day, at(edition, "compared"), stories, regulars)));
-    p.push(...(await checkFollowup(conn, day, at(edition, "followup"))));
+    p.push(...(await checkFollowup(conn, day, at(edition, "followup"), blocklist)));
     p.push(...(await checkTrending(conn, day, at(edition, "trending"), blocklist, analysis.stories)));
     const spelt = stories.flatMap((s) => {
       const sp = at(at(s, "clues"), "spelled");
       return sp === null ? [] : list(at(sp, "names"));
     });
-    if (requireNsfw) p.push(...(await checkNsfw(conn, [...stories, ...regulars, { tokens: analysis.mostCopied }, { tokens: spelt }])));
+    const f = at(edition, "followup");
+    const held = f === null ? [] : list(at(f, "stories")).flatMap((s) => list(at(s, "held")).filter((h) => at(h, "name") !== null));
+    if (requireNsfw) p.push(...(await checkNsfw(conn, [...stories, ...regulars, { tokens: analysis.mostCopied }, { tokens: spelt }, { tokens: held }])));
     p.push(...(await checkImages(conn, stories, regulars)));
     p.push(...(await checkClues(conn, day, stories, regulars, blocklist)));
     // The regulars strip prints no headlines, so no theme with a death word may stand in it.
@@ -413,39 +415,72 @@ async function checkTrending(conn: Db, day: db.Day, s: unknown, blocklist: Block
   return p;
 }
 
-/** The follow-up box, from the saved checks alone: it follows the edition before, repeats
- * that edition's published lead, and its counts are those of the saved pool checks. */
-async function checkFollowup(conn: Db, day: db.Day, f: unknown): Promise<string[]> {
+/** The follow-up box, from the saved checks alone: it follows the edition before, its first
+ * story is that edition's published lead and every story's count is that day's saved story
+ * count, each story's tokens launched that day in the saved launch order, every token's pools
+ * were checked after this day ended, and the counts and tokens above the threshold are those of
+ * the saved pool checks, each with its pool holding the most. */
+async function checkFollowup(conn: Db, day: db.Day, f: unknown, blocklist: Blocklist): Promise<string[]> {
   if (f === null) return [];
   const p: string[] = [];
   const about = db.addDays(day, -1);
   const one = async <T>(sql: string, ...args: (string | number)[]) => conn.prepare(sql).bind(...args).first<T>();
-  const row = await one<{ about: string; theme: string; headline: string; completed_at: string | null }>(
-    "SELECT about, theme, headline, completed_at FROM followups WHERE covers = ?", day);
+  const rows = async <T>(sql: string, ...args: (string | number)[]) => (await conn.prepare(sql).bind(...args).all<T>()).results;
+  const row = await one<{ about: string; completed_at: string | null }>("SELECT about, completed_at FROM followups WHERE covers = ?", day);
   const ed = await one<{ edition_date: string; edition_number: number; lead: string | null }>(
     "SELECT edition_date, edition_number, lead FROM editions WHERE covers = ?", about);
   if (!row || !row.completed_at || !ed) return ["followup: no completed follow-up of a published edition is saved for this day"];
   if (at(f, "covers") !== about || row.about !== about) p.push("followup: does not follow the edition before");
   if (at(f, "edition_date") !== ed.edition_date || !eq(at(f, "edition_number"), ed.edition_number)) p.push("followup: edition date or number differs from the published edition");
-  if (at(f, "headline") !== ed.lead || row.headline !== ed.lead) p.push("followup: headline is not the published lead of the edition before");
-  if (at(f, "theme") !== row.theme) p.push("followup: theme differs from the saved follow-up");
-  const tokens = at(f, "tokens");
-  if (typeof ed.lead !== "string" || !ed.lead.startsWith(`${commas(tokens)} tokens named for ${at(f, "theme")} launched`)) {
-    p.push("followup: tokens and theme are not those of the published lead");
-  }
-  const [start, end] = db.dayBounds(about);
+  if (!eq(at(f, "threshold_usd"), FOLLOWUP_USD)) p.push("followup: threshold altered");
+  if (at(f, "checked_at") !== row.completed_at) p.push("followup: checked_at is not when the checks were completed");
+
+  const saved = await rows<{ rank: number; story_id: string; theme: string; headline: string; tokens: number; members: number; launched: number; counted: number | null }>(
+    "SELECT s.rank, s.story_id, s.theme, s.headline, s.tokens, " +
+    "(SELECT COUNT(*) FROM followup_members m WHERE m.covers = s.covers AND m.rank = s.rank) AS members, " +
+    "(SELECT COUNT(*) FROM followup_members m JOIN tokens t ON t.mint = m.mint WHERE m.covers = s.covers AND m.rank = s.rank " +
+    " AND t.first_pool_created_at >= ? AND t.first_pool_created_at < ?) AS launched, " +
+    "(SELECT c.count FROM story_counts c WHERE c.covers = ? AND c.story = s.story_id) AS counted " +
+    "FROM followup_stories s WHERE s.covers = ? ORDER BY s.rank", ...db.dayBounds(about), about, day);
+  const stories = list(at(f, "stories"));
+  if (stories.length !== saved.length) p.push(`followup: ${stories.length} stories, but ${saved.length} are saved`);
+  if (saved[0]?.rank !== 1 || saved[0].headline !== ed.lead) p.push("followup: its first story is not the published lead of the edition before");
+  // Held tokens by story, recounted apart from the builder's query: each token's best pool by a join.
+  const over = await rows<{ rank: number; position: number; mint: string; name: string | null; symbol: string | null; launched_at: string; pool: string }>(
+    "SELECT m.rank, m.position, m.mint, t.name, t.symbol, t.first_pool_created_at AS launched_at, b.pool_address AS pool " +
+    "FROM followup_members m JOIN tokens t ON t.mint = m.mint JOIN (" +
+    " SELECT mint, pool_address, ROW_NUMBER() OVER (PARTITION BY mint ORDER BY reserve_in_usd DESC NULLS LAST, pool_address) AS n, " +
+    " MAX(reserve_in_usd) OVER (PARTITION BY mint) AS top FROM followup_pools WHERE covers = ?" +
+    ") b ON b.mint = m.mint AND b.n = 1 WHERE m.covers = ? AND b.top > ? ORDER BY m.rank, m.position", day, day, FOLLOWUP_USD);
+  const names = namesBlocklist(blocklist);
+  const checks = await db.nsfwChecks(conn, over.map((h) => [h.name ?? "", h.symbol ?? ""]));
+  saved.forEach((r, i) => {
+    const s = stories[i];
+    const label = `followup story ${r.rank}`;
+    if (s === undefined) return;
+    if (!eq(at(s, "rank"), r.rank) || at(s, "theme") !== r.theme || at(s, "headline") !== r.headline || !eq(at(s, "tokens"), r.tokens)) {
+      p.push(`${label}: rank, theme, headline or tokens differ from the saved follow-up`);
+    }
+    if (r.members !== r.tokens || r.launched !== r.tokens) p.push(`${label}: ${r.tokens} tokens, but ${r.members} are saved, ${r.launched} of them launched on ${about}`);
+    // A day saves one count an id, the higher-ranked story's: more than this story's when two share it.
+    if (r.counted === null || r.counted < r.tokens) p.push(`${label}: ${r.tokens} tokens, but ${about} saved ${repr(r.counted)} for story ${repr(r.story_id)}`);
+    const want = over.filter((h) => h.rank === r.rank).map((h) => {
+      const shown = checks.get(db.pairKey(h.name, h.symbol)) === 0 && names.hit(h.name ?? "", h.symbol ?? "") === null;
+      return { position: h.position, mint: h.mint, name: shown ? h.name : null, symbol: shown ? h.symbol : null, launched_at: h.launched_at, pool: h.pool };
+    });
+    if (!eq(at(s, "tokens_with_pool_over"), want.length)) p.push(`${label}: tokens_with_pool_over ${repr(at(s, "tokens_with_pool_over"))} != SQL count ${want.length}`);
+    if (!eq(at(s, "held"), want)) p.push(`${label}: held tokens differ from the saved pool checks`);
+  });
+  // Launch order: no member launched before the one placed ahead of it.
+  const disorder = (await one<{ c: number }>(
+    "SELECT COUNT(*) AS c FROM (SELECT t.first_pool_created_at AS at, LAG(t.first_pool_created_at) OVER (PARTITION BY m.rank ORDER BY m.position) AS prev " +
+    "FROM followup_members m JOIN tokens t ON t.mint = m.mint WHERE m.covers = ?) WHERE prev > at", day))!.c;
+  if (disorder) p.push(`followup: ${disorder} tokens are placed after one launched later`);
   const n = (await one<{ pools: number; tokens: number; first: string | null }>(
     "SELECT COUNT(*) AS pools, COUNT(DISTINCT mint) AS tokens, MIN(checked_at) AS first FROM followup_pools WHERE covers = ?", day))!;
-  const launched = (await one<{ c: number }>(
-    "SELECT COUNT(DISTINCT f.mint) AS c FROM followup_pools f JOIN tokens t ON t.mint = f.mint " +
-    "WHERE f.covers = ? AND t.first_pool_created_at >= ? AND t.first_pool_created_at < ?", day, start, end))!.c;
-  const over = (await one<{ c: number }>(
-    "SELECT COUNT(DISTINCT mint) AS c FROM followup_pools WHERE covers = ? AND reserve_in_usd > ?", day, FOLLOWUP_USD))!.c;
-  if (!eq(tokens, n.tokens) || launched !== n.tokens) p.push(`followup: ${repr(tokens)} tokens, but checks are saved for ${n.tokens}, ${launched} of them launched on ${about}`);
+  const members = saved.reduce((x, r) => x + r.members, 0);
+  if (n.tokens !== members) p.push(`followup: pools were checked for ${n.tokens} tokens, but its stories hold ${members}`);
   if (!eq(at(f, "pools_checked"), n.pools)) p.push(`followup: pools_checked ${repr(at(f, "pools_checked"))} != SQL count ${n.pools}`);
-  if (!eq(at(f, "threshold_usd"), FOLLOWUP_USD)) p.push("followup: threshold altered");
-  if (!eq(at(f, "tokens_with_pool_over"), over)) p.push(`followup: tokens_with_pool_over ${repr(at(f, "tokens_with_pool_over"))} != SQL count ${over}`);
-  if (at(f, "checked_at") !== row.completed_at) p.push("followup: checked_at is not when the checks were completed");
   if (n.first === null || cmp(n.first, db.dayBounds(day)[1]) < 0) p.push("followup: a pool was checked before the covered day ended");
   return p;
 }

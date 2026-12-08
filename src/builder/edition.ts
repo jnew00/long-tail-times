@@ -168,9 +168,10 @@ export function trending(
 }
 
 export const FOLLOWUP_RULE =
-  "the lead story of the edition before, checked again while this edition was being published: each of its tokens' " +
-  "pools known to the collector is looked up on CoinGecko, and a token counts when one of its pools reports more " +
-  `than $${FOLLOWUP_USD} in reserves`;
+  "every story of the edition before (its front-page list and regulars), checked again while this edition was being " +
+  "published: each of its tokens' pools known to the collector is looked up on CoinGecko, and a token counts when one " +
+  `of its pools reports more than $${FOLLOWUP_USD} in reserves. Those tokens are listed with their place in their ` +
+  "story's launch order, 1 for the first launched, and the pool with the most reserves; no amounts are printed";
 
 export class NotReady extends Error {}
 
@@ -480,7 +481,7 @@ function shape(
   const stories = front.map((s, i) => storyJson(s, i + 1, blocklist, news.links.get(s.root_key), earlier, pictures.get(s.root_key), clues.get(s.root_key)));
   const regularsJson = regulars.map((s, i) => storyJson(s, front.length + i + 1, blocklist, news.links.get(s.root_key), earlier));
   return {
-    schema: 9,
+    schema: 10,
     covers: day,
     edition_date: db.addDays(day, 1),
     edition_number: db.daysBetween(day, FIRST_EDITION_DAY) + 1,
@@ -529,38 +530,68 @@ export const HEADLINE_RULE =
   "the time in a headline is the shortest span that holds half of the story's tokens, half rounded up, " +
   "rounded up to the minute";
 
-/** The follow-up box (see FOLLOWUP_RULE). */
+/** A token of the follow-up that had a pool above the threshold. name and symbol are null
+ * when they no longer pass the blocklist or is_nsfw. */
+export interface Held {
+  position: number; // in its story's launch order, 1 the first launched
+  mint: string;
+  name: string | null;
+  symbol: string | null;
+  launched_at: string;
+  pool: string;
+}
+
+export interface FollowupStory {
+  rank: number; // in the edition before
+  theme: string;
+  headline: string;
+  tokens: number;
+  tokens_with_pool_over: number;
+  held: Held[];
+}
+
+/** The follow-up box (see FOLLOWUP_RULE). Schema 10; up to schema 9 it followed the lead
+ * alone, with theme, headline, tokens and tokens_with_pool_over at the top. */
 export interface Followup {
   covers: Day;
   edition_date: string;
   edition_number: number;
-  theme: string;
-  headline: string;
-  tokens: number;
   pools_checked: number;
-  tokens_with_pool_over: number;
   threshold_usd: number;
   checked_at: string;
+  stories: FollowupStory[];
 }
 
 /** The completed follow-up saved for this day, or null. */
-export async function readFollowup(conn: Db, day: Day): Promise<Followup | null> {
+export async function readFollowup(conn: Db, day: Day, blocklist: Blocklist): Promise<Followup | null> {
   const f = await db.followup(conn, day);
   if (!f?.completed_at) return null;
   const about = await db.editionRow(conn, f.about);
   if (!about) return null;
-  const [pools, , over] = await db.followupCounts(conn, day, FOLLOWUP_USD);
+  const stories = await db.followupStories(conn, day);
+  if (!stories.length) return null; // checked before the follow-up took every story
+  const [pools] = await db.followupCounts(conn, day, FOLLOWUP_USD);
+  const held = await db.followupHeld(conn, day, FOLLOWUP_USD);
+  const names = namesBlocklist(blocklist);
+  const checks = await db.nsfwChecks(conn, held.map((h) => [h.name ?? "", h.symbol ?? ""]));
+  const shown = (h: db.HeldRow) => checks.get(db.pairKey(h.name, h.symbol)) === 0 && names.hit(h.name ?? "", h.symbol ?? "") === null;
   return {
     covers: f.about,
     edition_date: about.edition_date,
     edition_number: about.edition_number,
-    theme: f.theme,
-    headline: f.headline,
-    tokens: f.tokens,
     pools_checked: pools,
-    tokens_with_pool_over: over,
     threshold_usd: FOLLOWUP_USD,
     checked_at: f.completed_at,
+    stories: stories.map((s) => {
+      const mine = held.filter((h) => h.rank === s.rank);
+      return {
+        rank: s.rank, theme: s.theme, headline: s.headline, tokens: s.tokens, tokens_with_pool_over: mine.length,
+        held: mine.map((h) => ({
+          position: h.position, mint: h.mint, name: shown(h) ? h.name : null, symbol: shown(h) ? h.symbol : null,
+          launched_at: h.launched_at, pool: h.pool,
+        })),
+      };
+    }),
   };
 }
 
@@ -592,7 +623,7 @@ export async function build(
   }
   const news = { pick, links };
   const earlier = await earlierDays(conn, day);
-  const followup = await readFollowup(conn, day);
+  const followup = await readFollowup(conn, day, blocklist);
   // The front page's image strips, from the images the publisher has looked at.
   const pictures = new Map<string, StoryImage[]>();
   const checks = await db.storyChecks(conn, day);

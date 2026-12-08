@@ -98,18 +98,39 @@ export interface News {
   before_first_seconds: number;
 }
 
-/** The lead story of the edition before, looked up again a day later. */
+/** A token of the follow-up with a pool above the threshold; name and symbol null when withheld. */
+export interface Held {
+  position: number; // in its story's launch order, 1 the first launched
+  mint: string;
+  name: string | null;
+  symbol: string | null;
+  launched_at: string;
+  pool: string;
+}
+
+export interface FollowupStory {
+  rank: number; // in the edition before
+  theme: string;
+  headline: string;
+  tokens: number;
+  tokens_with_pool_over: number;
+  held: Held[];
+}
+
+/** The stories of the edition before, looked up again a day later. Up to schema 9 only its
+ * lead, in theme, headline, tokens and tokens_with_pool_over; from schema 10 every story. */
 export interface Followup {
   covers: string;
   edition_date: string;
   edition_number: number;
-  theme: string;
-  headline: string;
-  tokens: number;
   pools_checked: number;
-  tokens_with_pool_over: number;
   threshold_usd: number;
   checked_at: string;
+  theme?: string;
+  headline?: string;
+  tokens?: number;
+  tokens_with_pool_over?: number;
+  stories?: FollowupStory[];
 }
 
 /** The trending Solana tokens beside the day's launches (from No. 7). */

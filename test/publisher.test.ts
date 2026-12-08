@@ -244,10 +244,11 @@ describe("publish job", () => {
     later.d.close();
   });
 
-  it("follows up the lead of the edition before with a fresh look at its pools", async () => {
+  it("follows up every story of the edition before with a fresh look at its pools", async () => {
     const { d, store, deps: dp } = await deps();
     expect(await runOnce(dp)).toBe("published No. 2 (2026-12-03)");
-    const lead = JSON.parse(store.objects.get("editions/2026-12-04.json")!).stories[0];
+    const before = JSON.parse(store.objects.get("editions/2026-12-04.json")!);
+    const all = [...before.stories, ...(before.regulars ?? [])];
     for (let i = 0; i < 5; i++) {
       await d.prepare("INSERT INTO tokens (mint, name, symbol, first_pool_address, first_pool_created_at, first_dex) VALUES (?, 'Zebra', 'ZEB', ?, ?, 'pump-fun')")
         .bind(`z${i}`, `zp${i}`, `2026-12-04T10:0${i}:00Z`).run();
@@ -257,16 +258,36 @@ describe("publish job", () => {
     expect(await runOnce(dp)).toBe("published No. 3 (2026-12-04)");
 
     const e = JSON.parse(store.objects.get("editions/2026-12-05.json")!);
-    expect(e.followup).toMatchObject({
-      covers: "2026-12-03", edition_number: 2, theme: lead.theme, headline: lead.headline, tokens: lead.count,
-      pools_checked: lead.count, tokens_with_pool_over: 1, threshold_usd: 5000, checked_at: "2026-12-05T00:30:00Z",
-    });
-    expect((await d.prepare("SELECT COUNT(*) n FROM followup_pools WHERE reserve_in_usd IS NULL").first())?.n).toBe(1);
+    const f = e.followup;
+    expect(f).toMatchObject({ covers: "2026-12-03", edition_number: 2, threshold_usd: 5000, checked_at: "2026-12-05T00:30:00Z" });
+    expect(all.length).toBeGreaterThan(1);
+    expect(f.stories.map((s: any) => [s.rank, s.theme, s.headline, s.tokens])).toEqual(all.map((s) => [s.rank, s.theme, s.headline, s.count]));
+    const pools = (await d.prepare("SELECT COUNT(*) n FROM followup_pools").first<{ n: number }>())!.n;
+    expect(f.pools_checked).toBe(pools);
+    // The fake answers each call of up to 50 pools with its first over $5,000 and its last unknown.
+    expect((await d.prepare("SELECT COUNT(*) n FROM followup_pools WHERE reserve_in_usd IS NULL").first())?.n).toBe(Math.ceil(pools / 50));
+    const over = (await d.prepare("SELECT COUNT(DISTINCT mint) n FROM followup_pools WHERE reserve_in_usd > 5000").first<{ n: number }>())!.n;
+    const held = f.stories.flatMap((s: any) => s.held);
+    expect(over).toBeGreaterThan(0);
+    expect(held).toHaveLength(over);
+    for (const s of f.stories) {
+      expect(s.tokens_with_pool_over).toBe(s.held.length);
+      const order = [...all.find((x) => x.rank === s.rank).tokens].sort((a: any, b: any) => (a.launched_at < b.launched_at ? -1 : a.launched_at > b.launched_at ? 1 : 0));
+      for (const h of s.held) expect(order[h.position - 1].mint).toBe(h.mint);
+    }
     expect(e.compared).toEqual(["2026-12-03"]);
     expect(await validate(d, e, bl, 9, true)).toEqual([]);
+
     const bad = structuredClone(e);
-    bad.followup.tokens_with_pool_over = 2;
-    expect((await validate(d, bad, bl, 9, true)).some((p) => p.includes("tokens_with_pool_over 2 != SQL count 1"))).toBe(true);
+    const s = bad.followup.stories.find((x: any) => x.held.length);
+    s.tokens_with_pool_over += 1;
+    expect((await validate(d, bad, bl, 9, true)).some((p) => p.includes(`followup story ${s.rank}: tokens_with_pool_over`))).toBe(true);
+    const moved = structuredClone(e);
+    moved.followup.stories.find((x: any) => x.held.length).held[0].position += 1;
+    expect((await validate(d, moved, bl, 9, true)).some((p) => p.includes("held tokens differ"))).toBe(true);
+    const dropped = structuredClone(e);
+    dropped.followup.stories.pop();
+    expect((await validate(d, dropped, bl, 9, true)).some((p) => p.includes("stories, but"))).toBe(true);
     d.close();
   });
 
