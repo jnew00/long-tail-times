@@ -416,9 +416,9 @@ a.busiest:hover { background: rgb(249 209 30 / 0.12); color: var(--yellow); }
 .stories ol > li:first-child { border-top: 0; }
 /* Every row has the same parts: rank, run and up to four images on one line, the headline, then the busiest
    hour and the names. The headline's count, theme and window stand out from the template's words. */
-.stories .top { display: flex; align-items: flex-start; gap: 12px; min-height: 30px; margin: -1px 0 0 -4px; }
-.stories .top .run { margin: 2px 0 0; }
-.stories .top .strip { display: flex; gap: 4px; margin: 4px 0 0 auto; }
+.stories .top { display: flex; align-items: center; gap: 12px; min-height: 30px; margin: 10px 0 0; }
+.stories .top .run { margin: 0; }
+.stories .top .strip { display: flex; gap: 4px; margin: 0 0 0 auto; }
 .stories .top .strip img { width: 26px; height: 26px; }
 .stories h2 { margin-top: 2px; font: 500 23px/1.13 var(--text); letter-spacing: 0.004em; color: var(--steel); }
 .stories h2 b { font-weight: 600; color: var(--cream); }
@@ -458,12 +458,9 @@ a.busiest:hover { background: rgb(249 209 30 / 0.12); color: var(--yellow); }
 .spark rect { fill: var(--c); opacity: 0.65; }
 .spark rect.peak { opacity: 1; }
 /* A story row is one link to its page, so a tap anywhere on it opens the story. */
-/* Its key to the dial: a segment in its spray's colour on the row's rule, then its rank. */
-.stories .rank { display: flex; align-items: flex-start; gap: 7px; font: 400 12px/20px var(--mono); color: var(--steel); }
-.stories .rank::before { content: ""; width: 48px; height: 3px; background: var(--c); }
+/* Its key to the dial: its rank in the colour of its name. */
+.stories .rank { min-width: 22px; font: 800 30px/26px var(--display); color: var(--name); }
 .stories h2 a::after { content: ""; position: absolute; inset: 0; }
-.stories .rank::before { transform-origin: top; transition: scale 0.2s cubic-bezier(0.16, 1, 0.3, 1); }
-.stories li:is(:hover, :focus-within) .rank::before { scale: 1 2; }
 .tally .context { margin-top: 8px; }
 
 /* Searched and launched */
