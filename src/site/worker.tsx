@@ -9,7 +9,7 @@ import { ACTION_HEADERS, Refused, collecting, copiesOf, dailyCap, describe, elig
 import { useAssetVersion } from "./layout.tsx";
 import { MiniDial, storyHours } from "./dial.tsx";
 import { shortDate } from "./format.ts";
-import { Archive, CollectPage, Corrections, Failed, Front, Method, NotFound, Search, StoryPage } from "./pages.tsx";
+import { Archive, CollectPage, Corrections, Failed, FollowupPage, Front, Method, NotFound, Search, StoryPage } from "./pages.tsx";
 
 // CF_VERSION_METADATA: the deployed version, so a deploy starts with an empty edge cache and new asset URLs.
 type Env = { Bindings: { DB: Db; EDITIONS: Store; CF_VERSION_METADATA?: { id?: string } } & CollectEnv };
@@ -197,6 +197,28 @@ app.get("/edition/:date/collect.png", async (c) => {
   return resp ?? c.notFound();
 });
 
+/** A story's tokens as CSV, from the stored edition. A cell a spreadsheet would read as a formula
+ * starts with an apostrophe. */
+const csvCell = (v: string | null) => {
+  const s = v === null ? "" : /^[=+\-@\t\r]/.test(v) ? `'${v}` : v;
+  return /[",\r\n]|^\s|\s$/.test(s) ? `"${s.replaceAll('"', '""')}"` : s;
+};
+
+app.get("/edition/:date/story/:file{[0-9]{1,3}\\.csv}", async (c) => {
+  const day = c.req.param("date");
+  const rank = c.req.param("file").slice(0, -4);
+  if (!DAY.test(day)) return c.notFound();
+  const r = await byDateAround(c.env.DB, c.env.EDITIONS, day);
+  const s = r && allStories(r.p.edition).find((x) => String(x.rank) === rank);
+  if (!r || !s) return c.notFound();
+  const rows = [["order", "mint", "name", "symbol", "launched_utc", "dex", "pool"].join(",")];
+  s.tokens.forEach((t, i) => rows.push([String(i + 1), t.mint, t.name, t.symbol, t.launched_at, t.dex, t.pool ?? null].map(csvCell).join(",")));
+  c.header("Content-Type", "text/csv; charset=utf-8");
+  c.header("Content-Disposition", `attachment; filename="long-tail-times-${day}-story-${rank}.csv"`);
+  c.header("Cache-Control", keepFor(r.p, r.around.next));
+  return c.body(rows.join("\r\n") + "\r\n");
+});
+
 app.get("/edition/:date/story/:rank", async (c) => {
   const day = c.req.param("date");
   const rank = c.req.param("rank");
@@ -212,6 +234,21 @@ app.get("/edition/:date/story/:rank", async (c) => {
     collectable(r.p, c.env, !r.around.next);
     c.header("Cache-Control", keepFor(r.p, r.around.next));
     return c.html(<StoryPage p={r.p} s={s} around={r.around} image={cardUrl(c.req.url, day)} />);
+  });
+  return resp ?? c.notFound();
+});
+
+app.get("/edition/:date/followup", async (c) => {
+  const day = c.req.param("date");
+  if (!DAY.test(day)) return c.notFound();
+  const resp = await cached(c, `/edition/${day}/followup`, async () => {
+    const r = await byDateAround(c.env.DB, c.env.EDITIONS, day);
+    if (!r) return c.html(<NotFound what={`There is no edition dated ${shortDate(day)}.`} />, 404);
+    const f = r.p.edition.followup;
+    if (!f?.stories) return c.html(<NotFound what={`No. ${r.p.edition.edition_number} has no follow-up of every story.`} />, 404);
+    collectable(r.p, c.env, !r.around.next);
+    c.header("Cache-Control", keepFor(r.p, r.around.next));
+    return c.html(<FollowupPage p={r.p} f={f} stories={f.stories} around={r.around} />);
   });
   return resp ?? c.notFound();
 });

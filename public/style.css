@@ -489,6 +489,29 @@ p { text-wrap: pretty; }
 .followup .figure b { font-size: 64px; color: var(--yellow); }
 .followup .text { max-width: 31em; font: 500 21px/1.25 var(--text); color: var(--cream); text-wrap: pretty; }
 .followup .text .fine { font-size: 15px; white-space: nowrap; }
+/* From No. 8: every story of the edition before, each with its count and its earliest token to hold. */
+.lasted {
+  grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; grid-auto-flow: column;
+  grid-template-rows: repeat(var(--rows), auto); column-gap: 34px; margin: 12px 0 0; padding: 0; list-style: none;
+}
+.lasted li { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 10px; min-width: 0; padding: 4px 0; border-top: 1px solid var(--rule); font: 600 18px/24px var(--text); color: var(--cream); }
+.lasted li a { min-width: 0; overflow-wrap: anywhere; text-decoration: none; }
+.lasted li a:hover { text-decoration: underline 1px; text-underline-offset: 3px; }
+.lasted .held { font: 500 16px/24px var(--mono); color: var(--yellow); white-space: nowrap; }
+.lasted .first { margin-left: auto; font: 500 14px/24px var(--text); color: var(--steel); white-space: nowrap; }
+.held-story { margin-top: 2rem; }
+.held-story h2 { margin: 0; font: 600 26px/1.2 var(--semi); overflow-wrap: anywhere; }
+.held-story h2 a { text-decoration: none; }
+.held-story h2 a:hover { text-decoration: underline 1px; text-underline-offset: 4px; }
+.held-story h2 span { margin-left: 6px; font: 500 18px var(--mono); color: var(--yellow); }
+.held-story .none { margin: 0.4rem 0 0; color: var(--steel); }
+.held-story .tokens { width: 100%; margin-top: 0.6rem; table-layout: fixed; }
+.held-story .tokens th:nth-child(1) { width: 6em; }
+.held-story .tokens th:nth-child(3) { width: 9em; }
+.held-story .tokens th:nth-child(4) { width: 8em; }
+.held-story .tokens th:nth-child(5) { width: 13em; }
+.followup-page .dek { max-width: 46em; color: var(--steel); }
+.withheld { color: var(--steel); font-style: italic; }
 
 /* The day in numbers */
 .tallies { display: flex; margin: 0 -12px; padding: 14px 0 12px; border-top: 1px solid var(--rule-strong); }
@@ -545,6 +568,15 @@ p { text-wrap: pretty; }
 .story-top .timeline { margin-top: 0.5rem; }
 .story-top + .summary { margin-top: 1.5rem; }
 .summary { font-size: 1.05rem; margin: 0 0 1rem; max-width: 54ch; color: var(--steel); }
+/* Cite this story: the citation as text to select, a copy button once cite.js runs, and the CSV. */
+.cite { max-width: 64ch; margin: 0 0 1.25rem; padding: 10px 14px 12px; border-left: 3px solid var(--c, var(--rule)); background: var(--chamber); }
+.cite-text { margin: 0; font: 400 14px/1.45 var(--text); color: var(--cream); overflow-wrap: anywhere; }
+.cite-do { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; margin: 10px 0 0; font: 400 13px/1.4 var(--mono); }
+.cite-do button {
+  font: inherit; color: var(--ice); background: none; border: 1px solid var(--ice); border-radius: 4px; padding: 5px 10px; cursor: pointer;
+}
+.cite-do button:hover { background: rgb(143 196 238 / 0.12); }
+.cite-do a { color: var(--ice); }
 .spellings { font-size: 0.95rem; color: var(--cream); max-width: 60ch; }
 .spellings .said, .spellings .num { color: var(--steel); }
 .spellings .n { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
@@ -728,6 +760,7 @@ html { overflow-x: clip; }
   .followup .figure { font-size: 30px; line-height: 1.1; }
   .followup .figure b { font-size: 48px; }
   .followup .text { margin-top: 6px; font-size: 18px; }
+  .lasted { grid-template-columns: 1fr; grid-auto-flow: row; grid-template-rows: none; }
   .tallies dd { font-size: 44px; line-height: 1.05; }
   .tallies .copied dd { font-size: 30px; line-height: 1.1; }
   .tallies dt { font-size: 15px; }
@@ -760,6 +793,9 @@ html { overflow-x: clip; }
   .tokens td:nth-child(3) { grid-column: 2; grid-row: 2; font-size: 13px; color: var(--steel); }
   .tokens td:nth-child(5) { display: none; }
   .tokens td:nth-child(6) { grid-column: 3; grid-row: 2; text-align: right; }
+  /* The follow-up's tables have no DEX column: the links are the fifth cell. */
+  .held-story .tokens tr { grid-template-columns: 3.6em minmax(0, 1fr) auto; }
+  .held-story .tokens td:nth-child(5) { display: block; grid-column: 3; grid-row: 2; text-align: right; }
   .tokens .links a { display: inline-block; padding: 13px 0; margin: -13px 0 -13px 0.75rem; }
 }
 

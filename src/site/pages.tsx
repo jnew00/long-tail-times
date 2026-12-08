@@ -1,6 +1,6 @@
 import type { FC } from "hono/jsx";
 import { FIRST_PRINTING, ROYALTY_PERCENT } from "./collect.ts";
-import { type ArchiveEntry, type Around, type Correction, type Edition, type News, type Published, type Story, type WordDay, type XPost, allStories, frontNames, storyHourly, storyPeak } from "./data.ts";
+import { type ArchiveEntry, type Around, type Correction, type Edition, type Followup, type FollowupStory, type News, type Published, type Story, type WordDay, type XPost, allStories, frontNames, storyHourly, storyPeak } from "./data.ts";
 import { hasDeathWord } from "./death.ts";
 import { Footer, Layout, Masthead } from "./layout.tsx";
 import { Timeline } from "./timeline.tsx";
@@ -318,19 +318,19 @@ export const Front: FC<{ p: Published; around?: Around; image?: string }> = ({ p
             </ul>
           </section>
         )}
-        {f && (
+        {f && (f.stories ? <FollowupBox p={p} f={f} stories={f.stories} /> : (
           <section class="followup" aria-label="Follow-up">
             <h2>Follow-up <span>the lead of No. {f.edition_number}, a day later</span></h2>
-            <p class="figure"><b>{n(f.tokens_with_pool_over)}</b> of {n(f.tokens)}</p>
+            <p class="figure"><b>{n(f.tokens_with_pool_over!)}</b> of {n(f.tokens!)}</p>
             <p class="text">
-              tokens {hasDeathWord(f.theme)
+              tokens {hasDeathWord(f.theme!)
                 ? <>in <a href={`/edition/${f.edition_date}/story/1`}>that story</a></>
                 : <>named for <a href={`/edition/${f.edition_date}/story/1`}>{f.theme}</a></>}, launched on {dayMonth(f.covers)}, had a
               pool holding more than ${n(f.threshold_usd)} when checked at {hm(f.checked_at)} UTC on {dayMonth(f.checked_at.slice(0, 10))}.
               <span class="fine"> {n(f.pools_checked)} pools checked.</span>
             </p>
           </section>
-        )}
+        ))}
         {tr && tr.tokens.length > 0 && (
           <section class="searched" aria-label="Trending on Solana">
             <h2>
@@ -390,6 +390,117 @@ export const Front: FC<{ p: Published; around?: Around; image?: string }> = ({ p
   );
 };
 
+/** The paper's public address, for citations whatever host a page was read on. */
+export const SITE_URL = "https://longtailtimes.inceptyon.io";
+
+/** A citation a writer can paste: the headline as printed, the edition and the day it covers, the attribution and the link. */
+export const citation = (p: Published, s: Story) => {
+  const e = p.edition;
+  return `${s.headline} The Long Tail Times, No. ${e.edition_number}, ${shortDate(e.edition_date)}, from Solana launches of ` +
+    `${shortDate(e.covers)} UTC. Data by Coingecko API. ${SITE_URL}/edition/${e.edition_date}/story/${s.rank}`;
+};
+
+const Cite: FC<{ p: Published; s: Story }> = ({ p, s }) => (
+  <section class="cite" aria-label="Cite this story">
+    <p class="cite-text" data-cite-text="">{citation(p, s)}</p>
+    <p class="cite-do">
+      <button type="button" data-cite="" hidden>Copy citation</button>
+      <a href={`/edition/${p.edition.edition_date}/story/${s.rank}.csv`} download>All {n(s.tokens.length)} tokens as CSV</a>
+    </p>
+    <script type="module" src="/cite.js"></script>
+  </section>
+);
+
+/** 1st, 2nd, 3rd, 4th, 11th, 21st... */
+export const nth = (x: number) => {
+  const t = x % 100;
+  return `${n(x)}${t >= 11 && t <= 13 ? "th" : ["th", "st", "nd", "rd"][x % 10] ?? "th"}`;
+};
+
+/** A follow-up story by its theme, or by its number when the theme has a death word. */
+const followupLabel = (s: FollowupStory) => (hasDeathWord(s.theme) ? `Story ${s.rank}` : s.theme);
+const followupTotals = (stories: FollowupStory[]) =>
+  stories.reduce(([h, t], s) => [h + s.tokens_with_pool_over, t + s.tokens], [0, 0]);
+const followupWhen = (f: Followup) => <>when checked at {hm(f.checked_at)} UTC on {dayMonth(f.checked_at.slice(0, 10))}</>;
+
+/** From schema 10: every story of the edition before, a day later, on the front page. */
+const FollowupBox: FC<{ p: Published; f: Followup; stories: FollowupStory[] }> = ({ p, f, stories }) => {
+  const [held, tokens] = followupTotals(stories);
+  return (
+    <section class="followup every" aria-label="Follow-up">
+      <h2>Follow-up <span>the stories of No. {f.edition_number}, a day later</span></h2>
+      <p class="figure"><b>{n(held)}</b> of {n(tokens)}</p>
+      <p class="text">
+        tokens in <a href={`/edition/${f.edition_date}`}>No. {f.edition_number}</a>'s {stories.length} stories, launched
+        on {dayMonth(f.covers)}, had a pool holding more than ${n(f.threshold_usd)} {followupWhen(f)}.
+        {held > 0 && <> <a href={`/edition/${p.edition.edition_date}/followup`}>Which ones, and where each came in its story's launch order</a></>}
+      </p>
+      <ol class="lasted" style={`--rows:${Math.ceil(stories.length / 2)}`}>
+        {stories.map((s) => (
+          <li>
+            <a href={`/edition/${f.edition_date}/story/${s.rank}`}><bdi>{followupLabel(s)}</bdi></a>
+            <span class="held">{n(s.tokens_with_pool_over)} of {n(s.tokens)}</span>
+            {s.held.length > 0 && <span class="first">earliest the {nth(s.held[0].position)} launched</span>}
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+};
+
+/** From schema 10: the follow-up's tokens that held, story by story. */
+export const FollowupPage: FC<{ p: Published; f: Followup; stories: FollowupStory[]; around?: Around }> = ({ p, f, stories, around }) => {
+  const e = p.edition;
+  const [held, tokens] = followupTotals(stories);
+  return (
+    <Layout title={`The stories of No. ${f.edition_number}, a day later · The Long Tail Times, No. ${e.edition_number}`}>
+      <Masthead p={p} compact around={around} note="Follow-up" />
+      <main class="story followup-page" id="main">
+        <nav class="story-nav" aria-label={`No. ${e.edition_number}`}>
+          <a href={`/edition/${e.edition_date}`}>‹ Front page of No. {e.edition_number}</a>
+        </nav>
+        <h1>The stories of No. {f.edition_number}, a day later</h1>
+        <p class="dek">
+          Of the {n(tokens)} tokens in <a href={`/edition/${f.edition_date}`}>No. {f.edition_number}</a>'s {stories.length} stories,
+          launched on {dayMonth(f.covers)}, {n(held)} had a pool holding more than ${n(f.threshold_usd)} {followupWhen(f)}.
+          Each is listed with its place in its story's launch order, 1 for the first launched, and its pool holding the most.
+          {" "}{n(f.pools_checked)} pools checked.
+        </p>
+        {stories.map((s) => (
+          <section class="held-story">
+            <h2>
+              <a href={`/edition/${f.edition_date}/story/${s.rank}`}><bdi>{followupLabel(s)}</bdi></a>{" "}
+              <span>{n(s.tokens_with_pool_over)} of {n(s.tokens)}</span>
+            </h2>
+            {s.held.length === 0 ? <p class="none">None had a pool holding more than ${n(f.threshold_usd)}.</p> : (
+              <table class="tokens">
+                <thead>
+                  <tr><th class="num">Order</th><th>Name</th><th>Symbol</th><th>Launched (UTC)</th><th>Links</th></tr>
+                </thead>
+                <tbody>
+                  {s.held.map((t) => (
+                    <tr>
+                      <td class="num">{nth(t.position)}</td>
+                      <td>{t.name === null ? <span class="withheld">name withheld</span> : <bdi>{t.name}</bdi>}</td>
+                      <td class="mono">{t.symbol}</td>
+                      <td class="mono">{hms(t.launched_at)}</td>
+                      <td class="links">
+                        <a href={`https://solscan.io/token/${t.mint}`} rel="nofollow noopener" aria-label={`Explorer: ${t.name ?? t.symbol ?? "token"}`}>Explorer</a>
+                        <a href={poolHref(t.pool)} rel="nofollow noopener" aria-label={`GeckoTerminal: ${t.name ?? t.symbol ?? "token"}`}>GeckoTerminal</a>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </section>
+        ))}
+      </main>
+      <Footer p={p} />
+    </Layout>
+  );
+};
+
 export const StoryPage: FC<{ p: Published; s: Story; around?: Around; image?: string }> = ({ p, s, around, image }) => {
   const e = p.edition;
   // The first names, and every name the front page prints, so its counts can be found here.
@@ -433,6 +544,7 @@ export const StoryPage: FC<{ p: Published; s: Story; around?: Around; image?: st
           )}
         </div>
         <p class="summary">{summary(s, e)}</p>
+        <Cite p={p} s={s} />
         {s.variants.length > 1 && (
           <p class="spellings">
             <span class="said">{s.word ? "Names in this story: " : "Spellings: "}</span>

@@ -79,6 +79,24 @@ describe("story page", () => {
     expect(text).not.toContain("<script>alert");
     expect(text).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
   });
+
+  it("gives a citation with the headline as printed, and the story's tokens as CSV with no cell read as a formula", async () => {
+    fresh();
+    const e = JSON.parse(BODY);
+    e.stories[0].tokens[0].name = '=HYPERLINK("x"), "quoted"';
+    publish(JSON.stringify(e));
+    const s = e.stories[0];
+    const { text } = await get("/edition/2026-12-04/story/1");
+    expect(text).toContain(`${s.headline} The Long Tail Times, No. ${e.edition_number}, 4 December 2026, from Solana launches of 3 December 2026 UTC. ` +
+      "Data by Coingecko API. https://longtailtimes.inceptyon.io/edition/2026-12-04/story/1");
+    const csv = await get("/edition/2026-12-04/story/1.csv");
+    expect(csv.status).toBe(200);
+    const lines = csv.text.trimEnd().split("\r\n");
+    expect(lines[0]).toBe("order,mint,name,symbol,launched_utc,dex,pool");
+    expect(lines).toHaveLength(s.count + 1);
+    expect(lines[1]).toBe(`1,${s.tokens[0].mint},"'=HYPERLINK(""x""), ""quoted""",${s.tokens[0].symbol ?? ""},${s.tokens[0].launched_at},${s.tokens[0].dex},${s.tokens[0].pool ?? ""}`);
+    expect((await get("/edition/2026-12-04/story/99.csv")).status).toBe(404);
+  });
 });
 
 describe("archive", () => {
@@ -221,6 +239,37 @@ describe("day to day", () => {
     const page = await get(`/edition/2026-12-04/story/${regular.rank}`);
     expect(page.status).toBe(200);
     expect(page.text).toContain("day 4 or later running as a story; the day before it had 77 tokens.");
+    expect((await get("/edition/2026-12-04/followup")).status).toBe(404); // a lead-only follow-up has no page
+  });
+
+  it("follows up every story of the edition before, and lists the tokens that held in their launch order", async () => {
+    fresh();
+    const e = JSON.parse(BODY);
+    const held = (position: number, name: string | null) =>
+      ({ position, mint: `m${position}`, name, symbol: name && "HLD", launched_at: "2026-12-02T10:11:12Z", pool: `p${position}` });
+    e.followup = {
+      covers: "2026-12-02", edition_date: "2026-12-03", edition_number: 1, pools_checked: 1800, threshold_usd: 5000,
+      checked_at: "2026-12-04T00:12:00Z",
+      stories: [
+        { rank: 1, theme: "Warren", headline: "x", tokens: 1562, tokens_with_pool_over: 2, held: [held(11, "Warren Coin"), held(402, null)] },
+        { rank: 2, theme: "RIP Bob", headline: "y", tokens: 40, tokens_with_pool_over: 0, held: [] },
+      ],
+    };
+    publish(JSON.stringify(e, null, 2));
+    const { text } = await get("/");
+    expect(text).toContain("<b>2</b> of 1,602");
+    expect(text).toContain("2 stories, launched");
+    expect(text).toContain('<a href="/edition/2026-12-03/story/1"><bdi>Warren</bdi></a><span class="held">2 of 1,562</span><span class="first">earliest the 11th launched</span>');
+    expect(text).toContain('<a href="/edition/2026-12-03/story/2"><bdi>Story 2</bdi></a>'); // a death word: its number, not its theme
+    expect(text).not.toContain("RIP Bob");
+    expect(text).toContain('href="/edition/2026-12-04/followup"');
+    const page = await get("/edition/2026-12-04/followup");
+    expect(page.status).toBe(200);
+    expect(page.text).toContain('<td class="num">11th</td><td><bdi>Warren Coin</bdi></td>');
+    expect(page.text).toContain('<td class="num">402nd</td><td><span class="withheld">name withheld</span></td>');
+    expect(page.text).toContain("https://www.geckoterminal.com/solana/pools/p11");
+    expect(page.text).toContain("None had a pool holding more than $5,000.");
+    expect(page.text).not.toContain("RIP Bob");
   });
 });
 
