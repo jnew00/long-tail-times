@@ -283,13 +283,15 @@ describe("news beside a story", () => {
     const e = JSON.parse(BODY);
     const [lead, b, c, d] = e.stories;
     const post = { handle: "elonmusk", name: "Elon Musk", id: "2129719087127466121", url: "https://x.com/elonmusk/status/2129719087127466121", posted_at: "2026-12-06T23:26:13Z", linked_by: 11, first_link_at: "2026-12-06T23:29:40Z" };
-    for (const s of e.stories) s.clues = { looked_up: 35, web: null, series: [], x_posts: [] };
+    for (const s of e.stories) s.clues = { looked_up: 35, web: null, listed: null, series: [], x_posts: [] };
     // The page a web search found leads, ahead of a post only one token checked links; names
     // reused again and again stay on the story page.
     lead.clues.web = { title: "Gigacat", url: "https://knowyourmeme.com/memes/gigacat", source: "knowyourmeme.com", published: "2025-05-07" };
     lead.clues.series = [{ name: "Chaotic Rocket", symbol: "CHAROC", count: Math.ceil(lead.count / 2), hours: 24 }];
     lead.clues.x_posts = [{ ...post, linked_by: 1, name: null }];
     b.clues.x_posts = [post];
+    lead.clues.listed = { id: "gigacat-4", name: "Gigacat", symbol: "GIGACAT" };
+    e.stories[4].clues.listed = { id: "gigacat-4", name: "Gigacat", symbol: "GIGACAT" };
     c.news = [{ title: "Outlet on " + c.theme, url: "https://news.example/c", source: "Outlet", posted_at: c.first_launch, before_first_seconds: 600 }];
     publish(JSON.stringify(e, null, 2));
     const front = (await get("/")).text;
@@ -298,12 +300,13 @@ describe("news beside a story", () => {
     expect(leadClue).toContain('<a class="head" href="https://knowyourmeme.com/memes/gigacat" rel="nofollow noopener">Gigacat');
     expect(leadClue).toContain('<span class="src">knowyourmeme.com, May 2025</span>');
     expect(leadClue).not.toContain("again and again");
-    expect(leadClue).toContain(`href="/edition/${e.edition_date}/story/1">1 more ›</a>`);
+    expect(leadClue).toContain(`href="/edition/${e.edition_date}/story/1">2 more ›</a>`);
     expect(clue(b.rank)).toContain('11 of the 35 tokens checked link <a href="https://x.com/elonmusk/status/2129719087127466121"');
     expect(clue(b.rank)).toContain("one post on X by Elon Musk (@elonmusk)");
     expect(clue(b.rank)).toContain("posted 6 Dec 23:26 UTC, 3m before the first checked token linking it.");
     expect(clue(c.rank)).toContain("news.example/c");
-    expect(clue(d.rank)).toContain("No news, web page or post on X found for these names");
+    expect(clue(d.rank)).toContain("No news, web page, listed coin or post on X found for these names");
+    expect(clue(e.stories[4].rank)).toContain('CoinGecko already lists a coin with this name: <a class="head" href="https://www.coingecko.com/en/coins/gigacat-4" rel="nofollow noopener"><bdi>Gigacat</bdi> (GIGACAT)');
     expect(front).not.toContain('class="wires"');
     const page = (await get(`/edition/${e.edition_date}/story/1`)).text;
     expect(page).toContain("Chaotic Rocket</bdi><span class=\"mono\"> (CHAROC)</span>: ");
@@ -311,6 +314,7 @@ describe("news beside a story", () => {
     expect(page).toContain("@elonmusk, ");
     expect(page).toContain("Found by web search");
     expect(page).toContain("knowyourmeme.com, 7 May 2025");
+    expect(page).toContain("Already listed on CoinGecko");
   });
 });
 

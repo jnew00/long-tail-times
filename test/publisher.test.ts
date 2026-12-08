@@ -85,6 +85,7 @@ function fakeCoinGecko() {
   const f = (async (url: string) => {
     calls++;
     if (String(url).includes("/search/trending")) return new Response(JSON.stringify(TRENDING));
+    if (String(url).includes("/api/v3/search?")) return new Response(JSON.stringify({ coins: [] })); // no listed coins
     const pools = /pools\/multi\/([^?]+)/.exec(String(url))?.[1].split(",");
     // Pool lookups: the first pool asked for holds $5,000, the last is unknown, the rest hold $10.
     if (pools) {

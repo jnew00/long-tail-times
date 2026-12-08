@@ -1,6 +1,8 @@
 /** R24 clues: what a reader can follow up about a front-page story's names, from the database
  * alone, beside its news (src/news):
  * - web: the page a web search returned for what the names refer to (story_checks);
+ * - listed: a coin CoinGecko already lists with the story's most common name and symbol, the
+ *   token they copy (listed_checks);
  * - posts on X: posts its tokens link to in their CoinGecko token info (token_links), by an
  *   account judged a public figure or organisation (x_accounts) that X gives as its author
  *   (x_posts). A post's time is read from its id, which X builds from the time it was posted;
@@ -16,7 +18,8 @@ export const LOOKUPS_PER_STORY = 40; // the story's most common name and symbol 
 
 export const CLUES_RULE =
   "a front-page story's clues are the page a web search by a model returned for what its names refer to, shown " +
-  "with the page's own title and the date the search engine gives for it; the posts on X its tokens link to in " +
+  "with the page's own title and the date the search engine gives for it; a coin CoinGecko already lists with its " +
+  "most common name and symbol on another address, from CoinGecko's search; the posts on X its tokens link to in " +
   "CoinGecko's token info, read for the first token of each of its " +
   `${LOOKUPS_PER_STORY} most common names and symbols; and the exact names and symbols launched ${SERIES_MIN} or more times. ` +
   "A post is shown only when a model has judged its account a public figure or organisation and X's oEmbed " +
@@ -48,9 +51,16 @@ export interface WebPage {
   published: string | null; // YYYY-MM-DD, as the search engine gave it
 }
 
+export interface ListedCoin {
+  id: string; // CoinGecko's coin id
+  name: string;
+  symbol: string;
+}
+
 export interface StoryClues {
   looked_up: number; // the story's tokens whose links were looked up
   web: WebPage | null;
+  listed: ListedCoin | null;
   series: Series[];
   x_posts: XPost[];
 }
@@ -62,6 +72,13 @@ export function webPage(check: db.StoryCheck | undefined, blocklist: Blocklist):
   if (!printable({ url: check.url, title: check.title, source_name: check.source }, blocklist)) return null;
   if (blocklist.hit(check.title) !== null || blocklist.hit(check.source) !== null) return null;
   return { title: check.title, url: check.url, source: check.source, published: check.published };
+}
+
+/** The listed coin a story's check found, when it may be shown. */
+export function listedCoin(check: db.ListedCheck | undefined, blocklist: Blocklist): ListedCoin | null {
+  if (!check?.coin_id || !check.coin_name || !check.coin_symbol) return null;
+  if (blocklist.hit(check.coin_name, check.coin_symbol) !== null) return null;
+  return { id: check.coin_id, name: check.coin_name, symbol: check.coin_symbol };
 }
 
 /** A display name, when the blocklist passes it. */
@@ -158,6 +175,7 @@ export function postsToVerify(tokens: Token[], links: Map<string, db.TokenLinks>
 export function storyClues(
   tokens: Token[], links: Map<string, db.TokenLinks>, publicHandles: Map<string, number>, authors: Map<string, string | null>,
   blocklist: Blocklist, dayEnd: string, names: Map<string, string | null> = new Map(), check?: db.StoryCheck,
+  listed?: db.ListedCheck,
 ): StoryClues {
   const death = deathWords(blocklist);
   const all = pairs(tokens);
@@ -195,5 +213,5 @@ export function storyClues(
       handle: x.handle, name: shownName(names.get(x.id), blocklist), id: x.id, url: `https://x.com/${x.handle}/status/${x.id}`,
       posted_at: posted!, linked_by: x.linked, first_link_at: x.first.launched_at,
     }));
-  return { looked_up: lookedUp, web: webPage(check, blocklist), series, x_posts };
+  return { looked_up: lookedUp, web: webPage(check, blocklist), listed: listedCoin(listed, blocklist), series, x_posts };
 }

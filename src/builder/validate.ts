@@ -20,7 +20,7 @@ import { ATTRIBUTION, COMPARE_DAYS, FIRST_EDITION_DAY, FOLLOWUP_USD, FRONT_NAMES
 import * as headline from "./headline.ts";
 import { near } from "./group.ts";
 import { NEWS_PER_STORY, candidates, mentions, newsTerm, printable } from "../news/match.ts";
-import { LOOKUPS_PER_STORY, SERIES_MIN, SERIES_SHOWN, X_HOSTS, X_POSTS_SHOWN, linkTexts, shownName, webPage } from "./clues.ts";
+import { LOOKUPS_PER_STORY, SERIES_MIN, SERIES_SHOWN, X_HOSTS, X_POSTS_SHOWN, linkTexts, listedCoin, shownName, webPage } from "./clues.ts";
 import { reportsDeath } from "./edition.ts";
 import { hasQuotation, key, normalise, printableTheme } from "./normalise.ts";
 import { ValueError, commas, eq, int, isDict, repr } from "./py.ts";
@@ -184,6 +184,7 @@ async function checkClues(conn: Db, day: db.Day, stories: unknown[], regulars: u
   // A story a web search found sensitive is never shown; a page shown is the one its search saved.
   const checks = new Map([...(await db.storyChecks(conn, day)).values()].map((c) => [c.story_id, c]));
   const dropped = await db.droppedStories(conn, day);
+  const listed = new Map([...(await db.listedChecks(conn, day)).values()].map((c) => [c.story_id, c]));
   for (const s of [...stories, ...regulars]) {
     if (dropped.has(at(s, "id") as string)) p.push(`story ${repr(at(s, "theme"))} was found sensitive but is shown`);
   }
@@ -192,6 +193,8 @@ async function checkClues(conn: Db, day: db.Day, stories: unknown[], regulars: u
     const c = at(s, "clues");
     const want = webPage(checks.get(at(s, "id") as string), blocklist);
     if (!eq(at(c, "web"), want)) p.push(`${label}: web ${repr(at(c, "web"))} != saved ${repr(want)}`);
+    const wantListed = listedCoin(listed.get(at(s, "id") as string), blocklist);
+    if (!eq(at(c, "listed"), wantListed)) p.push(`${label}: listed ${repr(at(c, "listed"))} != saved ${repr(wantListed)}`);
     const mints = list(at(s, "tokens")).map((t) => at(t, "mint") as string);
     const pairs = (await db.pairCounts(conn, mints)).sort((a, b) => b.count - a.count || cmp(a.first, b.first));
     // The sample: the first token of each of the most common pairs, as "launch time mint".

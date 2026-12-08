@@ -4,8 +4,9 @@ import { SERIES_MIN, linkedPosts, lookupMints, postedAt, storyClues } from "../.
 import { build, storyId } from "../../src/builder/edition.ts";
 import { validate } from "../../src/builder/validate.ts";
 import { DAY, loadBlocklist, memoryDb } from "./support.ts";
-import { candidates, pageDate, search, unsearched } from "../../src/publisher/clues.ts";
-import { storyChecks } from "../../src/builder/db.ts";
+import { candidates, checkListed, forFind, pageDate, search, unlisted, unsearched } from "../../src/publisher/clues.ts";
+import { listedChecks, storyChecks } from "../../src/builder/db.ts";
+import { api } from "../../src/collector/feed.ts";
 
 const POST = "2129719087127466121"; // posted 2026-12-06 23:26:13 UTC
 const links = (twitter: string | null, ...websites: string[]) => ({ twitter, websites: JSON.stringify(websites) });
@@ -81,6 +82,40 @@ describe("clues", () => {
     expect(told).toEqual(stories.map((s) => s.theme));
   });
 
+  it("keeps a coin CoinGecko lists with a story's most common name and symbol, unless it is one of its tokens", async () => {
+    const d = await memoryDb();
+    const stories = await candidates(d, DAY, blocklist, 9);
+    const top = (s: (typeof stories)[number]) => {
+      const counts = new Map<string, number>();
+      for (const t of s.tokens) counts.set(JSON.stringify([t.name, t.symbol]), (counts.get(JSON.stringify([t.name, t.symbol])) ?? 0) + 1);
+      return JSON.parse([...counts].sort((a, b) => b[1] - a[1])[0][0]) as [string, string];
+    };
+    const [copied, own, failing] = stories.filter((s) => top(s)[0] && top(s)[1]);
+    const asked: string[] = [];
+    const fetch = (async (url: string) => {
+      const u = new URL(url);
+      asked.push(u.pathname);
+      if (u.pathname.endsWith("/search")) {
+        const q = u.searchParams.get("query")!;
+        if (q === top(failing)[0].trim()) return new Response("down", { status: 503 });
+        const s = q === top(copied)[0].trim() ? copied : own;
+        // Same name, other symbol; then the same name and symbol in other case.
+        return Response.json({ coins: [{ id: "other", name: q, symbol: "NOPE" }, { id: `coin-${s === copied ? "a" : "b"}`, name: ` ${q.toUpperCase()}`, symbol: top(s)[1].toLowerCase(), market_cap_rank: 12 }] });
+      }
+      return Response.json({ platforms: { solana: u.pathname.endsWith("coin-b") ? own.tokens[0].mint : "Older1111111111111111111111111111111111111" } });
+    }) as typeof globalThis.fetch;
+    const now = new Date("2026-12-04T00:30:00Z");
+    const [saved, failed] = await checkListed(d, api("k", "demo"), DAY, [copied, own, failing], { fetch, sleep: async () => {}, now: () => now });
+    expect([saved, failed]).toEqual([2, 1]);
+    const checks = await listedChecks(d, DAY);
+    expect(checks.get(copied.root_key)).toEqual({ story_id: storyId(copied), coin_id: "coin-a", coin_name: top(copied)[0].trim().toUpperCase(), coin_symbol: top(copied)[1].toLowerCase(), coin_rank: 12 });
+    expect(checks.get(own.root_key)?.coin_id).toBeNull();
+    expect((await unlisted(d, DAY, [copied, own, failing])).map((s) => s.root_key)).toEqual([failing.root_key]);
+    expect(asked.filter((p) => p.startsWith("/api/v3/coins/"))).toEqual(["/api/v3/coins/coin-a", "/api/v3/coins/coin-b"]);
+    // The search is told the listed coin.
+    expect((await forFind(d, copied, DAY)).listed).toEqual({ name: top(copied)[0].trim().toUpperCase(), symbol: top(copied)[1].toLowerCase(), id: "coin-a", rank: 12 });
+  });
+
   it("puts clues in the edition, and the validator recounts them from the saved links", async () => {
     const d = await memoryDb();
     const [plain, analysis] = await build(d, DAY, blocklist, 9);
@@ -96,6 +131,7 @@ describe("clues", () => {
       d.prepare("INSERT INTO x_accounts VALUES (?,?,?,?,?)").bind("elonmusk", 1, "test", "2026-12-04T00:16:00Z", JSON.stringify(["Elon Musk"])),
       d.prepare("INSERT INTO x_posts VALUES (?,?,?,?)").bind("1857000000000000000", "elonmusk", "2026-12-04T00:17:00Z", "Elon Musk"),
       d.prepare("INSERT INTO story_checks VALUES (?,?,?,?,?,?,?,?,?,?,?)").bind(DAY, analysis.stories.find((s) => s.theme === lead.theme)!.root_key, lead.id, lead.theme, "https://knowyourmeme.com/memes/x", "Know the meme", "knowyourmeme.com", "2025-05-07", 0, "test", "2026-12-04T00:16:00Z"),
+      d.prepare("INSERT INTO listed_checks VALUES (?,?,?,?,?,?,?,?,?,?)").bind(DAY, analysis.stories.find((s) => s.theme === lead.theme)!.root_key, lead.id, "Gigacat", "GIGACAT", "gigacat-4", "Gigacat", "GIGACAT", 9349, "2026-12-04T00:16:00Z"),
     ]);
     // The fixture's day ends before the post, so give it an older one.
     const older = "1857000000000000000";
@@ -105,6 +141,7 @@ describe("clues", () => {
     expect(clues.looked_up).toBe(2);
     expect(clues.x_posts).toMatchObject([{ handle: "elonmusk", name: "Elon Musk", id: older, linked_by: 2, first_link_at: first.launched_at }]);
     expect(clues.web).toEqual({ title: "Know the meme", url: "https://knowyourmeme.com/memes/x", source: "knowyourmeme.com", published: "2025-05-07" });
+    expect(clues.listed).toEqual({ id: "gigacat-4", name: "Gigacat", symbol: "GIGACAT" });
     expect(edition.regulars.every((s) => s.clues === null)).toBe(true);
     expect(await validate(d, edition, blocklist, 9)).toEqual([]);
 
@@ -116,6 +153,8 @@ describe("clues", () => {
     expect(problems.some((p) => p.includes("posted_at does not follow from its id"))).toBe(true);
     tampered.stories[at].clues!.web!.title = "Something else";
     expect((await validate(d, tampered, blocklist, 9)).some((p) => p.includes("clues: web"))).toBe(true);
+    tampered.stories[at].clues!.listed = { id: "bitcoin", name: "Bitcoin", symbol: "BTC" };
+    expect((await validate(d, tampered, blocklist, 9)).some((p) => p.includes("clues: listed"))).toBe(true);
 
     // A story its search found sensitive leaves the front page, and an edition that shows it fails.
     await d.prepare("UPDATE story_checks SET sensitive = 1").run();

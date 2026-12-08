@@ -145,19 +145,24 @@ const linkers = (x: XPost, checked: number) =>
 
 /** The clue a story leads with: its first headline (always, for a death-word story, whose
  * headline is the report that let it print); else a post on X that two or more of the tokens
- * checked link, or half of them; else the page its web search found; else any post. Names
+ * checked link, or half of them; else the page its web search found; else the coin CoinGecko
+ * already lists with its most common name; else any post. Names
  * reused again and again say nothing about what they refer to, so they stay on the story page. */
-function firstClue(s: Story): "post" | "news" | "web" | null {
+function firstClue(s: Story): "post" | "news" | "web" | "listed" | null {
   const c = s.clues;
   const x = c?.x_posts[0];
   if (s.news?.length) return "news";
   if (x && (x.linked_by >= 2 || x.linked_by * 2 >= c!.looked_up)) return "post";
   if (c?.web) return "web";
+  if (c?.listed) return "listed";
   if (x) return "post";
   return null;
 }
 
-const clueCount = (s: Story) => (s.clues?.web ? 1 : 0) + (s.clues?.x_posts.length ?? 0) + (s.news?.length ?? 0);
+const clueCount = (s: Story) =>
+  (s.clues?.web ? 1 : 0) + (s.clues?.listed ? 1 : 0) + (s.clues?.x_posts.length ?? 0) + (s.news?.length ?? 0);
+
+const coinHref = (id: string) => `https://www.coingecko.com/en/coins/${encodeURIComponent(id)}`;
 
 /** "7 Dec" for a page from the two months before the story, "May 2025" for an older one. */
 function pageWhen(published: string, first: string): string {
@@ -174,10 +179,11 @@ const byline = (x: XPost) => (x.name ? `${x.name} (@${x.handle})` : `@${x.handle
  * An edition from before clues shows the first headline, or nothing. */
 const Clue: FC<{ p: Published; s: Story }> = ({ p, s }) => {
   const kind = firstClue(s);
-  if (!kind) return s.clues ? <p class="clue none"><span class="kicker">Clue</span>No news, web page or post on X found for these names</p> : null;
+  if (!kind) return s.clues ? <p class="clue none"><span class="kicker">Clue</span>No news, web page, listed coin or post on X found for these names</p> : null;
   const more = clueCount(s) - 1;
   const x = s.clues?.x_posts[0];
   const web = s.clues?.web;
+  const coin = s.clues?.listed;
   const news = s.news?.[0];
   return (
     <p class="clue">
@@ -189,6 +195,10 @@ const Clue: FC<{ p: Published; s: Story }> = ({ p, s }) => {
       {kind === "web" && web && <>
         <a class="head" href={web.url} rel="nofollow noopener">{web.title}<Out /></a>{" "}
         <span class="src">{web.source}{web.published && `, ${pageWhen(web.published, s.tokens[0].launched_at)}`}</span>
+      </>}
+      {kind === "listed" && coin && <>
+        CoinGecko already lists a coin with this name:{" "}
+        <a class="head" href={coinHref(coin.id)} rel="nofollow noopener"><bdi>{coin.name}</bdi> ({coin.symbol})<Out /></a>
       </>}
       {kind === "news" && news && <>
         <a class="head" href={news.url} rel="nofollow noopener">{news.title}<Out /></a>{" "}
@@ -413,6 +423,15 @@ export const StoryPage: FC<{ p: Published; s: Story; around?: Around; image?: st
                 </ol>
               </>
             )}
+            {s.clues.listed && (
+              <>
+                <h3>Already listed on CoinGecko</h3>
+                <p>
+                  <a href={coinHref(s.clues.listed.id)} rel="nofollow noopener"><bdi>{s.clues.listed.name}</bdi> ({s.clues.listed.symbol})<Out /></a>{" "}
+                  has the story's most common name and symbol, on an address none of its tokens has.
+                </p>
+              </>
+            )}
             {s.clues.series.length > 0 && (
               <>
                 <h3>Names launched again and again</h3>
@@ -437,10 +456,10 @@ export const StoryPage: FC<{ p: Published; s: Story; around?: Around; image?: st
                 </ol>
               </>
             )}
-            {clueCount(s) === 0 && !s.clues.series.length && <p>None found: no page from a web search, no post on X by a public account among its tokens' links, and no headline in CoinGecko's news feed.</p>}
+            {clueCount(s) === 0 && !s.clues.series.length && <p>None found: no page from a web search, no coin CoinGecko lists with its name, no post on X by a public account among its tokens' links, and no headline in CoinGecko's news feed.</p>}
             <p class="fine">
               Shown beside the tokens, not as their cause. The page is the one a web search by a model returned, with the title and
-              date the search engine gives for it. Links are read from CoinGecko's token info for the first token
+              date the search engine gives for it. A listed coin is the first CoinGecko's search gives with the same name and symbol. Links are read from CoinGecko's token info for the first token
               of each of the story's 40 most common names and symbols ({n(s.clues.looked_up)} tokens checked). A post is named only when a
               model judged its account a public figure or organisation and X gives that account as its author; its time is read
               from the post's id.

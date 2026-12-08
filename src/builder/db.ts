@@ -464,6 +464,22 @@ export async function storyChecks(db: Db, day: Day): Promise<Map<string, StoryCh
   return new Map(rows.map(({ story_key, ...c }) => [story_key, c]));
 }
 
+/** Whether CoinGecko lists a coin with a story's name (see migrations/0018_listed_checks.sql). */
+export interface ListedCheck {
+  story_id: string;
+  coin_id: string | null;
+  coin_name: string | null;
+  coin_symbol: string | null;
+  coin_rank: number | null;
+}
+
+/** story key -> its listed-coin check, for the covered day's stories checked. */
+export async function listedChecks(db: Db, day: Day): Promise<Map<string, ListedCheck>> {
+  const rows = await all<ListedCheck & { story_key: string }>(db,
+    "SELECT story_key, story_id, coin_id, coin_name, coin_symbol, coin_rank FROM listed_checks WHERE covers = ?", day);
+  return new Map(rows.map(({ story_key, ...c }) => [story_key, c]));
+}
+
 export const DROPPED_DAYS = 7; // a story found sensitive stays off the front page this many days after
 
 /** The ids (storyId) of stories kept off the front page as sensitive: found so on the covered day

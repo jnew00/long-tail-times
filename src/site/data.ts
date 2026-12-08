@@ -44,6 +44,8 @@ export interface Clues {
   looked_up: number;
   // From schema 9: the page a web search returned for what the names refer to.
   web?: { title: string; url: string; source: string; published: string | null } | null;
+  // From schema 9: the coin CoinGecko already lists with the story's most common name and symbol.
+  listed?: { id: string; name: string; symbol: string } | null;
   series: { name: string | null; symbol: string | null; count: number; hours: number }[];
   x_posts: XPost[];
 }

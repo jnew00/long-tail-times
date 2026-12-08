@@ -169,6 +169,15 @@ export async function runOnce(d: Deps): Promise<string> {
     // R24: a web search for what each story that could lead a row is named for, before the news
     // choice, since a sensitive story is dropped and the next one moves up; past the grace
     // period it is skipped.
+    // The coin CoinGecko lists with each candidate story's name is a clue and a lead for the search.
+    if (d.cg && now.getTime() < db.parse(db.dayBounds(day)[1]).getTime() + NEWS_GRACE_MS) {
+      const unlisted = await clues.unlisted(d.db, day, await clues.candidates(d.db, day, d.blocklist, keep));
+      if (unlisted.length) {
+        const [saved, failed] = await clues.checkListed(d.db, d.cg, day, unlisted, { ...d.fetchOptions, now: () => d.now?.() ?? new Date(), until: Date.now() + SEARCH_MS });
+        log(`${day}: listed coins checked for ${saved} stories${failed ? `, ${failed} failed` : ""}`);
+        if (saved < unlisted.length) return `${day}: ${unlisted.length - saved} stories left to check on CoinGecko`;
+      }
+    }
     if (d.find && now.getTime() < db.parse(db.dayBounds(day)[1]).getTime() + NEWS_GRACE_MS) {
       const todo = await clues.unsearched(d.db, day, await clues.candidates(d.db, day, d.blocklist, keep));
       // The links its tokens give are leads for the search: look them up first.

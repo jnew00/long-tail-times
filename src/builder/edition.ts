@@ -587,6 +587,7 @@ export async function build(
   // The front page's image strips, from the images the publisher has looked at.
   const pictures = new Map<string, StoryImage[]>();
   const checks = await db.storyChecks(conn, day);
+  const listed = await db.listedChecks(conn, day);
   const dropped = await db.droppedStories(conn, day);
   const { front } = frontPage(a.stories, keep, blocklist, links, earlier, dropped);
   const urls = await db.imageUrls(conn, front.flatMap((s) => s.tokens.map((t) => t.mint)));
@@ -605,7 +606,7 @@ export async function build(
     const author = authors.get(id);
     return name !== null && author != null && (judgedNames.get(author) ?? []).includes(name);
   }));
-  const clues = new Map(front.map((s) => [s.root_key, storyClues(s.tokens, linked, accounts, authors, blocklist, db.dayBounds(day)[1], names, checks.get(s.root_key))]));
+  const clues = new Map(front.map((s) => [s.root_key, storyClues(s.tokens, linked, accounts, authors, blocklist, db.dayBounds(day)[1], names, checks.get(s.root_key), listed.get(s.root_key))]));
   const edition = shape(day, now ?? new Date(), rows, a, hour, hourly, keep, blocklist, [earliest, firstLive], dex, coinIds, news, earlier, followup, await db.trending(conn, day), pictures, clues, dropped);
   return [edition, a];
 }
