@@ -517,7 +517,7 @@ a.busiest:hover { background: rgb(249 209 30 / 0.12); color: var(--yellow); }
 /* Footer */
 .footer { margin: 0 -12px; padding: 6px 0 12px; border-top: 1px solid var(--rule-strong); text-align: center; }
 .footer nav, .footer .row, .footer .credit { display: flex; justify-content: center; flex-wrap: wrap; gap: 0.2rem 0; font: 400 16px/26px var(--mono); color: var(--cream); }
-.footer nav > * + *::before, .footer .row > * + *::before { content: "·"; margin: 0 0.75em; color: var(--steel); }
+.footer nav > * + *::before, .footer .row > * + *::before { content: "·"; display: inline-block; margin: 0 0.75em; color: var(--steel); }
 .footer nav a, .footer .row a, .footer .credit a { text-decoration: none; }
 .footer nav a:hover, .footer .row a:hover, .footer .credit a:hover { text-decoration: underline; }
 .footer nav a[aria-current] { text-decoration: underline; text-decoration-color: var(--ice); text-underline-offset: 0.3em; }
