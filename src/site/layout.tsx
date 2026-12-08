@@ -91,6 +91,34 @@ export const Footer: FC<{ p?: Published; here?: string }> = ({ p, here }) => {
   const e = p?.edition;
   return (
     <footer class="footer">
+      {p?.signature && (
+        <section class="onchain" aria-label="On Solana">
+          <div>
+            <h2>Anchored on Solana</h2>
+            <p>
+              This edition's SHA-256 is in a <a href={`https://solscan.io/tx/${p.signature}`} rel="nofollow noopener">memo transaction</a> signed
+              by the paper's wallet, so it cannot be changed unseen. Check it here: your browser hashes the edition data and checks the signature.
+            </p>
+            <div class="verify" data-anchor="" data-number={p.edition.edition_number} data-date={p.edition.edition_date} data-signature={p.signature} hidden>
+              <button type="button" data-verify="">Verify this edition</button>
+              <label>Check a downloaded copy<input type="file" accept=".json,application/json" data-file="" /></label>
+              <div class="out" data-out="" role="status" aria-live="polite"></div>
+            </div>
+            <script type="module" src="/verify.js"></script>
+          </div>
+          {p.collectable && (
+            <div>
+              <h2>Collect this edition</h2>
+              <p>
+                A numbered copy of this front page, minted to your wallet as a Metaplex Core asset, until the next edition is published.
+                {p.freeDaily ? ` The paper pays for the first ${p.freeDaily}; after that a copy costs about 0.003 SOL in Solana and Metaplex protocol fees.` : " A copy costs about 0.003 SOL in Solana and Metaplex protocol fees."}
+                {" "}The paper never charges for a copy.
+              </p>
+              <a class="collect-go" href={`/edition/${p.edition.edition_date}/collect`}>Collect a copy</a>
+            </div>
+          )}
+        </section>
+      )}
       <nav aria-label="Site">
         {SITE.map(([href, text]) => <a href={href} aria-current={href === here ? "page" : undefined}>{text}</a>)}
       </nav>
@@ -109,26 +137,6 @@ export const Footer: FC<{ p?: Published; here?: string }> = ({ p, here }) => {
         </p>
       )}
       {p && <p class="fine hash">Edition SHA-256 <code>{p.sha256}</code></p>}
-      {p?.signature && (
-        <>
-          <div class="verify" data-anchor="" data-number={p.edition.edition_number} data-date={p.edition.edition_date} data-signature={p.signature} hidden>
-            <button type="button" data-verify="">Verify this edition</button>
-            <label>Check a downloaded copy<input type="file" accept=".json,application/json" data-file="" /></label>
-            <div class="out" data-out="" role="status" aria-live="polite"></div>
-          </div>
-          <script type="module" src="/verify.js"></script>
-          {p.collectable && (
-            <p class="collect">
-              <a href={`/edition/${p.edition.edition_date}/collect`}>Collect this edition on Solana</a>
-              <span>
-                {" "}· numbered copies, until the next edition is published.
-                {p.freeDaily ? ` The paper pays for the first ${p.freeDaily}; after that a copy costs about 0.003 SOL in Solana and Metaplex protocol fees.` : " A copy costs about 0.003 SOL in Solana and Metaplex protocol fees."}
-                {" "}The paper never charges for a copy.
-              </span>
-            </p>
-          )}
-        </>
-      )}
       <p class="credit"><a href="https://www.coingecko.com/en/api" rel="noopener">{ATTRIBUTION}</a></p>
     </footer>
   );

@@ -540,8 +540,14 @@ p { text-wrap: pretty; }
 
 /* Verify: the edition data hashed in the browser against the memo on Solana */
 .verify[hidden] { display: none; }
-.footer .collect { margin: 8px 0 0; text-align: center; font: 400 13px/1.4 var(--mono); color: var(--steel); }
-.footer .collect a { color: var(--yellow); }
+/* Anchored on Solana, and Collect: at the top of the footer, not in its small print. */
+.onchain { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px 44px; margin: 0 0 12px; padding: 14px 18px 18px; border-bottom: 1px solid var(--rule); text-align: left; }
+.onchain h2 { margin: 0 0 6px; font: 600 21px/1.2 var(--semi); color: var(--cream); }
+.onchain p { max-width: 40em; margin: 0; font: 500 15px/1.45 var(--text); color: var(--steel); }
+.onchain p a { color: var(--ice); }
+.onchain .verify { justify-content: flex-start; margin: 12px 0 0; }
+.collect-go { display: inline-block; margin-top: 12px; padding: 4px 14px; border: 1px solid var(--yellow); font: 400 13px/1.4 var(--mono); color: var(--yellow); text-decoration: none; }
+.collect-go:hover { background: rgb(249 209 30 / 0.12); }
 .verify { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 12px; margin: 10px 0 2px; font: 400 13px/1.4 var(--mono); }
 .verify button, .verify label {
   padding: 3px 12px; border: 1px solid var(--ice); border-radius: 0; background: none;

@@ -811,7 +811,10 @@ describe("collect this edition (R13)", () => {
     expect(page.body).toContain("25 left.");
     expect(page.body).toContain(`https://phantom.app/ul/browse/${encodeURIComponent("http://localhost/edition/2026-12-04/collect")}?ref=`);
     expect(page.body).not.toContain("dial.to");
-    expect((await call("/edition/2026-12-04")).body).toContain('<a href="/edition/2026-12-04/collect">Collect this edition on Solana</a><span> · numbered copies, until the next edition is published. The paper pays for the first 25; after that a copy costs about 0.003 SOL in Solana and Metaplex protocol fees. The paper never charges for a copy.</span>');
+    const front = (await call("/edition/2026-12-04")).body;
+    expect(front).toContain("<h2>Collect this edition</h2>");
+    expect(front).toContain("until the next edition is published. The paper pays for the first 25; after that a copy costs about 0.003 SOL in Solana and Metaplex protocol fees. The paper never charges for a copy.");
+    expect(front).toContain('<a class="collect-go" href="/edition/2026-12-04/collect">Collect a copy</a>');
     expect((await call("/edition/2026-12-03")).body).not.toContain("Collect this edition");
     expect((await call("/edition/2026-12-04/collect.json")).body).toMatchObject({
       name: "The Long Tail Times No. 2", image: "http://localhost/edition/2026-12-04/collect.png",
