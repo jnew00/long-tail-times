@@ -20,7 +20,7 @@ import { ATTRIBUTION, COMPARE_DAYS, FIRST_EDITION_DAY, FOLLOWUP_USD, FRONT_NAMES
 import * as headline from "./headline.ts";
 import { near } from "./group.ts";
 import { NEWS_PER_STORY, candidates, mentions, newsTerm, printable } from "../news/match.ts";
-import { LOOKUPS_PER_STORY, SERIES_MIN, SERIES_SHOWN, X_HOSTS, X_POSTS_SHOWN, linkTexts, listedCoin, shownName, webPage } from "./clues.ts";
+import { LOOKUPS_PER_STORY, X_HOSTS, X_POSTS_SHOWN, linkTexts, listedCoin, shownName, webPage } from "./clues.ts";
 import { reportsDeath } from "./edition.ts";
 import { hasQuotation, key, normalise, printableTheme } from "./normalise.ts";
 import { ValueError, commas, eq, int, isDict, repr } from "./py.ts";
@@ -178,7 +178,6 @@ export async function validate(
  * from its id. None in the regulars strip. */
 async function checkClues(conn: Db, day: db.Day, stories: unknown[], regulars: unknown[], blocklist: Blocklist): Promise<string[]> {
   const p: string[] = [];
-  const death = deathWords(blocklist);
   for (const s of regulars) if (at(s, "clues") !== null) p.push(`regular ${repr(at(s, "theme"))} has clues`);
   const dayEnd = db.dayBounds(day)[1];
   // A story a web search found sensitive is never shown; a page shown is the one its search saved.
@@ -205,11 +204,6 @@ async function checkClues(conn: Db, day: db.Day, stories: unknown[], regulars: u
     const links = await db.tokenLinks(conn, sample.map(([, m]) => m));
     if (!eq(at(c, "looked_up"), links.size)) p.push(`${label}: looked_up ${repr(at(c, "looked_up"))} != ${links.size} saved`);
 
-    const series = list(at(c, "series"));
-    if (series.length > SERIES_SHOWN) p.push(`${label}: ${series.length} series, more than ${SERIES_SHOWN}`);
-    const wantSeries = pairs.filter((x) => x.count >= SERIES_MIN && death.hit(x.name, x.symbol) === null)
-      .slice(0, SERIES_SHOWN).map(({ name, symbol, count, hours }) => ({ name, symbol, count, hours }));
-    if (!eq(series, wantSeries)) p.push(`${label}: series ${repr(series)} != SQL ${repr(wantSeries)}`);
 
     const posts = list(at(c, "x_posts"));
     if (posts.length > X_POSTS_SHOWN) p.push(`${label}: ${posts.length} posts, more than ${X_POSTS_SHOWN}`);

@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Blocklist } from "../../src/builder/blocklist.ts";
-import { SERIES_MIN, linkedPosts, lookupMints, namePairs, postedAt, storyClues } from "../../src/builder/clues.ts";
+import { linkedPosts, lookupMints, namePairs, postedAt, storyClues } from "../../src/builder/clues.ts";
 import { build, storyId } from "../../src/builder/edition.ts";
 import { validate } from "../../src/builder/validate.ts";
 import { DAY, loadBlocklist, memoryDb } from "./support.ts";
@@ -26,11 +26,11 @@ describe("clues", () => {
     expect(linkedPosts(links(null, "not json"))).toEqual([]);
   });
 
-  it("finds names repeated exactly and the posts public accounts made, most linked first", () => {
+  it("finds the posts public accounts made, most linked first", () => {
     const at = (h: number, m: number) => `2026-12-06T${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:00Z`;
     const tokens = [
       ...Array.from({ length: 12 }, (_, i) => ({ mint: `a${i}`, name: "Chaotic Rocket", symbol: "CHAROC", launched_at: at(i * 2, 0) })),
-      ...Array.from({ length: SERIES_MIN - 1 }, (_, i) => ({ mint: `b${i}`, name: "Doomed Rocket", symbol: "DOOROC", launched_at: at(i, 30) })),
+      ...Array.from({ length: 9 }, (_, i) => ({ mint: `b${i}`, name: "Doomed Rocket", symbol: "DOOROC", launched_at: at(i, 30) })),
       { mint: "c0", name: "Team Rocket", symbol: "Rocket", launched_at: at(23, 27) },
       { mint: "c1", name: "Space Rocket", symbol: "SR", launched_at: at(23, 28) },
       { mint: "c2", name: "Space Rocket", symbol: "SR2", launched_at: at(23, 29) },
@@ -44,7 +44,6 @@ describe("clues", () => {
     const authors = new Map([[POST, "elonmusk"]]);
     const c = storyClues(tokens, linked, new Map([["elonmusk", 1], ["someone", 0]]), authors, blocklist, "2026-12-07T00:00:00Z");
     expect(c.looked_up).toBe(4);
-    expect(c.series).toEqual([{ name: "Chaotic Rocket", symbol: "CHAROC", count: 12, hours: 12 }]);
     expect(c.web).toBeNull();
     expect(c.x_posts).toEqual([{
       handle: "elonmusk", name: null, id: POST, url: `https://x.com/elonmusk/status/${POST}`, posted_at: "2026-12-06T23:26:13Z",

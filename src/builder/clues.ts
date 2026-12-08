@@ -5,34 +5,24 @@
  *   token they copy (listed_checks);
  * - posts on X: posts its tokens link to in their CoinGecko token info (token_links), by an
  *   account judged a public figure or organisation (x_accounts) that X gives as its author
- *   (x_posts). A post's time is read from its id, which X builds from the time it was posted;
- * - series: one exact name and symbol launched SERIES_MIN or more times. */
-import { deathWords, type Blocklist } from "./blocklist.ts";
+ *   (x_posts). A post's time is read from its id, which X builds from the time it was posted. */
+import type { Blocklist } from "./blocklist.ts";
 import { printable } from "../news/match.ts";
 import * as db from "./db.ts";
 
-export const SERIES_MIN = 10; // launches of one exact name and symbol that make a series
-export const SERIES_SHOWN = 3;
 export const X_POSTS_SHOWN = 3;
 export const LOOKUPS_PER_STORY = 40; // the story's most common name and symbol pairs looked up
 
 export const CLUES_RULE =
   "a front-page story's clues are the page a web search by a model returned for what its names refer to, shown " +
   "with the page's own title and the date the search engine gives for it; a coin CoinGecko already lists with its " +
-  "most common name and symbol on another address, from CoinGecko's search; the posts on X its tokens link to in " +
+  "most common name and symbol on another address, from CoinGecko's search; and the posts on X its tokens link to in " +
   "CoinGecko's token info, read for the first token of each of its " +
-  `${LOOKUPS_PER_STORY} most common names and symbols; and the exact names and symbols launched ${SERIES_MIN} or more times. ` +
+  `${LOOKUPS_PER_STORY} most common names and symbols. ` +
   "A post is shown only when a model has judged its account a public figure or organisation and X's oEmbed " +
   "endpoint gives that account as its author; its time is read from the post's id. A story whose page or names the " +
   "model finds racist or hateful, sexually explicit, sexualising a minor, or naming a private individual is left off the " +
   "front page. Clues are shown beside the tokens, not as claims about why they were launched";
-
-export interface Series {
-  name: string | null;
-  symbol: string | null;
-  count: number;
-  hours: number; // UTC hours of the covered day with one of its launches
-}
 
 export interface XPost {
   handle: string; // as the first token linking it gave it
@@ -61,7 +51,6 @@ export interface StoryClues {
   looked_up: number; // the story's tokens whose links were looked up
   web: WebPage | null;
   listed: ListedCoin | null;
-  series: Series[];
   x_posts: XPost[];
 }
 
@@ -196,12 +185,7 @@ export function storyClues(
   blocklist: Blocklist, dayEnd: string, names: Map<string, string | null> = new Map(), check?: db.StoryCheck,
   listed?: db.ListedCheck,
 ): StoryClues {
-  const death = deathWords(blocklist);
   const all = namePairs(tokens);
-  const series = all
-    .filter((p) => p.count >= SERIES_MIN && death.hit(p.name, p.symbol) === null)
-    .slice(0, SERIES_SHOWN)
-    .map(({ name, symbol, count, hours }) => ({ name, symbol, count, hours: hours.size }));
 
   const posts = new Map<string, { handle: string; id: string; linked: number; first: Token }>();
   let lookedUp = 0;
@@ -232,5 +216,5 @@ export function storyClues(
       handle: x.handle, name: shownName(names.get(x.id), blocklist), id: x.id, url: `https://x.com/${x.handle}/status/${x.id}`,
       posted_at: posted!, linked_by: x.linked, first_link_at: x.first.launched_at,
     }));
-  return { looked_up: lookedUp, web: webPage(check, blocklist), listed: listedCoin(listed, all[0], blocklist), series, x_posts };
+  return { looked_up: lookedUp, web: webPage(check, blocklist), listed: listedCoin(listed, all[0], blocklist), x_posts };
 }

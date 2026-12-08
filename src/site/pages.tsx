@@ -119,16 +119,11 @@ const Out: FC = () => (
   <svg class="ext" viewBox="0 0 12 12" aria-hidden="true"><path d="M4 2.5h5.5V8M9.5 2.5 2.5 9.5" /></svg>
 );
 
-const NUMBER_WORDS = ["no", "one", "two", "three"];
+/** "a, b or c" */
+const orList = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} or ${xs.at(-1)}`);
 
-/** "186 of the 207 reuse two names and symbols, again and again" */
-function repeated(s: Story): string {
-  const series = s.clues!.series;
-  const sum = series.reduce((a, x) => a + x.count, 0);
-  const k = series.length;
-  return `${sum === s.count ? `All ${n(sum)}` : `${n(sum)} of the ${n(s.count)}`} reuse ` +
-    `${k === 1 ? "one name and symbol" : `${NUMBER_WORDS[k] ?? k} names and symbols`}, again and again`;
-}
+/** The kinds of clue a story's edition looked for: a web page and a listed coin from schema 9. */
+const looked = (c: NonNullable<Story["clues"]>) => ({ web: "web" in c, listed: "listed" in c });
 
 /** "10 seconds before the first checked token linking it" */
 function postGap(x: XPost): string {
@@ -179,7 +174,12 @@ const byline = (x: XPost) => (x.name ? `${x.name} (@${x.handle})` : `@${x.handle
  * An edition from before clues shows the first headline, or nothing. */
 const Clue: FC<{ p: Published; s: Story }> = ({ p, s }) => {
   const kind = firstClue(s);
-  if (!kind) return s.clues ? <p class="clue none"><span class="kicker">Clue</span>No news, web page, listed coin or post on X found for these names</p> : null;
+  if (!kind) {
+    if (!s.clues) return null;
+    const l = looked(s.clues);
+    const kinds = ["news", ...(l.web ? ["web page"] : []), ...(l.listed ? ["listed coin"] : []), "post on X"];
+    return <p class="clue none"><span class="kicker">Clue</span>No {orList(kinds)} found for these names</p>;
+  }
   const more = clueCount(s) - 1;
   const x = s.clues?.x_posts[0];
   const web = s.clues?.web;
@@ -457,17 +457,6 @@ export const StoryPage: FC<{ p: Published; s: Story; around?: Around; image?: st
                 </p>
               </>
             )}
-            {s.clues.series.length > 0 && (
-              <>
-                <h3>Names launched again and again</h3>
-                <p>{repeated(s)}.</p>
-                <ul>
-                  {s.clues.series.map((v) => (
-                    <li><bdi>{v.name ?? "unnamed"}</bdi>{v.symbol && <span class="mono"> ({v.symbol})</span>}: {n(v.count)} times, in {v.hours} of the day's 24 hours</li>
-                  ))}
-                </ul>
-              </>
-            )}
             {s.clues.x_posts.length > 0 && (
               <>
                 <h3>Posts on X its tokens link to</h3>
@@ -481,10 +470,17 @@ export const StoryPage: FC<{ p: Published; s: Story; around?: Around; image?: st
                 </ol>
               </>
             )}
-            {clueCount(s) === 0 && !s.clues.series.length && <p>None found: no page from a web search, no coin CoinGecko lists with its name, no post on X by a public account among its tokens' links, and no headline in CoinGecko's news feed.</p>}
+            {clueCount(s) === 0 && (
+              <p>
+                None found: {looked(s.clues).web && "no page from a web search, "}{looked(s.clues).listed && "no coin CoinGecko lists with its name, "}
+                no post on X by a public account among its tokens' links, and no headline in CoinGecko's news feed.
+              </p>
+            )}
             <p class="fine">
-              Shown beside the tokens, not as their cause. The page is the one a web search by a model returned, with the title and
-              date the search engine gives for it. A listed coin is the first CoinGecko's search gives with the same name and symbol. Links are read from CoinGecko's token info for the first token
+              Shown beside the tokens, not as their cause.{" "}
+              {looked(s.clues).web && "The page is the one a web search by a model returned, with the title and date the search engine gives for it. "}
+              {looked(s.clues).listed && "A listed coin is the first CoinGecko's search gives with the same name and symbol. "}
+              Links are read from CoinGecko's token info for the first token
               of each of the story's 40 most common names and symbols ({n(s.clues.looked_up)} tokens checked). A post is named only when a
               model judged its account a public figure or organisation and X gives that account as its author; its time is read
               from the post's id.

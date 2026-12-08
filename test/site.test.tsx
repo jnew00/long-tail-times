@@ -292,6 +292,8 @@ describe("news beside a story", () => {
     b.clues.x_posts = [post];
     lead.clues.listed = { id: "gigacat-4", name: "Gigacat", symbol: "GIGACAT" };
     e.stories[4].clues.listed = { id: "gigacat-4", name: "Gigacat", symbol: "GIGACAT" };
+    // An edition from before web searches and listed coins says only what it looked for.
+    e.stories[5].clues = { looked_up: 35, series: [], x_posts: [] };
     c.news = [{ title: "Outlet on " + c.theme, url: "https://news.example/c", source: "Outlet", posted_at: c.first_launch, before_first_seconds: 600 }];
     publish(JSON.stringify(e, null, 2));
     const front = (await get("/")).text;
@@ -306,11 +308,11 @@ describe("news beside a story", () => {
     expect(clue(b.rank)).toContain("posted 6 Dec 23:26 UTC, 3m before the first checked token linking it.");
     expect(clue(c.rank)).toContain("news.example/c");
     expect(clue(d.rank)).toContain("No news, web page, listed coin or post on X found for these names");
+    expect(clue(e.stories[5].rank)).toContain("No news or post on X found for these names");
     expect(clue(e.stories[4].rank)).toContain('CoinGecko already lists a coin with this name: <a class="head" href="https://www.coingecko.com/en/coins/gigacat-4" rel="nofollow noopener"><bdi>Gigacat</bdi> (GIGACAT)');
     expect(front).not.toContain('class="wires"');
     const page = (await get(`/edition/${e.edition_date}/story/1`)).text;
-    expect(page).toContain("Chaotic Rocket</bdi><span class=\"mono\"> (CHAROC)</span>: ");
-    expect(page).toContain("in 24 of the day&#39;s 24 hours");
+    expect(page).not.toContain("again and again");
     expect(page).toContain("@elonmusk, ");
     expect(page).toContain("Found by web search");
     expect(page).toContain("knowyourmeme.com, 7 May 2025");
