@@ -200,7 +200,8 @@ app.get("/edition/:date/collect.png", async (c) => {
 /** A story's tokens as CSV, from the stored edition. A cell a spreadsheet would read as a formula
  * starts with an apostrophe. */
 const csvCell = (v: string | null) => {
-  const s = v === null ? "" : /^[=+\-@\t\r]/.test(v) ? `'${v}` : v;
+  // A spreadsheet that trims leading space could still read a formula, so space is looked past.
+  const s = v === null ? "" : /^\s*[=+\-@\t\r\n]/.test(v) ? `'${v}` : v;
   return /[",\r\n]|^\s|\s$/.test(s) ? `"${s.replaceAll('"', '""')}"` : s;
 };
 
@@ -394,7 +395,8 @@ app.get("/archive", async (c) => (await cached(c, "/archive", async () => {
 }))!);
 
 const FEED_EDITIONS = 30;
-const xml = (s: string) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+// Characters XML 1.0 does not allow are dropped, or one would break the whole feed.
+const xml = (s: string) => s.replace(/[^\t\n\r\x20-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu, "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 
 /** An Atom feed of the editions, newest first: each its headlines and a link. A headline with a
  * death word is left out, as in a link preview, which shows no news beside it. */
