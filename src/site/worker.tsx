@@ -8,8 +8,8 @@ import { cardSvg, squareSvg } from "./card.tsx";
 import { ACTION_HEADERS, Refused, collecting, copiesOf, dailyCap, describe, eligible, freeLeft, funded, isLatest, metadata, mintTransaction, network, settle, type CollectEnv } from "./collect.ts";
 import { useAssetVersion } from "./layout.tsx";
 import { MiniDial, storyHours } from "./dial.tsx";
-import { n, shortDate } from "./format.ts";
-import { Archive, CollectPage, Corrections, Failed, FollowupPage, Front, Method, NotFound, SITE_URL, Search, StoryPage } from "./pages.tsx";
+import { SITE_URL, n, shortDate } from "./format.ts";
+import { Archive, CollectPage, Corrections, Failed, FollowupPage, Front, Method, NotFound, Search, StoryPage } from "./pages.tsx";
 
 // CF_VERSION_METADATA: the deployed version, so a deploy starts with an empty edge cache and new asset URLs.
 type Env = { Bindings: { DB: Db; EDITIONS: Store; CF_VERSION_METADATA?: { id?: string } } & CollectEnv };

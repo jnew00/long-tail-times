@@ -17,6 +17,7 @@ import { look, unlooked, type ImageStore, type See, type Thumb } from "./images.
 import * as trending from "./trending.ts";
 import * as clues from "./clues.ts";
 import { anchor, memoText, type Rpc, type Signer } from "./solana.ts";
+import { postPending, type X } from "./post.ts";
 
 const LEASE_MS = 16 * 60_000; // longer than the 15 minutes a scheduled run may last, so runs never overlap
 const NSFW_PER_RUN = 1500; // token info calls per run, about 4 minutes at 3 at a time
@@ -44,6 +45,7 @@ export interface Deps {
   find?: clues.Find | null; // a web search for what each story is named for; null searches none
   xFetch?: typeof fetch; // X's oEmbed endpoint, for post authors
   solana: { rpc: Rpc; signer: Signer; sleep?: (ms: number) => Promise<void> } | null; // null leaves editions unanchored
+  x?: X | null; // posts each anchored edition to X; null posts nothing
   dryRun: boolean; // do everything but write the edition and its memo
   keep?: number;
   from?: db.Day; // the first day to publish when there are no editions yet
@@ -122,6 +124,16 @@ async function countWords(d: Deps, log: (l: string) => void): Promise<void> {
   }
 }
 
+/** Post anchored editions to X. A failure is logged and never stops the run. */
+async function post(d: Deps, log: (l: string) => void): Promise<void> {
+  if (!d.x || d.dryRun) return;
+  try {
+    await postPending(d.db, d.store, d.blocklist, d.x, d.now?.() ?? new Date(), log);
+  } catch (e) {
+    log(`x: posting failed: ${(e as Error).message}`);
+  }
+}
+
 /** One run. Returns a line saying what it did or what it waits for. */
 export async function runOnce(d: Deps): Promise<string> {
   const now = d.now?.() ?? new Date();
@@ -132,6 +144,7 @@ export async function runOnce(d: Deps): Promise<string> {
   const sent = new Set<string>();
   try {
     await anchorPending(d, log, sent);
+    await post(d, log);
     if (!d.dryRun) await countWords(d, log);
     // GeckoTerminal's trending Solana pools cover the past 24 hours and keep no history, so the list
     // for the day that just ended is taken in the hour after midnight, whichever day is being
@@ -349,6 +362,7 @@ export async function runOnce(d: Deps): Promise<string> {
     ]);
     log(`${day}: published ${label}, sha256 ${sha}`);
     await anchorPending(d, log, sent);
+    await post(d, log);
     return `published ${label}`;
   } finally {
     await release(d.db, holder);

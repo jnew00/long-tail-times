@@ -5,7 +5,7 @@ import { hasDeathWord } from "./death.ts";
 import { Footer, Layout, Masthead } from "./layout.tsx";
 import { Timeline } from "./timeline.tsx";
 import { Dial, SIGNALS, aims, storyColor, storyHours, tokensPerTrack } from "./dial.tsx";
-import { dayMon, dayMonth, duration, hm, hms, longDate, n, pct, shortDate, shortDuration } from "./format.ts";
+import { SITE_URL, dayMon, dayMonth, duration, hm, hms, longDate, n, pct, shortDate, shortDuration } from "./format.ts";
 
 const NAMES_SHOWN = 12;
 
@@ -390,8 +390,6 @@ export const Front: FC<{ p: Published; around?: Around; image?: string }> = ({ p
   );
 };
 
-/** The paper's public address, for citations whatever host a page was read on. */
-export const SITE_URL = "https://longtailtimes.inceptyon.io";
 
 /** A citation a writer can paste: the headline as printed, the edition and the day it covers, the attribution and the link. */
 export const citation = (p: Published, s: Story) => {

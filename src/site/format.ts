@@ -1,5 +1,8 @@
 /** Display formats. Every number shown comes from a published edition. */
 
+/** The paper's public address, for citations, the feed and posts, whatever host a page was read on. */
+export const SITE_URL = "https://longtailtimes.inceptyon.io";
+
 // Formatted by hand: Intl output differs between Node and workerd.
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];

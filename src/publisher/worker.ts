@@ -8,6 +8,7 @@ import { runOnce, type Store } from "./job.ts";
 import { rpc, signer } from "./solana.ts";
 import { THUMB_PX, claudeSee, type ImageStore } from "./images.ts";
 import { claudeFind, claudeJudge } from "./clues.ts";
+import type { Tokens } from "./post.ts";
 import { thumbnail } from "../site/png.ts";
 import wasm from "../../node_modules/@resvg/resvg-wasm/index_bg.wasm";
 
@@ -20,6 +21,9 @@ interface Env {
   SOLANA_SECRET_KEY?: string;
   SOLANA_RPC?: string;
   DRY_RUN?: string;
+  X_CLIENT_ID?: string;
+  X_CLIENT_SECRET?: string;
+  X_TOKENS?: Tokens; // KV: the X refresh token
 }
 
 export default {
@@ -37,6 +41,9 @@ export default {
       find: env.ANTHROPIC_API_KEY ? claudeFind(env.ANTHROPIC_API_KEY) : null,
       solana: env.SOLANA_SECRET_KEY && env.SOLANA_RPC
         ? { rpc: rpc(env.SOLANA_RPC), signer: await signer(env.SOLANA_SECRET_KEY) }
+        : null,
+      x: env.X_CLIENT_ID && env.X_CLIENT_SECRET && env.X_TOKENS
+        ? { clientId: env.X_CLIENT_ID, clientSecret: env.X_CLIENT_SECRET, tokens: env.X_TOKENS }
         : null,
       dryRun: env.DRY_RUN !== "false",
     });

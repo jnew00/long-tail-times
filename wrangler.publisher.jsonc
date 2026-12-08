@@ -14,6 +14,8 @@
   "vars": { "CG_API_PLAN": "pro", "DRY_RUN": "false" },
   // Secrets: CG_API_KEY, ANTHROPIC_API_KEY, SOLANA_SECRET_KEY, SOLANA_RPC (a keyed RPC URL; the public RPCs block or throttle Workers).
   "r2_buckets": [{ "binding": "EDITIONS", "bucket_name": "long-tail-times-editions" }],
+  // The X refresh token (src/publisher/post.ts), which X replaces on every use: kept here, not in D1.
+  "kv_namespaces": [{ "binding": "X_TOKENS", "id": "0e899c6a947941599dea62a12ae0ae25" }],
   "d1_databases": [
     { "binding": "DB", "database_name": "long-tail-times", "database_id": "df34c480-bd5b-407f-b28d-8747d469c278", "migrations_dir": "migrations" }
   ]
