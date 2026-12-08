@@ -484,13 +484,15 @@ async function checkFollowup(conn: Db, day: db.Day, f: unknown, blocklist: Block
     "SELECT COUNT(*) AS c FROM (SELECT launched_at AS at, LAG(launched_at) OVER (PARTITION BY rank ORDER BY position) AS prev " +
     "FROM followup_members WHERE covers = ?) WHERE prev > at", day))!.c;
   if (disorder) p.push(`followup: ${disorder} tokens are placed after one launched later`);
-  const n = (await one<{ pools: number; first: string | null; unchecked: number; strays: number }>(
+  const n = (await one<{ pools: number; first: string | null; unchecked: number; strays: number; repeats: number }>(
     "SELECT COUNT(*) AS pools, MIN(checked_at) AS first, " +
+    "(SELECT COUNT(*) - COUNT(DISTINCT mint) FROM followup_members WHERE covers = ?) AS repeats, " +
     "(SELECT COUNT(*) FROM followup_members m WHERE m.covers = ? AND NOT EXISTS " +
     " (SELECT 1 FROM followup_pools f WHERE f.covers = m.covers AND f.mint = m.mint)) AS unchecked, " +
     "(SELECT COUNT(*) FROM followup_pools f WHERE f.covers = ? AND NOT EXISTS " +
     " (SELECT 1 FROM followup_members m WHERE m.covers = f.covers AND m.mint = f.mint)) AS strays " +
-    "FROM followup_pools WHERE covers = ?", day, day, day))!;
+    "FROM followup_pools WHERE covers = ?", day, day, day, day))!;
+  if (n.repeats) p.push(`followup: ${n.repeats} of its tokens are placed more than once`);
   if (n.unchecked) p.push(`followup: ${n.unchecked} of its tokens have no pool checked`);
   if (n.strays) p.push(`followup: ${n.strays} pools checked belong to no token of its stories`);
   if (!eq(at(f, "pools_checked"), n.pools)) p.push(`followup: pools_checked ${repr(at(f, "pools_checked"))} != SQL count ${n.pools}`);

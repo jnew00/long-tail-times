@@ -5,6 +5,7 @@ import { validate } from "../src/builder/validate.ts";
 import { api } from "../src/collector/feed.ts";
 import { runOnce, type Deps, type Store } from "../src/publisher/job.ts";
 import { check, unchecked } from "../src/publisher/nsfw.ts";
+import * as followup from "../src/publisher/followup.ts";
 import { key, normalise } from "../src/builder/normalise.ts";
 import { anchor, base58decode, base58encode, findMemo, memoTransaction, signer, type Rpc } from "../src/publisher/solana.ts";
 import { DAY, fixture, loadBlocklist, memoryDb } from "./builder/support.ts";
@@ -308,6 +309,17 @@ describe("publish job", () => {
     const named = structuredClone(rebuilt);
     named.followup!.stories.find((x) => x.rank === target.rank)!.theme = target.theme;
     expect((await validate(d, named, bl, 9, true)).some((p) => p.includes(`followup story ${target.rank}: rank, theme`))).toBe(true);
+    d.close();
+  });
+
+  it("starts no follow-up lookup or retry past its deadline, and finishes on a later run", async () => {
+    const { d, store, deps: dp } = await deps();
+    expect(await runOnce(dp)).toBe("published No. 2 (2026-12-03)");
+    const late = await followup.check(d, store, dp.cg, "2026-12-04", { ...dp.fetchOptions, until: Date.now() - 1 });
+    expect(late!.saved).toBe(0);
+    expect(late!.left).toBeGreaterThan(0);
+    expect((await d.prepare("SELECT completed_at FROM followups").first())?.completed_at).toBeNull();
+    expect(await followup.check(d, store, dp.cg, "2026-12-04", dp.fetchOptions)).toEqual({ left: 0, saved: late!.left });
     d.close();
   });
 

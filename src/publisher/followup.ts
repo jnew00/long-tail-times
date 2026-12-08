@@ -70,8 +70,9 @@ async function poolsOf(conn: Db, mints: string[]): Promise<Map<string, string>> 
 /** One step of the checks for this day's follow-up: save which stories it follows, then look
  * up the pools not yet checked. Returns how many pools are still unchecked (0 when the
  * follow-up is complete), or null when there is no edition before to follow up. Without a
- * CoinGecko key nothing is looked up. No call starts after until (ms since the epoch); the
- * answers so far are saved together once the calls are done, and a failed call saves nothing,
+ * CoinGecko key nothing is looked up. No call or retry starts after until (ms since the epoch):
+ * get pauses before every attempt, and that pause stops a batch that would pass it. The answers
+ * so far are saved together once the calls are done; a failed or stopped batch saves nothing,
  * so the next run asks again. */
 export async function check(
   conn: Db, store: Bodies, a: Api | null, day: db.Day, o: Options & { concurrency?: number; now?: () => Date; until?: number } = {},
@@ -101,10 +102,22 @@ export async function check(
   for (let i = 0; i < todo.length; i += PER_CALL) batches.push(todo.slice(i, i + PER_CALL));
   const rows: [string, number | null, string][] = []; // pool, reserve, checked at
   let next = 0;
+  const late = new Error("follow-up time is up");
+  const base = o.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const timed = { ...o, sleep: async (ms: number) => {
+    if (o.until !== undefined && Date.now() + ms >= o.until) throw late;
+    await base(ms);
+  } };
   const worker = async () => {
-    while (a && next < batches.length && (o.until === undefined || Date.now() < o.until)) {
+    while (a && next < batches.length) {
       const batch = batches[next++];
-      const [status, body] = await get(a, MULTI(batch), {}, o);
+      let status: number, body: unknown;
+      try {
+        [status, body] = await get(a, MULTI(batch), {}, timed);
+      } catch (e) {
+        if (e === late) return;
+        throw e;
+      }
       if (status !== 200 && status !== 404) continue;
       const found = new Map(status === 200 ? parsePage(body as Record<string, unknown>).pools.map((p) => [p.pool_address, p.reserve_in_usd]) : []);
       const at = now();
