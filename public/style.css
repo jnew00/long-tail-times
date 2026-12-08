@@ -590,6 +590,13 @@ table { border-collapse: collapse; width: 100%; }
 .tokens td { border-bottom: 1px solid var(--rule); padding: 0.35rem 0.6rem; vertical-align: top; overflow-wrap: anywhere; }
 .tokens th.num { text-align: right; }
 .tokens .links a { margin-right: 0.75rem; font-size: 0.85rem; }
+/* A name and symbol used more than once: one row, its tokens listed when its link targets the group. */
+.tokens .group:not(:target) .one { display: none; }
+.tokens .sum td { color: var(--cream); font-weight: 600; }
+.tokens .sum td.num { color: var(--yellow); font-family: var(--mono); font-weight: 500; }
+.tokens .group:target .sum td { border-bottom-color: var(--ring); }
+.tokens .group:target .sum .links a { display: none; }
+.tokens .group:target .one td.num { color: var(--steel); }
 
 /* Launch timeline */
 .timeline { margin: 1.75rem 0 0; }

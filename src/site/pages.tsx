@@ -411,6 +411,64 @@ const Cite: FC<{ p: Published; s: Story }> = ({ p, s }) => (
   </section>
 );
 
+type Token = Story["tokens"][number];
+
+const TokenRow: FC<{ t: Token; i: number; one?: boolean }> = ({ t, i, one }) => (
+  <tr class={one ? "one" : undefined}>
+    <td class="num">{i}</td>
+    <td><bdi>{t.name}</bdi></td>
+    <td class="mono">{t.symbol}</td>
+    <td class="mono">{hms(t.launched_at)}</td>
+    <td>{t.dex}</td>
+    <td class="links">
+      <a href={`https://solscan.io/token/${t.mint}`} rel="nofollow noopener" aria-label={`Explorer: ${t.name ?? t.symbol ?? "unnamed token"}`}>Explorer</a>
+      {t.pool && <a href={`https://www.geckoterminal.com/solana/pools/${t.pool}`} rel="nofollow noopener" aria-label={`GeckoTerminal: ${t.name ?? t.symbol ?? "unnamed token"}`}>GeckoTerminal</a>}
+    </td>
+  </tr>
+);
+
+/** Every token of a story in launch order. A name and symbol used more than once is one row,
+ * placed at its first launch, that opens (by its link, no script) to list each of its tokens. */
+const TokenTable: FC<{ s: Story }> = ({ s }) => {
+  const groups = new Map<string, [Token, number][]>();
+  s.tokens.forEach((t, i) => {
+    const k = `${t.name ?? ""}\u0000${t.symbol ?? ""}`;
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k)!.push([t, i + 1]);
+  });
+  const repeated = [...groups.values()].some((g) => g.length > 1);
+  return (
+    <table class="tokens">
+      <caption>
+        All {n(s.tokens.length)} tokens, in launch order.
+        {repeated && " A name and symbol used more than once is one row, at its first launch; open it to list each token."}
+      </caption>
+      <thead>
+        <tr><th class="num">#</th><th>Name</th><th>Symbol</th><th>Launched (UTC)</th><th>DEX</th><th>Links</th></tr>
+      </thead>
+      {[...groups.values()].map((g, gi) => {
+        if (g.length === 1) return <tbody><TokenRow t={g[0][0]} i={g[0][1]} /></tbody>;
+        const [first] = g[0];
+        const last = g[g.length - 1][0];
+        const id = `names-${gi + 1}`;
+        return (
+          <tbody class="group" id={id}>
+            <tr class="sum">
+              <td class="num">×{n(g.length)}</td>
+              <td><bdi>{first.name}</bdi></td>
+              <td class="mono">{first.symbol}</td>
+              <td class="mono">{hms(first.launched_at)} to {hms(last.launched_at)}</td>
+              <td>{[...new Set(g.map(([t]) => t.dex))].join(", ")}</td>
+              <td class="links"><a href={`#${id}`} aria-label={`List all ${g.length} tokens named ${first.name ?? first.symbol ?? ""}`}>List all {n(g.length)}</a></td>
+            </tr>
+            {g.map(([t, i]) => <TokenRow t={t} i={i} one />)}
+          </tbody>
+        );
+      })}
+    </table>
+  );
+};
+
 /** 1st, 2nd, 3rd, 4th, 11th, 21st... */
 export const nth = (x: number) => {
   const t = x % 100;
@@ -633,27 +691,7 @@ export const StoryPage: FC<{ p: Published; s: Story; around?: Around; image?: st
             </p>
           </section>
         )}
-        <table class="tokens">
-          <caption>All {n(s.tokens.length)} tokens, in launch order</caption>
-          <thead>
-            <tr><th class="num">#</th><th>Name</th><th>Symbol</th><th>Launched (UTC)</th><th>DEX</th><th>Links</th></tr>
-          </thead>
-          <tbody>
-            {s.tokens.map((t, i) => (
-              <tr>
-                <td class="num">{i + 1}</td>
-                <td><bdi>{t.name}</bdi></td>
-                <td class="mono">{t.symbol}</td>
-                <td class="mono">{hms(t.launched_at)}</td>
-                <td>{t.dex}</td>
-                <td class="links">
-                  <a href={`https://solscan.io/token/${t.mint}`} rel="nofollow noopener" aria-label={`Explorer: ${t.name ?? t.symbol ?? "unnamed token"}`}>Explorer</a>
-                  {t.pool && <a href={`https://www.geckoterminal.com/solana/pools/${t.pool}`} rel="nofollow noopener" aria-label={`GeckoTerminal: ${t.name ?? t.symbol ?? "unnamed token"}`}>GeckoTerminal</a>}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <TokenTable s={s} />
       </main>
       <Footer p={p} />
     </Layout>

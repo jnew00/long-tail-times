@@ -63,8 +63,12 @@ describe("story page", () => {
   it("lists every token, as many rows as the headline count", async () => {
     for (const s of edition.stories) {
       const { text } = await get(`/edition/2026-12-04/story/${s.rank}`);
-      const rows = text.split("<tbody>")[1].split("</tbody>")[0].match(/<tr>/g) ?? [];
-      expect(rows.length).toBe(s.count);
+      // A row for every token; a name and symbol used more than once adds one row that opens its group.
+      const body = text.split("</thead>")[1].split("</table>")[0];
+      expect((body.match(/<tr>|<tr class="one">/g) ?? []).length).toBe(s.count);
+      const pairs = new Map<string, number>();
+      for (const t of s.tokens) pairs.set(`${t.name}|${t.symbol}`, (pairs.get(`${t.name}|${t.symbol}`) ?? 0) + 1);
+      expect((body.match(/<tr class="sum">/g) ?? []).length).toBe([...pairs.values()].filter((c) => c > 1).length);
       expect(text).toContain(s.headline);
       expect(text).toContain(`https://solscan.io/token/${s.tokens[0].mint}`);
     }
