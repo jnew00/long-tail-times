@@ -5,14 +5,16 @@
  * schema of every migration and, of the rows, what the builder and validator read for that day:
  * the day's tokens, the earliest token (its time is printed in the method), the tokens of the
  * stories the day's follow-up looks at again, and the small tables, each cut to what was saved
- * before the next day's publish runs began. The day's own publish run times its checks as they
- * arrive, after its published_at, and the next day's runs judge accounts and names this edition
- * never saw.
+ * by the time the edition's Solana memo landed, read from a public RPC: the publish run times its
+ * checks as they arrive, after its published_at, and sends the memo last, and later runs judge
+ * accounts and names this edition never saw. Without a memo, the cut is the end of the edition
+ * date, after which the next day's runs begin.
  * Collect, posts and the pools table are left empty. */
-import { readFileSync, readdirSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, realpathSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { addDays, dayBounds } from "../src/builder/db.ts";
+import { transaction } from "../public/verify.js";
 
 const arg = (name: string) => {
   const i = process.argv.indexOf(name);
@@ -21,6 +23,7 @@ const arg = (name: string) => {
 };
 const [from, day, out] = [arg("--from"), arg("--date"), arg("--out")];
 const ROOT = new URL("../", import.meta.url).pathname;
+if (existsSync(out) && realpathSync(out) === realpathSync(from)) throw new Error("--out must not be the --from database");
 if (resolve(out) === realpathSync(from)) throw new Error("--out must not be the --from database");
 
 rmSync(out, { force: true });
@@ -29,11 +32,15 @@ for (const f of readdirSync(join(ROOT, "migrations")).filter((f) => f.endsWith("
   db.exec(readFileSync(join(ROOT, "migrations", f), "utf8"));
 }
 db.exec(`ATTACH DATABASE '${from.replaceAll("'", "''")}' AS full`);
-const published = db.prepare("SELECT published_at FROM full.editions WHERE covers = ?").get(day) as { published_at: string } | undefined;
+const published = db.prepare("SELECT published_at, signature FROM full.editions WHERE covers = ?").get(day) as { published_at: string; signature: string | null } | undefined;
 if (!published) throw new Error(`no published edition covers ${day}`);
 const until = published.published_at;
 const [start, end] = dayBounds(day);
-const cut = dayBounds(addDays(day, 1))[1]; // the next day's publish runs begin after it ends
+let cut = dayBounds(addDays(day, 1))[1]; // the next day's publish runs begin after it ends
+if (published.signature) {
+  const tx = await transaction(published.signature) as { blockTime?: number | null };
+  if (tx.blockTime) cut = new Date((tx.blockTime + 1) * 1000).toISOString().replace(/\.\d{3}Z$/, "Z");
+} else console.warn(`No. ${day} has no memo; cutting at ${cut}`);
 const run = (sql: string, ...args: (string | number)[]) => Number(db.prepare(sql).run(...args).changes);
 
 const counts: Record<string, number> = {};
@@ -60,5 +67,5 @@ db.exec("COMMIT");
 db.exec("DETACH DATABASE full");
 db.exec("VACUUM");
 db.close();
-console.log(`wrote ${out} for ${day} (edition published ${until}):`);
+console.log(`wrote ${out} for ${day} (edition published ${until}, rows cut at ${cut}):`);
 for (const [t, c] of Object.entries(counts)) console.log(`  ${t}: ${c}`);

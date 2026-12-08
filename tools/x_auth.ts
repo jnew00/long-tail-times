@@ -48,7 +48,8 @@ const server = createServer(async (req, res) => {
   const j = await r.json() as { refresh_token?: string; scope?: string };
   if (!r.ok || !j.refresh_token) return done(500, `Token exchange failed: HTTP ${r.status}`);
   const put = spawnSync("npx", ["wrangler", "kv", "key", "put", TOKEN_KEY, "--path", "/dev/stdin", "--binding", "X_TOKENS", "--remote", "-c", "wrangler.publisher.jsonc"],
-    { input: j.refresh_token, stdio: ["pipe", "ignore", "inherit"] });
+    // No debug log on disk and sanitized logs, whatever the caller's environment says.
+    { input: j.refresh_token, stdio: ["pipe", "ignore", "inherit"], env: { ...process.env, WRANGLER_WRITE_LOGS: "false", WRANGLER_LOG_SANITIZE: "true", WRANGLER_LOG: "error" } });
   if (put.status !== 0) return done(500, "Saving the token to KV failed; see the terminal.");
   console.log(`Saved the refresh token to the publisher's KV (scopes: ${j.scope ?? "?"}).`);
   done(200, "Signed in. The publisher will post each edition. You can close this tab.");
