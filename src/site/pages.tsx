@@ -209,12 +209,17 @@ const Clue: FC<{ p: Published; s: Story }> = ({ p, s }) => {
   );
 };
 
-/** A story's headline with its count, theme and window set apart from the template's words.
- * The text is the headline unchanged; one that does not follow the template prints plain. */
+/** The colour of a story's name in its headline: its colour on the dial, or ice for a story the
+ * dial draws without one. */
+const nameColor = (rank: number) => SIGNALS[rank - 1] ?? "var(--ice)";
+
+/** A story's headline with its count, theme and window set apart from the template's words, and
+ * the theme, the name the tokens share, set apart from those. The text is the headline unchanged;
+ * one that does not follow the template prints plain. */
 const Parts: FC<{ s: Story }> = ({ s }) => {
   const m = s.headline.match(/^([\d,]+)( tokens named for )(.+)( launched(?:, half within | in ))(.+)(\.)$/);
   if (!m || m[3] !== s.theme) return <>{s.headline}</>;
-  return <><b>{m[1]}</b>{m[2]}<b>{m[3]}</b>{m[4]}<b>{m[5]}</b>{m[6]}</>;
+  return <><b>{m[1]}</b>{m[2]}<b class="name"><bdi>{m[3]}</bdi></b>{m[4]}<b>{m[5]}</b>{m[6]}</>;
 };
 
 export const Front: FC<{ p: Published; around?: Around; image?: string }> = ({ p, around, image }) => {
@@ -247,7 +252,7 @@ export const Front: FC<{ p: Published; around?: Around; image?: string }> = ({ p
             {hourly ? <a class="busiest" href="#hours">{busiest}</a> : <p class="busiest">{busiest}</p>}
             <div class="tally-rule" aria-hidden="true" />
             {lead
-              ? <h2 class="lead-head"><a href={storyHref(p, lead)}>{lead.headline}</a></h2>
+              ? <h2 class="lead-head" style={`--name:${nameColor(lead.rank)}`}><a href={storyHref(p, lead)}><Parts s={lead} /></a></h2>
               : <h2 class="lead-head">No theme reached {e.method.min_story_tokens} tokens.</h2>}
             {lead && <Run s={lead} e={e} />}
             {lead && <Clue p={p} s={lead} />}
@@ -282,7 +287,7 @@ export const Front: FC<{ p: Published; around?: Around; image?: string }> = ({ p
             {[rest.slice(0, half), rest.slice(half)].map((col) => col.length > 0 && (
               <ol start={col[0].rank}>
                 {col.map((s) => (
-                  <li data-rank={s.rank} style={`--c:${storyColor(s.rank)}`}>
+                  <li data-rank={s.rank} style={`--c:${storyColor(s.rank)};--name:${nameColor(s.rank)}`}>
                     <div class="top"><span class="rank" aria-hidden="true">{s.rank}</span><Run s={s} e={e} /><Strip s={s} max={4} /></div>
                     <h2><a href={storyHref(p, s)}><Parts s={s} /></a></h2>
                     <Clue p={p} s={s} />
@@ -377,7 +382,7 @@ export const StoryPage: FC<{ p: Published; s: Story; around?: Around; image?: st
       image={image}
     >
       <Masthead p={p} compact around={around} note={e.regulars?.includes(s) ? "Regular" : `Story ${s.rank} of ${e.stories.length}`} />
-      <main class="story" id="main" style={`--c:${SIGNALS[s.rank - 1] ?? "var(--steel)"}`}>
+      <main class="story" id="main" style={`--c:${SIGNALS[s.rank - 1] ?? "var(--steel)"};--name:${nameColor(s.rank)}`}>
         <nav class="story-nav" aria-label={`No. ${e.edition_number}`}>
           <a href={`/edition/${e.edition_date}`}>‹ Front page of No. {e.edition_number}</a>
           <span>
@@ -387,7 +392,7 @@ export const StoryPage: FC<{ p: Published; s: Story; around?: Around; image?: st
         </nav>
         <div class="story-top">
           <div class="lede">
-            <h1>{s.headline}</h1>
+            <h1><Parts s={s} /></h1>
             <Timeline
               times={s.tokens.map((t) => t.launched_at)}
               marks={(s.news ?? []).map((x) => ({ at: x.posted_at, label: `${x.source ?? "news"}: ${x.title}` }))}
