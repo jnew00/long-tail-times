@@ -10,8 +10,10 @@ import type { Db } from "../db/types.ts";
 import type { Blocklist } from "../builder/blocklist.ts";
 import * as db from "../builder/db.ts";
 import { REGULAR_DAYS, analyse, daysRunning, earlierDays, frontPageCandidates, storyId } from "../builder/edition.ts";
-import { linkTexts, linkedPosts, lookupMints } from "../builder/clues.ts";
+import { barredHost, linkTexts, linkedPosts, lookupMints, namePairs } from "../builder/clues.ts";
 import { get, type Api, type Options } from "../collector/feed.ts";
+import { fetchImage } from "./images.ts";
+import { base64 } from "../site/png.ts";
 
 type Token = { mint: string; name: string | null; symbol: string | null; launched_at: string };
 type Tokens = { tokens: Token[] }[];
@@ -23,11 +25,16 @@ export async function candidates(conn: Db, day: db.Day, blocklist: Blocklist, ke
   return frontPageCandidates(a.stories, keep, blocklist, await earlierDays(conn, day), await db.droppedStories(conn, day));
 }
 
-/** The candidates that could lead a front-page row, not regulars, whose names are still to be searched. */
-export async function unsearched(conn: Db, day: db.Day, stories: Candidate[]): Promise<Candidate[]> {
+/** The candidates that could lead a front-page row and show clues: not regulars. */
+async function leads(conn: Db, day: db.Day, stories: Candidate[]): Promise<Candidate[]> {
   const earlier = await earlierDays(conn, day);
+  return stories.filter((s) => s.theme && daysRunning(storyId(s), earlier) < REGULAR_DAYS);
+}
+
+/** The candidates that could lead a front-page row whose names are still to be searched. */
+export async function unsearched(conn: Db, day: db.Day, stories: Candidate[]): Promise<Candidate[]> {
   const done = await db.storyChecks(conn, day);
-  return stories.filter((s) => s.theme && daysRunning(storyId(s), earlier) < REGULAR_DAYS && !done.has(s.root_key));
+  return (await leads(conn, day, stories)).filter((s) => !done.has(s.root_key));
 }
 
 /** What a story's names refer to, as Find gives it: url is one of the pages its search returned. */
@@ -61,22 +68,12 @@ const LINKS_GIVEN = 8;
 const POSTS_GIVEN = 3;
 const IMAGES_GIVEN = 3;
 
-/** The story's names and symbols, most common first, each with its count and first token. */
-function pairs(s: Candidate): { name: string | null; symbol: string | null; count: number; first: Token }[] {
-  const out = new Map<string, { name: string | null; symbol: string | null; count: number; first: Token }>();
-  for (const t of s.tokens) {
-    const k = JSON.stringify([t.name, t.symbol]);
-    const p = out.get(k);
-    if (p) p.count++;
-    else out.set(k, { name: t.name, symbol: t.symbol, count: 1, first: t });
-  }
-  return [...out.values()].sort((a, b) => b.count - a.count);
-}
-
 /** A story as Find is told it, with the links its looked-up tokens give. */
 export async function forFind(conn: Db, s: Candidate, day: db.Day): Promise<StoryForFind> {
-  const top = pairs(s);
+  const top = namePairs(s.tokens);
   const links = [...(await db.tokenLinks(conn, lookupMints(s.tokens))).values()];
+  // One link per post: oEmbed is asked by id.
+  const posts = new Map(links.flatMap((l) => linkedPosts(l).map((p) => [p.id, `https://x.com/${p.handle}/status/${p.id}`] as const)));
   const firsts = top.slice(0, IMAGES_GIVEN).map((p) => p.first.mint);
   const images = await db.imageUrls(conn, firsts);
   const listed = (await db.listedChecks(conn, day)).get(s.root_key);
@@ -87,58 +84,74 @@ export async function forFind(conn: Db, s: Candidate, day: db.Day): Promise<Stor
     last: s.tokens.at(-1)!.launched_at,
     names: top.slice(0, NAMES_GIVEN).map((p) => [`${p.name ?? ""} (${p.symbol ?? ""})`, p.count]),
     links: [...new Set(links.flatMap((l) => linkTexts(l).map((x) => x.text)))].slice(0, LINKS_GIVEN),
-    posts: [...new Set(links.flatMap((l) => linkedPosts(l).map((p) => `https://x.com/${p.handle}/status/${p.id}`)))].slice(0, POSTS_GIVEN),
+    posts: [...posts.values()].slice(0, POSTS_GIVEN),
     images: [...new Set(firsts.flatMap((m) => images.get(m) ?? []))],
     listed: listed?.coin_id && listed.coin_name && listed.coin_symbol
       ? { name: listed.coin_name, symbol: listed.coin_symbol, id: listed.coin_id, rank: listed.coin_rank } : null,
   };
 }
 
-/** The candidates whose most common name is still to be checked on CoinGecko. */
+/** The candidates that could lead a row whose most common name and symbol are still to be
+ * checked on CoinGecko: never checked, or checked under a pair that is no longer the most common. */
 export async function unlisted(conn: Db, day: db.Day, stories: Candidate[]): Promise<Candidate[]> {
   const done = await db.listedChecks(conn, day);
-  return stories.filter((s) => !done.has(s.root_key));
+  return (await leads(conn, day, stories)).filter((s) => {
+    const c = done.get(s.root_key);
+    const top = namePairs(s.tokens)[0];
+    return !c || c.name !== (top?.name ?? null) || c.symbol !== (top?.symbol ?? null);
+  });
 }
 
 const same = (a: unknown, b: string) => typeof a === "string" && a.trim().toLowerCase() === b.trim().toLowerCase();
+const SOLANA_ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+const HITS_CHECKED = 3;
+const COIN = { localization: "false", tickers: "false", market_data: "false", community_data: "false", developer_data: "false", sparkline: "false" };
 
-/** Ask CoinGecko's search for a coin with each story's most common name and symbol, and keep
- * the first one listed on no address of the story's own tokens: the token they copy. Any
- * failure saves nothing, so the next run asks again. Returns [saved, failed]. */
+/** The first coin CoinGecko's search gives with the pair's name and symbol that is a Solana token
+ * on an address none of the story's tokens has and not flagged is_nsfw; null when there is none.
+ * Throws when CoinGecko does not answer, so nothing is saved. */
+async function listedCopy(a: Api, name: string, symbol: string, mints: Set<string>, o: Options) {
+  const [status, body] = await get(a, "/search", { query: name.trim() }, o);
+  const coins = (body as { coins?: unknown })?.coins;
+  if (status !== 200 || !Array.isArray(coins)) throw new Error(`search ${status}`);
+  const hits = (coins as { id?: unknown; name?: unknown; symbol?: unknown; market_cap_rank?: unknown }[])
+    .filter((c) => typeof c?.id === "string" && same(c.name, name) && same(c.symbol, symbol)).slice(0, HITS_CHECKED);
+  for (const hit of hits) {
+    const [st, info] = await get(a, `/coins/${encodeURIComponent(hit.id as string)}`, COIN, o);
+    if (st === 404) continue;
+    const platforms = (info as { platforms?: unknown })?.platforms;
+    if (st !== 200 || !platforms || typeof platforms !== "object") throw new Error(`coin ${st}`);
+    const mint = (platforms as Record<string, unknown>).solana;
+    if (typeof mint !== "string" || !SOLANA_ADDRESS.test(mint) || mints.has(mint)) continue;
+    const [ts, token] = await get(a, INFO(mint), {}, o);
+    if (ts === 404) continue;
+    if (ts !== 200) throw new Error(`token info ${ts}`);
+    if ((token as { data?: { attributes?: { is_nsfw?: unknown } } })?.data?.attributes?.is_nsfw !== false) continue;
+    return { id: hit.id as string, name: String(hit.name).trim(), symbol: String(hit.symbol).trim(),
+      rank: typeof hit.market_cap_rank === "number" ? hit.market_cap_rank : null, mint };
+  }
+  return null;
+}
+
+/** Ask CoinGecko for the coin each story's most common name and symbol copies, and save what it
+ * gives. Any failure saves nothing, so the next run asks again. Returns [saved, failed]. */
 export async function checkListed(conn: Db, a: Api, day: db.Day, stories: Candidate[], o: Options & { now?: () => Date; until?: number } = {}): Promise<[number, number]> {
   let saved = 0, failed = 0;
   for (const s of stories) {
     if (Date.now() >= (o.until ?? Infinity)) break;
-    const top = pairs(s)[0];
-    let coin: { id: string; name: string; symbol: string; market_cap_rank?: number | null } | null = null;
-    if (top?.name?.trim() && top.symbol?.trim()) {
-      const [status, body] = await get(a, "/search", { query: top.name.trim() }, o);
-      if (status !== 200) {
-        failed++;
-        continue;
-      }
-      const coins = ((body as { coins?: unknown })?.coins ?? []) as { id?: unknown; name?: unknown; symbol?: unknown; market_cap_rank?: unknown }[];
-      const match = Array.isArray(coins) ? coins.find((c) => typeof c?.id === "string" && same(c.name, top.name!) && same(c.symbol, top.symbol!)) : undefined;
-      if (match) {
-        const [st, info] = await get(a, `/coins/${encodeURIComponent(match.id as string)}`,
-          { localization: "false", tickers: "false", market_data: "false", community_data: "false", developer_data: "false", sparkline: "false" }, o);
-        if (st !== 200) {
-          failed++;
-          continue;
-        }
-        const mints = new Set(s.tokens.map((t) => t.mint));
-        const platforms = (info as { platforms?: Record<string, unknown> })?.platforms ?? {};
-        if (!Object.values(platforms).some((addr) => typeof addr === "string" && mints.has(addr))) {
-          coin = { id: match.id as string, name: String(match.name).trim(), symbol: String(match.symbol).trim(),
-            market_cap_rank: typeof match.market_cap_rank === "number" ? match.market_cap_rank : null };
-        }
-      }
+    const top = namePairs(s.tokens)[0];
+    let coin: Awaited<ReturnType<typeof listedCopy>> = null;
+    try {
+      if (top?.name?.trim() && top.symbol?.trim()) coin = await listedCopy(a, top.name, top.symbol, new Set(s.tokens.map((t) => t.mint)), o);
+    } catch {
+      failed++;
+      continue;
     }
-    const r = await conn.prepare("INSERT OR IGNORE INTO listed_checks VALUES (?,?,?,?,?,?,?,?,?,?)").bind(
+    await conn.prepare("INSERT OR REPLACE INTO listed_checks VALUES (?,?,?,?,?,?,?,?,?,?,?)").bind(
       day, s.root_key, storyId(s), top?.name ?? null, top?.symbol ?? null,
-      coin?.id ?? null, coin?.name ?? null, coin?.symbol ?? null, coin?.market_cap_rank ?? null, db.iso(o.now?.() ?? new Date()),
+      coin?.id ?? null, coin?.name ?? null, coin?.symbol ?? null, coin?.rank ?? null, coin?.mint ?? null, db.iso(o.now?.() ?? new Date()),
     ).run();
-    saved += r.meta.changes;
+    saved++;
   }
   return [saved, failed];
 }
@@ -357,6 +370,7 @@ export function claudeJudge(apiKey?: string, model = JUDGE_MODEL): Judge {
 // token tracker as one and called the lead sensitive on a loose match, which would drop it.
 export const FIND_MODEL = "claude-sonnet-5-5";
 const FIND_SEARCHES = 4;
+const FIND_MS = 150_000; // a story's search, its images and posts included
 
 const FIND_SYSTEM = `A newspaper reports which names people gave the Solana tokens launched each day. For one group of tokens that share a name, use web search to find the published page that reports the event, person, product or meme the names refer to, so a reader can see what the names point to.
 
@@ -371,6 +385,7 @@ Which page to give:
 - A news article or a well-known reference page (such as Know Your Meme or Wikipedia) that reports what the names refer to. Prefer the most recent report published before the first token.
 - A page published more than a day after the first token does not count.
 - A page that only lists, trades, launches or warns about these tokens does not count.
+- A post on a social network (X, TikTok, Instagram, Reddit, YouTube and the like) does not count: give a news or reference page about it instead.
 - A page whose subject is a private individual, someone who is not a public figure, does not count.
 - If no page clearly reports what the names refer to, give url null. Do not guess.
 
@@ -390,49 +405,24 @@ export const renderFind = (s: StoryForFind, posts: { author: string; text: strin
   listed_on_coingecko: s.listed ? `${s.listed.name} (${s.listed.symbol}), CoinGecko id ${s.listed.id}${s.listed.rank ? `, market cap rank ${s.listed.rank}` : ""}` : null,
 }, null, 1);
 
-const IMAGE_BYTES = 3_000_000;
-
-/** An image's type from its first bytes: only the four the API takes. */
-function imageType(b: Uint8Array): "image/jpeg" | "image/png" | "image/gif" | "image/webp" | null {
-  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
-  if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return "image/png";
-  if (b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46) return "image/gif";
-  if (String.fromCharCode(...b.slice(0, 4)) === "RIFF" && String.fromCharCode(...b.slice(8, 12)) === "WEBP") return "image/webp";
-  return null;
-}
-
-function base64(b: Uint8Array): string {
-  let s = "";
-  for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000));
-  return btoa(s);
-}
-
-/** The images the model is shown; one that fails to load is left out. */
+/** The images the model is shown, from CoinGecko's image hosts only; one that fails to load is left out. */
 async function loadImages(urls: string[], f: typeof fetch): Promise<Anthropic.ImageBlockParam[]> {
-  const out: Anthropic.ImageBlockParam[] = [];
-  for (const url of urls) {
-    try {
-      if (!/^https:\/\//.test(url)) continue;
-      const r = await f(url, { signal: AbortSignal.timeout(10_000) });
-      const b = new Uint8Array(await r.arrayBuffer());
-      const type = r.ok && b.length <= IMAGE_BYTES ? imageType(b) : null;
-      if (type) out.push({ type: "image", source: { type: "base64", media_type: type, data: base64(b) } });
-    } catch {
-      // left out
-    }
-  }
-  return out;
+  const images = await Promise.all(urls.map((url) => fetchImage(url, f).catch(() => null)));
+  return images.flatMap((i) => i ? [{
+    type: "image" as const,
+    source: { type: "base64" as const, media_type: i.type as "image/png" | "image/jpeg" | "image/gif" | "image/webp", data: base64(i.bytes) },
+  }] : []);
 }
 
 /** The text of each post, from X's oEmbed endpoint; one X does not give is left out. */
 async function loadPosts(urls: string[], f: typeof fetch): Promise<{ author: string; text: string }[]> {
   const out: { author: string; text: string }[] = [];
-  for (const url of urls) {
+  await Promise.all(urls.map(async (url) => {
     try {
       const id = /\/status\/(\d{15,20})/.exec(url)?.[1];
-      if (!id) continue;
+      if (!id) return;
       const r = await f(OEMBED(id), { signal: AbortSignal.timeout(10_000) });
-      if (!r.ok) continue;
+      if (!r.ok) return;
       const b = (await r.json()) as { author_url?: unknown; author_name?: unknown; html?: unknown };
       const text = String(b.html ?? "").replace(/<[^>]+>/g, " ").replace(/&(?:amp|lt|gt|quot|#39|mdash|nbsp);/g, " ").replace(/\s+/g, " ").trim();
       const handle = typeof b.author_url === "string" ? b.author_url.split("/").pop() : null;
@@ -440,7 +430,7 @@ async function loadPosts(urls: string[], f: typeof fetch): Promise<{ author: str
     } catch {
       // left out
     }
-  }
+  }));
   return out;
 }
 
@@ -460,7 +450,8 @@ export function pageDate(age: string | null | undefined, now: Date): string | nu
 export function claudeFind(apiKey?: string, model = FIND_MODEL, now: () => Date = () => new Date(), f: typeof fetch = fetch): Find {
   const client = new Anthropic(apiKey ? { apiKey } : {});
   return async (s) => {
-    const [images, posts] = [await loadImages(s.images, f), await loadPosts(s.posts, f)];
+    const deadline = Date.now() + FIND_MS;
+    const [images, posts] = await Promise.all([loadImages(s.images, f), loadPosts(s.posts, f)]);
     const story: Anthropic.TextBlockParam = { type: "text", text: renderFind(s, posts) };
     const messages: Anthropic.MessageParam[] = [{ role: "user", content: [...images, story] }];
     const results = new Map<string, { title: string; page_age: string | null }>();
@@ -468,13 +459,18 @@ export function claudeFind(apiKey?: string, model = FIND_MODEL, now: () => Date 
     let response: Anthropic.Message | null = null;
     // A long search can pause; send it back to go on, at most twice.
     for (let turn = 0; turn < 3; turn++) {
-      const ask = () => client.messages.create({
-        model,
-        max_tokens: 6000,
-        system: FIND_SYSTEM,
-        tools: [{ type: "web_search_20250305", name: "web_search", max_uses: FIND_SEARCHES }],
-        messages,
-      });
+      // Every request ends by the deadline; one that does not saves nothing, and the next run asks again.
+      const ask = () => {
+        const left = deadline - Date.now();
+        if (left < 5_000) throw new Error("story search ran out of time");
+        return client.messages.create({
+          model,
+          max_tokens: 6000,
+          system: FIND_SYSTEM,
+          tools: [{ type: "web_search_20250305", name: "web_search", max_uses: FIND_SEARCHES }],
+          messages,
+        }, { timeout: left, maxRetries: 0 });
+      };
       try {
         response = await ask();
       } catch (e) {
@@ -504,7 +500,8 @@ export function claudeFind(apiKey?: string, model = FIND_MODEL, now: () => Date 
     if (typeof answer.sensitive !== "boolean") throw new Error("story search gave no answer");
     // Only a page the search returned, with the title the search engine gave it, and not one
     // published more than a day after the first token.
-    const hit = typeof answer.url === "string" ? results.get(answer.url) : undefined;
+    const host = typeof answer.url === "string" ? hostOf(answer.url) : null;
+    const hit = typeof answer.url === "string" && host && !barredHost(host) ? results.get(answer.url) : undefined;
     const published = hit ? pageDate(hit.page_age, now()) : null;
     const late = published !== null && published > new Date(Date.parse(s.first) + DAY_MS).toISOString().slice(0, 10);
     const ok = hit && hit.title.trim() && !late;

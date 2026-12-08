@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Blocklist } from "../../src/builder/blocklist.ts";
-import { SERIES_MIN, linkedPosts, lookupMints, postedAt, storyClues } from "../../src/builder/clues.ts";
+import { SERIES_MIN, linkedPosts, lookupMints, namePairs, postedAt, storyClues } from "../../src/builder/clues.ts";
 import { build, storyId } from "../../src/builder/edition.ts";
 import { validate } from "../../src/builder/validate.ts";
 import { DAY, loadBlocklist, memoryDb } from "./support.ts";
@@ -82,38 +82,44 @@ describe("clues", () => {
     expect(told).toEqual(stories.map((s) => s.theme));
   });
 
-  it("keeps a coin CoinGecko lists with a story's most common name and symbol, unless it is one of its tokens", async () => {
+  it("keeps the Solana coin CoinGecko lists with a story's most common name and symbol on another address, not flagged NSFW", async () => {
     const d = await memoryDb();
     const stories = await candidates(d, DAY, blocklist, 9);
-    const top = (s: (typeof stories)[number]) => {
-      const counts = new Map<string, number>();
-      for (const t of s.tokens) counts.set(JSON.stringify([t.name, t.symbol]), (counts.get(JSON.stringify([t.name, t.symbol])) ?? 0) + 1);
-      return JSON.parse([...counts].sort((a, b) => b[1] - a[1])[0][0]) as [string, string];
-    };
-    const [copied, own, failing] = stories.filter((s) => top(s)[0] && top(s)[1]);
+    const top = (s: (typeof stories)[number]) => namePairs(s.tokens)[0];
+    const [copied, none, failing] = stories.filter((s) => top(s).name && top(s).symbol);
+    const OTHER = "Copy1111111111111111111111111111111111111";
     const asked: string[] = [];
     const fetch = (async (url: string) => {
       const u = new URL(url);
       asked.push(u.pathname);
       if (u.pathname.endsWith("/search")) {
         const q = u.searchParams.get("query")!;
-        if (q === top(failing)[0].trim()) return new Response("down", { status: 503 });
-        const s = q === top(copied)[0].trim() ? copied : own;
-        // Same name, other symbol; then the same name and symbol in other case.
-        return Response.json({ coins: [{ id: "other", name: q, symbol: "NOPE" }, { id: `coin-${s === copied ? "a" : "b"}`, name: ` ${q.toUpperCase()}`, symbol: top(s)[1].toLowerCase(), market_cap_rank: 12 }] });
+        if (q === top(failing).name!.trim()) return Response.json({ status: { error_code: 10002 } }); // not a search answer
+        const s = q === top(copied).name!.trim() ? copied : none;
+        const hit = (id: string) => ({ id, name: ` ${q.toUpperCase()}`, symbol: top(s).symbol!.toLowerCase(), market_cap_rank: 12 });
+        return Response.json({ coins: [{ id: "other", name: q, symbol: "NOPE" }, hit(s === copied ? "own" : "eth"), hit(s === copied ? "copy" : "flagged")] });
       }
-      return Response.json({ platforms: { solana: u.pathname.endsWith("coin-b") ? own.tokens[0].mint : "Older1111111111111111111111111111111111111" } });
+      if (u.pathname.includes("/onchain/")) return Response.json({ data: { attributes: { is_nsfw: u.pathname.includes("Nsfw1") } } });
+      const id = u.pathname.split("/").pop();
+      const solana = { own: copied.tokens[0].mint, copy: OTHER, flagged: "Nsfw111111111111111111111111111111111111111" }[id!];
+      return Response.json({ platforms: solana ? { solana } : { ethereum: "0xabc" } });
     }) as typeof globalThis.fetch;
     const now = new Date("2026-12-04T00:30:00Z");
-    const [saved, failed] = await checkListed(d, api("k", "demo"), DAY, [copied, own, failing], { fetch, sleep: async () => {}, now: () => now });
+    const [saved, failed] = await checkListed(d, api("k", "demo"), DAY, [copied, none, failing], { fetch, sleep: async () => {}, now: () => now });
     expect([saved, failed]).toEqual([2, 1]);
     const checks = await listedChecks(d, DAY);
-    expect(checks.get(copied.root_key)).toEqual({ story_id: storyId(copied), coin_id: "coin-a", coin_name: top(copied)[0].trim().toUpperCase(), coin_symbol: top(copied)[1].toLowerCase(), coin_rank: 12 });
-    expect(checks.get(own.root_key)?.coin_id).toBeNull();
-    expect((await unlisted(d, DAY, [copied, own, failing])).map((s) => s.root_key)).toEqual([failing.root_key]);
-    expect(asked.filter((p) => p.startsWith("/api/v3/coins/"))).toEqual(["/api/v3/coins/coin-a", "/api/v3/coins/coin-b"]);
+    // The first hit is one of the story's own tokens, so the next is kept.
+    expect(checks.get(copied.root_key)).toEqual({ story_id: storyId(copied), name: top(copied).name, symbol: top(copied).symbol,
+      coin_id: "copy", coin_name: top(copied).name!.trim().toUpperCase(), coin_symbol: top(copied).symbol!.toLowerCase(), coin_rank: 12, coin_mint: OTHER });
+    // An Ethereum coin and a flagged token are not kept.
+    expect(checks.get(none.root_key)?.coin_id).toBeNull();
+    expect(asked.filter((p) => p.startsWith("/api/v3/coins/"))).toEqual(["/api/v3/coins/own", "/api/v3/coins/copy", "/api/v3/coins/eth", "/api/v3/coins/flagged"]);
+    expect((await unlisted(d, DAY, [copied, none, failing])).map((s) => s.root_key)).toEqual([failing.root_key]);
+    // A check made under a name and symbol the story no longer has most often is made again.
+    await d.prepare("UPDATE listed_checks SET symbol = 'OLD' WHERE story_key = ?").bind(none.root_key).run();
+    expect((await unlisted(d, DAY, [copied, none, failing])).map((s) => s.root_key)).toEqual([none.root_key, failing.root_key]);
     // The search is told the listed coin.
-    expect((await forFind(d, copied, DAY)).listed).toEqual({ name: top(copied)[0].trim().toUpperCase(), symbol: top(copied)[1].toLowerCase(), id: "coin-a", rank: 12 });
+    expect((await forFind(d, copied, DAY)).listed).toEqual({ name: top(copied).name!.trim().toUpperCase(), symbol: top(copied).symbol!.toLowerCase(), id: "copy", rank: 12 });
   });
 
   it("puts clues in the edition, and the validator recounts them from the saved links", async () => {
@@ -131,7 +137,7 @@ describe("clues", () => {
       d.prepare("INSERT INTO x_accounts VALUES (?,?,?,?,?)").bind("elonmusk", 1, "test", "2026-12-04T00:16:00Z", JSON.stringify(["Elon Musk"])),
       d.prepare("INSERT INTO x_posts VALUES (?,?,?,?)").bind("1857000000000000000", "elonmusk", "2026-12-04T00:17:00Z", "Elon Musk"),
       d.prepare("INSERT INTO story_checks VALUES (?,?,?,?,?,?,?,?,?,?,?)").bind(DAY, analysis.stories.find((s) => s.theme === lead.theme)!.root_key, lead.id, lead.theme, "https://knowyourmeme.com/memes/x", "Know the meme", "knowyourmeme.com", "2025-05-07", 0, "test", "2026-12-04T00:16:00Z"),
-      d.prepare("INSERT INTO listed_checks VALUES (?,?,?,?,?,?,?,?,?,?)").bind(DAY, analysis.stories.find((s) => s.theme === lead.theme)!.root_key, lead.id, "Gigacat", "GIGACAT", "gigacat-4", "Gigacat", "GIGACAT", 9349, "2026-12-04T00:16:00Z"),
+      d.prepare("INSERT INTO listed_checks VALUES (?,?,?,?,?,?,?,?,?,?,?)").bind(DAY, analysis.stories.find((s) => s.theme === lead.theme)!.root_key, lead.id, namePairs(lead.tokens)[0].name, namePairs(lead.tokens)[0].symbol, "gigacat-4", "Gigacat", "GIGACAT", 9349, "Copy1111111111111111111111111111111111111", "2026-12-04T00:16:00Z"),
     ]);
     // The fixture's day ends before the post, so give it an older one.
     const older = "1857000000000000000";
@@ -155,6 +161,14 @@ describe("clues", () => {
     expect((await validate(d, tampered, blocklist, 9)).some((p) => p.includes("clues: web"))).toBe(true);
     tampered.stories[at].clues!.listed = { id: "bitcoin", name: "Bitcoin", symbol: "BTC" };
     expect((await validate(d, tampered, blocklist, 9)).some((p) => p.includes("clues: listed"))).toBe(true);
+    // A check made under another name and symbol than the story's most common shows nothing.
+    await d.prepare("UPDATE listed_checks SET symbol = 'OLD'").run();
+    expect((await build(d, DAY, blocklist, 9))[0].stories[at].clues!.listed).toBeNull();
+    expect((await validate(d, edition, blocklist, 9)).some((p) => p.includes("clues: listed"))).toBe(true);
+    // A post on a social network is never the web clue.
+    await d.prepare("UPDATE story_checks SET url = 'https://x.com/someone/status/1', source = 'x.com'").run();
+    expect((await build(d, DAY, blocklist, 9))[0].stories[at].clues!.web).toBeNull();
+    await d.prepare("UPDATE story_checks SET url = 'https://knowyourmeme.com/memes/x', source = 'knowyourmeme.com'").run();
 
     // A story its search found sensitive leaves the front page, and an edition that shows it fails.
     await d.prepare("UPDATE story_checks SET sensitive = 1").run();

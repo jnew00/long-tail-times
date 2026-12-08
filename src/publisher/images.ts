@@ -62,7 +62,7 @@ export function sniff(b: Uint8Array): string | null {
 
 /** The image's bytes and type, or null when there is none to show (refused, not an image, too
  * big). A network error or a server error throws, so the next run asks again. */
-async function fetchImage(url: string, fetchFn: typeof fetch): Promise<{ bytes: Uint8Array; type: string } | null> {
+export async function fetchImage(url: string, fetchFn: typeof fetch): Promise<{ bytes: Uint8Array; type: string } | null> {
   if (!allowed(url)) return null;
   // A redirect is not followed: it would leave the hosts above. It comes back as a 3xx, not ok.
   const r = await fetchFn(url, { redirect: "manual", signal: AbortSignal.timeout(15_000) });

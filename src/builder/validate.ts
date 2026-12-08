@@ -182,21 +182,24 @@ async function checkClues(conn: Db, day: db.Day, stories: unknown[], regulars: u
   for (const s of regulars) if (at(s, "clues") !== null) p.push(`regular ${repr(at(s, "theme"))} has clues`);
   const dayEnd = db.dayBounds(day)[1];
   // A story a web search found sensitive is never shown; a page shown is the one its search saved.
-  const checks = new Map([...(await db.storyChecks(conn, day)).values()].map((c) => [c.story_id, c]));
+  // Saved by story key, which an edition does not carry: two stories can share an id, but not
+  // an id and a theme, nor an id and a most common name and symbol.
+  const checks = new Map([...(await db.storyChecks(conn, day)).values()].map((c) => [JSON.stringify([c.story_id, c.theme]), c]));
   const dropped = await db.droppedStories(conn, day);
-  const listed = new Map([...(await db.listedChecks(conn, day)).values()].map((c) => [c.story_id, c]));
+  const listed = new Map([...(await db.listedChecks(conn, day)).values()].map((c) => [JSON.stringify([c.story_id, c.name, c.symbol]), c]));
   for (const s of [...stories, ...regulars]) {
     if (dropped.has(at(s, "id") as string)) p.push(`story ${repr(at(s, "theme"))} was found sensitive but is shown`);
   }
   for (const s of stories) {
     const label = `story ${repr(at(s, "rank"))} clues`;
     const c = at(s, "clues");
-    const want = webPage(checks.get(at(s, "id") as string), blocklist);
+    const want = webPage(checks.get(JSON.stringify([at(s, "id"), at(s, "theme")])), blocklist);
     if (!eq(at(c, "web"), want)) p.push(`${label}: web ${repr(at(c, "web"))} != saved ${repr(want)}`);
-    const wantListed = listedCoin(listed.get(at(s, "id") as string), blocklist);
-    if (!eq(at(c, "listed"), wantListed)) p.push(`${label}: listed ${repr(at(c, "listed"))} != saved ${repr(wantListed)}`);
     const mints = list(at(s, "tokens")).map((t) => at(t, "mint") as string);
     const pairs = (await db.pairCounts(conn, mints)).sort((a, b) => b.count - a.count || cmp(a.first, b.first));
+    const top = pairs[0];
+    const wantListed = top ? listedCoin(listed.get(JSON.stringify([at(s, "id"), top.name, top.symbol])), top, blocklist) : null;
+    if (!eq(at(c, "listed"), wantListed)) p.push(`${label}: listed ${repr(at(c, "listed"))} != saved ${repr(wantListed)}`);
     // The sample: the first token of each of the most common pairs, as "launch time mint".
     const sample = pairs.slice(0, LOOKUPS_PER_STORY).map((x) => x.first.split(" ")).sort((a, b) => cmp(a.join(" "), b.join(" ")));
     const links = await db.tokenLinks(conn, sample.map(([, m]) => m));

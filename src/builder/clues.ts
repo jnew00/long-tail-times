@@ -65,18 +65,36 @@ export interface StoryClues {
   x_posts: XPost[];
 }
 
+// Sites whose pages are posts by anyone, or that list, trade or chart tokens: a web clue is a
+// news or reference page, and a person's post is shown only by the checks above.
+const BARRED_HOSTS = [
+  "x.com", "twitter.com", "t.co", "tiktok.com", "instagram.com", "facebook.com", "threads.net", "threads.com",
+  "reddit.com", "youtube.com", "youtu.be", "t.me", "telegram.org", "discord.com", "discord.gg", "linkedin.com",
+  "medium.com", "quora.com", "pinterest.com", "tumblr.com", "bsky.app", "truthsocial.com", "kick.com", "twitch.tv",
+  "pump.fun", "letsbonk.fun", "bonk.fun", "etchy.fun", "moonshot.money", "dexscreener.com", "geckoterminal.com",
+  "coingecko.com", "coinmarketcap.com", "birdeye.so", "solscan.io", "solana.fm", "phantom.com", "phantom.app",
+  "jup.ag", "raydium.io", "meteora.ag", "dextools.io", "gmgn.ai", "bullx.io", "axiom.trade", "photon-sol.tinyastro.io",
+  "binance.com", "coinbase.com", "kraken.com", "okx.com", "bybit.com", "mexc.com", "gate.com", "gate.io", "kucoin.com",
+  "bitget.com", "coinpaprika.com", "livecoinwatch.com", "cryptorank.io", "coinstats.app", "coincarp.com",
+];
+export const barredHost = (host: string): boolean =>
+  BARRED_HOSTS.some((h) => host === h || host.endsWith(`.${h}`));
+
 /** The page a story's web search returned, when it may be shown. */
 export function webPage(check: db.StoryCheck | undefined, blocklist: Blocklist): WebPage | null {
   if (!check || check.sensitive || !check.url || !check.title || !check.source) return null;
+  if (barredHost(check.source)) return null;
   // As for a news headline: an http(s) link, a named source, no price, and the blocklist passed.
   if (!printable({ url: check.url, title: check.title, source_name: check.source }, blocklist)) return null;
   if (blocklist.hit(check.title) !== null || blocklist.hit(check.source) !== null) return null;
   return { title: check.title, url: check.url, source: check.source, published: check.published };
 }
 
-/** The listed coin a story's check found, when it may be shown. */
-export function listedCoin(check: db.ListedCheck | undefined, blocklist: Blocklist): ListedCoin | null {
-  if (!check?.coin_id || !check.coin_name || !check.coin_symbol) return null;
+/** The listed coin a story's check found, when it may be shown: only for the name and symbol the
+ * story still has most often, as the check searched them. */
+export function listedCoin(check: db.ListedCheck | undefined, top: { name: string | null; symbol: string | null } | undefined, blocklist: Blocklist): ListedCoin | null {
+  if (!check?.coin_id || !check.coin_name || !check.coin_symbol || !check.coin_mint) return null;
+  if (!top || check.name !== top.name || check.symbol !== top.symbol) return null;
   if (blocklist.hit(check.coin_name, check.coin_symbol) !== null) return null;
   return { id: check.coin_id, name: check.coin_name, symbol: check.coin_symbol };
 }
@@ -144,7 +162,8 @@ const order = (t: Token) => `${t.launched_at} ${t.mint}`;
 
 /** Each exact name and symbol among the tokens: its count, the UTC hours it launched in and its
  * first token, most common first, then by first launch. */
-function pairs(tokens: Token[]) {
+/** A story's exact names and symbols, most common first, then by first launch. */
+export function namePairs(tokens: Token[]) {
   const out = new Map<string, { name: string | null; symbol: string | null; count: number; hours: Set<string>; first: Token }>();
   for (const t of tokens) {
     const k = JSON.stringify([t.name, t.symbol]);
@@ -159,7 +178,7 @@ function pairs(tokens: Token[]) {
 
 /** The first token of each of the story's LOOKUPS_PER_STORY most common exact names and
  * symbols: the ones whose links are looked up and counted. */
-export const lookupMints = (tokens: Token[]): string[] => pairs(tokens).slice(0, LOOKUPS_PER_STORY).map((p) => p.first.mint);
+export const lookupMints = (tokens: Token[]): string[] => namePairs(tokens).slice(0, LOOKUPS_PER_STORY).map((p) => p.first.mint);
 
 /** The posts whose author is to be checked: those linked by the sample under a handle that may be named. */
 export function postsToVerify(tokens: Token[], links: Map<string, db.TokenLinks>, publicHandles: Map<string, number>): string[] {
@@ -178,7 +197,7 @@ export function storyClues(
   listed?: db.ListedCheck,
 ): StoryClues {
   const death = deathWords(blocklist);
-  const all = pairs(tokens);
+  const all = namePairs(tokens);
   const series = all
     .filter((p) => p.count >= SERIES_MIN && death.hit(p.name, p.symbol) === null)
     .slice(0, SERIES_SHOWN)
@@ -213,5 +232,5 @@ export function storyClues(
       handle: x.handle, name: shownName(names.get(x.id), blocklist), id: x.id, url: `https://x.com/${x.handle}/status/${x.id}`,
       posted_at: posted!, linked_by: x.linked, first_link_at: x.first.launched_at,
     }));
-  return { looked_up: lookedUp, web: webPage(check, blocklist), listed: listedCoin(listed, blocklist), series, x_posts };
+  return { looked_up: lookedUp, web: webPage(check, blocklist), listed: listedCoin(listed, all[0], blocklist), series, x_posts };
 }
