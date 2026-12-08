@@ -103,6 +103,24 @@ describe("story page", () => {
   });
 });
 
+describe("feed", () => {
+  it("lists the editions newest first with their headlines, escaped, and leaves out a headline with a death word", async () => {
+    fresh();
+    const e = JSON.parse(BODY);
+    e.stories[0].theme = "RIP Bob";
+    e.stories[0].headline = "12 tokens named for RIP Bob launched, half within 3 minutes.";
+    e.stories[1].headline = "9 tokens named for <Fish & Chips> launched, half within 4 minutes.";
+    publish(JSON.stringify(e));
+    const r = await get("/feed.xml");
+    expect(r.status).toBe(200);
+    expect(r.type).toBe("application/atom+xml; charset=utf-8");
+    expect(r.text).not.toContain("RIP Bob");
+    expect(r.text).toContain("<title>No. 2: 9 tokens named for &lt;Fish &amp; Chips&gt; launched, half within 4 minutes.</title>");
+    expect(r.text).toContain('<link href="https://longtailtimes.inceptyon.io/edition/2026-12-04"/>');
+    expect(r.text).toContain("Data by Coingecko API.");
+  });
+});
+
 describe("archive", () => {
   it("lists every edition, newest first, each at a permanent URL that loads", async () => {
     const { text } = await get("/archive");

@@ -40,6 +40,7 @@ export const Layout: FC<{ title: string; shareTitle?: string; description?: stri
         )}
         {PRELOAD.map((f) => <link rel="preload" href={`/fonts/${f}.woff2`} as="font" type="font/woff2" crossorigin="" />)}
         <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+        <link rel="alternate" type="application/atom+xml" title="The Long Tail Times" href="/feed.xml" />
         <link rel="stylesheet" href={asset("/style.css")} />
       </head>
       <body>
@@ -84,7 +85,7 @@ export const Masthead: FC<{ p?: Published; compact?: boolean; note?: string; aro
   );
 };
 
-const SITE = [["/archive", "Archive"], ["/search", "Search"], ["/method", "Method"], ["/corrections", "Corrections"]];
+const SITE = [["/archive", "Archive"], ["/search", "Search"], ["/method", "Method"], ["/corrections", "Corrections"], ["/feed.xml", "Feed"]];
 
 /** here: the path of the page it is on, when that is one of the site's own links. */
 export const Footer: FC<{ p?: Published; here?: string }> = ({ p, here }) => {

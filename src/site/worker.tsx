@@ -2,14 +2,14 @@
 import { Hono } from "hono";
 import type { Db } from "../db/types.ts";
 import { allStories, archive, byDate, byDateAround, corrections, latest, latestAround, wordDays, type Published, type Store } from "./data.ts";
-import { notCounted } from "./death.ts";
+import { hasDeathWord, notCounted } from "./death.ts";
 import { MAX_WORD_CHARS, normalise } from "../builder/normalise.ts";
 import { cardSvg, squareSvg } from "./card.tsx";
 import { ACTION_HEADERS, Refused, collecting, copiesOf, dailyCap, describe, eligible, freeLeft, funded, isLatest, metadata, mintTransaction, network, settle, type CollectEnv } from "./collect.ts";
 import { useAssetVersion } from "./layout.tsx";
 import { MiniDial, storyHours } from "./dial.tsx";
-import { shortDate } from "./format.ts";
-import { Archive, CollectPage, Corrections, Failed, FollowupPage, Front, Method, NotFound, Search, StoryPage } from "./pages.tsx";
+import { n, shortDate } from "./format.ts";
+import { Archive, CollectPage, Corrections, Failed, FollowupPage, Front, Method, NotFound, SITE_URL, Search, StoryPage } from "./pages.tsx";
 
 // CF_VERSION_METADATA: the deployed version, so a deploy starts with an empty edge cache and new asset URLs.
 type Env = { Bindings: { DB: Db; EDITIONS: Store; CF_VERSION_METADATA?: { id?: string } } & CollectEnv };
@@ -392,6 +392,35 @@ app.get("/archive", async (c) => (await cached(c, "/archive", async () => {
   c.header("Cache-Control", SHORT);
   return c.html(<Archive entries={await archive(c.env.DB)} />);
 }))!);
+
+const FEED_EDITIONS = 30;
+const xml = (s: string) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+
+/** An Atom feed of the editions, newest first: each its headlines and a link. A headline with a
+ * death word is left out, as in a link preview, which shows no news beside it. */
+app.get("/feed.xml", async (c) => (await cached(c, "/feed.xml", async () => {
+  const entries: string[] = [];
+  let updated = "";
+  for (const a of (await archive(c.env.DB)).slice(0, FEED_EDITIONS)) {
+    const p = await byDate(c.env.DB, c.env.EDITIONS, a.edition_date);
+    if (!p) continue;
+    const e = p.edition;
+    const url = `${SITE_URL}/edition/${e.edition_date}`;
+    const shown = e.stories.filter((s) => !hasDeathWord(s.theme));
+    const title = `No. ${e.edition_number}: ${shown[0]?.headline ?? `${n(e.numbers.tokens_seen)} tokens launched on ${shortDate(e.covers)}, UTC.`}`;
+    const html = `<p>${n(e.numbers.tokens_seen)} Solana tokens launched on ${shortDate(e.covers)}, UTC.</p><ul>` +
+      shown.map((s) => `<li><a href="${url}/story/${s.rank}">${xml(s.headline)}</a></li>`).join("") +
+      `</ul><p>Data by Coingecko API.</p>`;
+    updated ||= p.published_at;
+    entries.push(`<entry><title>${xml(title)}</title><link href="${url}"/><id>${url}</id><updated>${p.published_at}</updated>` +
+      `<content type="html">${xml(html)}</content></entry>`);
+  }
+  const body = `<?xml version="1.0" encoding="utf-8"?>\n<feed xmlns="http://www.w3.org/2005/Atom">` +
+    `<title>The Long Tail Times</title><subtitle>What the internet minted on Solana yesterday.</subtitle>` +
+    `<link href="${SITE_URL}/feed.xml" rel="self"/><link href="${SITE_URL}/"/><id>${SITE_URL}/</id>` +
+    `<updated>${updated || "2026-12-03T00:00:00Z"}</updated><author><name>The Long Tail Times</name></author>${entries.join("")}</feed>\n`;
+  return new Response(body, { headers: { "Content-Type": "application/atom+xml; charset=utf-8", "Cache-Control": SHORT } });
+})) ?? c.notFound());
 
 /** R15: a word's count in token names on each published day, from the saved word counts. */
 app.get("/search", async (c) => {
