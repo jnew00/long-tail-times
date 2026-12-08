@@ -78,7 +78,14 @@ describe("posting to X", () => {
     // Too long once weighted (CJK counts 2): the day's count instead, never a cut headline.
     const long = postText(JSON.parse(body([{ theme: "猫".repeat(80), headline: `1,221 tokens named for ${"猫".repeat(80)} launched, half within 9 hours 46 minutes.` }])), bl);
     expect(long.startsWith("45,000 Solana tokens launched on 8 December 2026, UTC.")).toBe(true);
-    expect(weighted(long.replace(/https:\S+$/, "")) + 23).toBeLessThanOrEqual(280);
+    expect(weighted(long)).toBeLessThanOrEqual(280);
+    // A theme X would turn into a link is passed over.
+    const linked = postText(JSON.parse(body([
+      { theme: "pump.fun", headline: "40 tokens named for pump.fun launched, half within 3 minutes." },
+      { theme: "Rocket", headline: "9 tokens named for Rocket launched, half within 4 minutes." },
+    ])), bl);
+    expect(linked.startsWith("9 tokens named for Rocket")).toBe(true);
+    expect(weighted("a.com b.com 猫")).toBe(23 + 1 + 23 + 1 + 2);
   });
 
   it("does not post a body that is not the anchored one", async () => {

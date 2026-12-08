@@ -41,9 +41,17 @@ interface EditionBody {
 const LIMIT = 280; // X's weighted length
 const URL_WEIGHT = 23; // X counts every link as 23
 
-/** X's weighted length: most Latin, Greek, Cyrillic and punctuation counts 1, anything else 2. */
+// What X may turn into a link: each counts 23, and a theme that holds one is not posted, as X
+// would link a token's site.
+const LINKISH = /(?:https?:\/\/)?(?:[\p{L}\p{N}_-]+\.)+\p{L}{2,}(?:\/\S*)?/giu;
+
+/** X's weighted length: a link 23, most Latin, Greek, Cyrillic and punctuation 1, anything else 2. */
 export function weighted(text: string): number {
   let w = 0;
+  text = text.replace(LINKISH, () => {
+    w += URL_WEIGHT;
+    return "";
+  });
   for (const ch of text) {
     const c = ch.codePointAt(0)!;
     w += c <= 0x10ff || (c >= 0x2000 && c <= 0x200d) || (c >= 0x2010 && c <= 0x201f) || (c >= 0x2032 && c <= 0x2037) ? 1 : 2;
@@ -56,11 +64,11 @@ export function weighted(text: string): number {
  * day's count; a headline is never cut. */
 export function postText(e: EditionBody, blocklist: Blocklist): string {
   const death = deathWords(blocklist);
-  const s = e.stories.find((x) => death.hit(x.theme) === null);
+  const s = e.stories.find((x) => death.hit(x.theme) === null && !new RegExp(LINKISH.source, "iu").test(x.theme));
   const tail = `\n\nThe Long Tail Times, No. ${e.edition_number}: Solana launches of ${shortDate(e.covers)}. Data by Coingecko API.\n\n`;
   const link = `${SITE_URL}/edition/${e.edition_date}`;
   const count = `${n(e.numbers.tokens_seen)} Solana tokens launched on ${shortDate(e.covers)}, UTC.`;
-  const lead = s && weighted(s.headline + tail) + URL_WEIGHT <= LIMIT ? s.headline : count;
+  const lead = s && weighted(s.headline + tail + link) <= LIMIT ? s.headline : count;
   return lead + tail + link;
 }
 
@@ -100,14 +108,15 @@ async function call<T>(x: X, token: string, path: string, init: RequestInit): Pr
 
 /** Post every anchored edition published in the last RECENT_MS that X does not have yet. A row is
  * claimed first, so a run posts an edition at most once; a failure leaves it for the next run, up
- * to MAX_ATTEMPTS tries. */
-export async function postPending(conn: Db, store: Bodies, blocklist: Blocklist, x: X, now: Date, log: (l: string) => void): Promise<void> {
+ * to MAX_ATTEMPTS tries. run: shared by a publish run's calls, so it refreshes the token once. */
+export async function postPending(
+  conn: Db, store: Bodies, blocklist: Blocklist, x: X, now: Date, log: (l: string) => void, run: { token?: string } = {},
+): Promise<void> {
   const { results } = await conn.prepare(
     "SELECT edition_date, edition_number, sha256 FROM editions e WHERE signature IS NOT NULL AND published_at >= ? " +
     "AND NOT EXISTS (SELECT 1 FROM posts p WHERE p.edition_date = e.edition_date AND p.network = 'x' " +
     "AND (p.post_id IS NOT NULL OR p.attempts >= ?)) ORDER BY covers",
   ).bind(db.iso(new Date(now.getTime() - RECENT_MS)), MAX_ATTEMPTS).all<{ edition_date: string; edition_number: number; sha256: string }>();
-  let token: string | null = null; // one refresh a run: KV takes one write a second to a key
   for (const { edition_date: date, edition_number: number, sha256 } of results) {
     await conn.prepare("INSERT OR IGNORE INTO posts (edition_date, network, attempts, started_at) VALUES (?, 'x', 0, ?)").bind(date, db.iso(now)).run();
     const claim = await conn.prepare("UPDATE posts SET attempts = attempts + 1, started_at = ? " +
@@ -119,7 +128,8 @@ export async function postPending(conn: Db, store: Bodies, blocklist: Blocklist,
       const text = postText(JSON.parse(body) as EditionBody, blocklist);
       const card = await (x.fetch ?? fetch)(`${SITE_URL}/edition/${date}/card.png`);
       if (!card.ok || !card.headers.get("content-type")?.startsWith("image/png")) throw new Error(`share card: HTTP ${card.status}`);
-      token ??= await accessToken(x);
+      // One refresh a run, shared by its passes: KV takes one write a second to a key.
+      const token = (run.token ??= await accessToken(x));
       const form = new FormData();
       form.append("media", new Blob([await card.arrayBuffer()], { type: "image/png" }), "card.png");
       form.append("media_category", "tweet_image");

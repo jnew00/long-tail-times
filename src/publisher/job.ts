@@ -126,10 +126,10 @@ async function countWords(d: Deps, log: (l: string) => void): Promise<void> {
 }
 
 /** Post anchored editions to X. A failure is logged and never stops the run. */
-async function post(d: Deps, log: (l: string) => void): Promise<void> {
+async function post(d: Deps, log: (l: string) => void, run: { token?: string }): Promise<void> {
   if (!d.x || d.dryRun) return;
   try {
-    await postPending(d.db, d.store, d.blocklist, d.x, d.now?.() ?? new Date(), log);
+    await postPending(d.db, d.store, d.blocklist, d.x, d.now?.() ?? new Date(), log, run);
   } catch (e) {
     log(`x: posting failed: ${(e as Error).message}`);
   }
@@ -144,9 +144,10 @@ export async function runOnce(d: Deps): Promise<string> {
   const holder = crypto.randomUUID();
   if (!(await acquire(d.db, holder, now))) return "skipped: another run holds the lease";
   const sent = new Set<string>();
+  const xRun = {}; // the X token, refreshed once a run
   try {
     await anchorPending(d, log, sent);
-    await post(d, log);
+    await post(d, log, xRun);
     if (!d.dryRun) await countWords(d, log);
     // GeckoTerminal's trending Solana pools cover the past 24 hours and keep no history, so the list
     // for the day that just ended is taken in the hour after midnight, whichever day is being
@@ -364,7 +365,7 @@ export async function runOnce(d: Deps): Promise<string> {
     ]);
     log(`${day}: published ${label}, sha256 ${sha}`);
     await anchorPending(d, log, sent);
-    await post(d, log);
+    await post(d, log, xRun);
     return `published ${label}`;
   } finally {
     await release(d.db, holder);
