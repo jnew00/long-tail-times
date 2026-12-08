@@ -449,7 +449,9 @@ describe("dial key", () => {
     const deg = (Math.atan2(Number(x) - 10, 10 - Number(y)) * 180) / Math.PI;
     expect(Math.abs((((deg - dirs[0]) % 360) + 540) % 360 - 180)).toBeLessThan(2);
     for (const s of edition.stories.slice(1)) {
-      expect(front, `story ${s.rank}`).toContain(`<li data-rank="${s.rank}" style="--c:${color(s.rank)}">`);
+      // Its name in the headline in the same colour, or ice past the dial's own colours.
+      const name = s.rank <= 5 ? color(s.rank) : "var(--ice)";
+      expect(front, `story ${s.rank}`).toContain(`<li data-rank="${s.rank}" style="--c:${color(s.rank)};--name:${name}">`);
       expect(front.split(`<li data-rank="${s.rank}" style=`)[1].split("</li>")[0]).not.toContain('class="needle"');
     }
   });
