@@ -68,6 +68,16 @@ describe("posting to X", () => {
     expect(fresh.calls).toHaveLength(0);
   });
 
+  it("spends no attempt before the paper has signed in", async () => {
+    const { d, store, kv, calls, x } = await setup();
+    kv.delete(TOKEN_KEY);
+    const lines: string[] = [];
+    await postPending(d, store, bl, x, new Date("2026-12-09T00:40:00Z"), (l) => lines.push(l));
+    expect(lines).toEqual(["x: not signed in (run tools/x_auth.ts); nothing posted"]);
+    expect(calls).toHaveLength(0);
+    expect((await d.prepare("SELECT COUNT(*) n FROM posts").first())?.n).toBe(0);
+  });
+
   it("leads with the first headline whose theme has no death word", () => {
     const text = postText(JSON.parse(body([
       { theme: "RIP Bob", headline: "12 tokens named for RIP Bob launched, half within 3 minutes." },

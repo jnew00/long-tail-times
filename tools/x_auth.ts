@@ -1,4 +1,4 @@
-/** Sign the publisher in to X once: opr node tools/x_auth.ts
+/** Sign the publisher in to X once: opr -f env.x.op node tools/x_auth.ts
  *
  * X turned off OAuth 1.0a for new apps, so the publisher posts with OAuth 2.0. This runs the
  * browser sign-in (with PKCE) against the X app whose client id and secret are X_CLIENT_ID and
@@ -18,7 +18,7 @@ const SCOPES = "tweet.read tweet.write users.read media.write offline.access";
 const id = process.env.X_CLIENT_ID;
 const secret = process.env.X_CLIENT_SECRET;
 if (!id || !secret) {
-  console.error("X_CLIENT_ID and X_CLIENT_SECRET must be in the environment (opr node tools/x_auth.ts)");
+  console.error("X_CLIENT_ID and X_CLIENT_SECRET must be in the environment (opr -f env.x.op node tools/x_auth.ts)");
   process.exit(2);
 }
 

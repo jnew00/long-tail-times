@@ -112,6 +112,8 @@ async function call<T>(x: X, token: string, path: string, init: RequestInit): Pr
 export async function postPending(
   conn: Db, store: Bodies, blocklist: Blocklist, x: X, now: Date, log: (l: string) => void, run: { token?: string } = {},
 ): Promise<void> {
+  // Not signed in yet: post nothing and spend no attempt.
+  if (!run.token && !(await x.tokens.get(TOKEN_KEY))) return log("x: not signed in (run tools/x_auth.ts); nothing posted");
   const { results } = await conn.prepare(
     "SELECT edition_date, edition_number, sha256 FROM editions e WHERE signature IS NOT NULL AND published_at >= ? " +
     "AND NOT EXISTS (SELECT 1 FROM posts p WHERE p.edition_date = e.edition_date AND p.network = 'x' " +
