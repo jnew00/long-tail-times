@@ -3,6 +3,8 @@ import type { Db } from "../db/types.ts";
 import type { Blocklist } from "../builder/blocklist.ts";
 import * as db from "../builder/db.ts";
 import { analyse, earlierDays, frontPageCandidates } from "../builder/edition.ts";
+import { deathWords, namesBlocklist } from "../builder/blocklist.ts";
+import { namePairs, spellings } from "../builder/clues.ts";
 import { get, type Api, type Options } from "../collector/feed.ts";
 import { linksOf, saveLinks } from "./clues.ts";
 
@@ -13,12 +15,19 @@ export interface Pair {
 }
 
 /** Pairs not yet checked among the tokens of every story that could reach the front page,
- * whatever news is chosen (frontPageCandidates), and the day's trending tokens. */
+ * whatever news is chosen (frontPageCandidates), the names that could spell out its symbol
+ * (spellings), and the day's trending tokens. */
 export async function unchecked(conn: Db, day: db.Day, blocklist: Blocklist, keep: number): Promise<Pair[]> {
-  const a = analyse(await db.tokensForDay(conn, day), blocklist, await db.nsfwHidden(conn));
+  const rows = await db.tokensForDay(conn, day);
+  const a = analyse(rows, blocklist, await db.nsfwHidden(conn));
   const pairs = new Map<string, Pair>();
+  const candidates = frontPageCandidates(a.stories, keep, blocklist, await earlierDays(conn, day), await db.droppedStories(conn, day));
+  const names = namesBlocklist(blocklist);
+  const death = deathWords(blocklist);
+  const spelt = candidates.flatMap((s) => (spellings(s.theme, namePairs(s.tokens)[0], rows)?.groups ?? []).map((g) => g.first)
+    .filter((t) => t.name && names.hit(t.name, t.symbol) === null && death.hit(t.name, t.symbol) === null));
   // The front-page candidates' tokens, and those behind the most-copied name the numbers box prints.
-  for (const s of [...frontPageCandidates(a.stories, keep, blocklist, await earlierDays(conn, day), await db.droppedStories(conn, day)), { tokens: a.mostCopied }]) {
+  for (const s of [...candidates, { tokens: a.mostCopied }, { tokens: spelt }]) {
     for (const t of s.tokens) {
       const k = db.pairKey(t.name, t.symbol);
       if (!pairs.has(k)) pairs.set(k, { name: t.name ?? "", symbol: t.symbol ?? "", mint: t.mint });

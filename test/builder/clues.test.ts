@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Blocklist } from "../../src/builder/blocklist.ts";
-import { linkedPosts, lookupMints, namePairs, postedAt, storyClues } from "../../src/builder/clues.ts";
+import { linkedPosts, lookupMints, namePairs, postedAt, spells, storyClues } from "../../src/builder/clues.ts";
 import { build, storyId } from "../../src/builder/edition.ts";
 import { validate } from "../../src/builder/validate.ts";
 import { DAY, loadBlocklist, memoryDb } from "./support.ts";
@@ -119,6 +119,39 @@ describe("clues", () => {
     expect((await unlisted(d, DAY, [copied, none, failing])).map((s) => s.root_key)).toEqual([none.root_key, failing.root_key]);
     // The search is told the listed coin.
     expect((await forFind(d, copied, DAY)).listed).toEqual({ name: top(copied).name!.trim().toUpperCase(), symbol: top(copied).symbol!.toLowerCase(), id: "copy", rank: 12 });
+  });
+
+  it("spells out a story named for its own symbol from the day's names whose initials spell it", async () => {
+    expect(spells("High Earner Not Rich Yet", "HENRY")).toBe("high earner not rich yet");
+    expect(spells("H.E.N.R.Y", "HENRY")).toBeNull();
+    expect(spells("Henry", "HENRY")).toBeNull();
+    const d = await memoryDb();
+    const token = (i: number, name: string, symbol: string, h: number) =>
+      d.prepare("INSERT INTO tokens VALUES (?,?,?,?,?,?,?,?,?,?)").bind(`Henry${i}`, name, symbol, null, 6, null, `HenryPool${i}`,
+        `${DAY}T${String(h).padStart(2, "0")}:00:${String(i).padStart(2, "0")}Z`, "pump-fun", `${DAY}T23:59:00Z`);
+    await d.batch([
+      ...Array.from({ length: 40 }, (_, i) => token(i, "HENRY", "HENRY", 12)),
+      token(40, "High Earner Not Rich Yet", "HENRY", 9),
+      token(41, "high earner, not rich yet", "$henry", 10),
+      token(42, "Hungry Eagles Nest Right Yonder", "HENRY", 8),
+      token(43, "H E N R Y", "HENRY", 8),
+      token(44, "Hidden Earner Not Rich Yet", "HENRYX", 8),
+      d.prepare("INSERT INTO nsfw_checks VALUES (?,?,?,?,?)").bind("High Earner Not Rich Yet", "HENRY", "Henry40", 0, "2026-12-04T00:10:00Z"),
+    ]);
+    const [edition] = await build(d, DAY, blocklist, 9);
+    const henry = edition.stories.find((s) => s.theme === "HENRY")!;
+    // The eagles' name was not checked for is_nsfw, so it is not shown.
+    expect(henry.clues!.spelled).toEqual({
+      symbol: "HENRY", symbol_tokens: 44, names: [{ name: "High Earner Not Rich Yet", symbol: "HENRY", pool: "HenryPool40", count: 2 }],
+    });
+    expect(await validate(d, edition, blocklist, 9)).toEqual([]);
+    const tampered = structuredClone(edition);
+    tampered.stories.find((s) => s.theme === "HENRY")!.clues!.spelled!.names[0].count = 3;
+    expect((await validate(d, tampered, blocklist, 9)).some((p) => p.includes("clues: spelled"))).toBe(true);
+    await d.prepare("INSERT INTO nsfw_checks VALUES (?,?,?,?,?)").bind("Hungry Eagles Nest Right Yonder", "HENRY", "Henry42", 0, "2026-12-04T00:10:00Z").run();
+    expect((await build(d, DAY, blocklist, 9))[0].stories.find((s) => s.theme === "HENRY")!.clues!.spelled!.names.map((v) => v.count)).toEqual([2, 1]);
+    // A story not named for its symbol has none.
+    expect(edition.stories.filter((s) => s.theme !== "HENRY").every((s) => s.clues!.spelled === null)).toBe(true);
   });
 
   it("puts clues in the edition, and the validator recounts them from the saved links", async () => {

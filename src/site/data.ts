@@ -46,6 +46,8 @@ export interface Clues {
   web?: { title: string; url: string; source: string; published: string | null } | null;
   // From schema 9: the coin CoinGecko already lists with the story's most common name and symbol.
   listed?: { id: string; name: string; symbol: string } | null;
+  // From schema 9: for a story named for its own symbol, the day's names that spell it out.
+  spelled?: { symbol: string; symbol_tokens: number; names: { name: string; symbol: string | null; pool: string | null; count: number }[] } | null;
   // Up to schema 8: names launched again and again, no longer shown.
   series?: { name: string | null; symbol: string | null; count: number; hours: number }[];
   x_posts: XPost[];

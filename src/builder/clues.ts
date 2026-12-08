@@ -5,20 +5,26 @@
  *   token they copy (listed_checks);
  * - posts on X: posts its tokens link to in their CoinGecko token info (token_links), by an
  *   account judged a public figure or organisation (x_accounts) that X gives as its author
- *   (x_posts). A post's time is read from its id, which X builds from the time it was posted. */
-import type { Blocklist } from "./blocklist.ts";
+ *   (x_posts). A post's time is read from its id, which X builds from the time it was posted;
+ * - spelled: for a story named for its own symbol, the names among the day's tokens with that
+ *   symbol whose words' initials spell it. */
+import { deathWords, namesBlocklist, type Blocklist } from "./blocklist.ts";
 import { printable } from "../news/match.ts";
 import * as db from "./db.ts";
 
 export const X_POSTS_SHOWN = 3;
 export const LOOKUPS_PER_STORY = 40; // the story's most common name and symbol pairs looked up
+export const SPELLED_SHOWN = 3;
 
 export const CLUES_RULE =
   "a front-page story's clues are the page a web search by a model returned for what its names refer to, shown " +
   "with the page's own title and the date the search engine gives for it; a coin CoinGecko already lists with its " +
   "most common name and symbol on another address, from CoinGecko's search; and the posts on X its tokens link to in " +
   "CoinGecko's token info, read for the first token of each of its " +
-  `${LOOKUPS_PER_STORY} most common names and symbols. ` +
+  `${LOOKUPS_PER_STORY} most common names and symbols. For a story named for its own symbol (3 to 10 letters and ` +
+  "digits), the names among the covered day's tokens with that symbol (a leading $ and letter case aside) whose words' " +
+  `initials spell it, up to ${SPELLED_SHOWN}, most tokens first, each shown as its first token gives it and only when ` +
+  "it passes the blocklist and is_nsfw. " +
   "A post is shown only when a model has judged its account a public figure or organisation and X's oEmbed " +
   "endpoint gives that account as its author; its time is read from the post's id. A story whose page or names the " +
   "model finds racist or hateful, sexually explicit, sexualising a minor, or naming a private individual is left off the " +
@@ -47,10 +53,17 @@ export interface ListedCoin {
   symbol: string;
 }
 
+export interface Spelled {
+  symbol: string; // the story's symbol, without a leading $, in capitals
+  symbol_tokens: number; // the covered day's tokens with that symbol
+  names: { name: string; symbol: string | null; pool: string | null; count: number }[]; // as the first token gives them
+}
+
 export interface StoryClues {
   looked_up: number; // the story's tokens whose links were looked up
   web: WebPage | null;
   listed: ListedCoin | null;
+  spelled: Spelled | null;
   x_posts: XPost[];
 }
 
@@ -86,6 +99,49 @@ export function listedCoin(check: db.ListedCheck | undefined, top: { name: strin
   if (!top || check.name !== top.name || check.symbol !== top.symbol) return null;
   if (blocklist.hit(check.coin_name, check.coin_symbol) !== null) return null;
   return { id: check.coin_id, name: check.coin_name, symbol: check.coin_symbol };
+}
+
+/** A symbol without a leading $, its ASCII letters in capitals (as SQL's upper()). */
+export const bareSymbol = (s: string | null | undefined) => (s ?? "").replace(/^\$+/, "").replace(/[a-z]+/g, (x) => x.toUpperCase());
+
+/** A name's words, runs of letters and digits, in lower case, when their initials spell symbol
+ * and they are more than its letters one by one; else null. */
+export function spells(name: string | null, symbol: string): string | null {
+  const words = (name ?? "").split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  if (words.length !== symbol.length || words.every((w) => [...w].length === 1)) return null;
+  return words.map((w) => [...w][0]).join("").toUpperCase() === symbol ? words.join(" ").toLowerCase() : null;
+}
+
+type DayToken = { mint: string; name: string | null; symbol: string | null; launched_at: string; pool: string | null };
+
+/** For a story named for its own symbol (top: its most common name and symbol), the day's tokens
+ * with that symbol and their names that spell it, grouped by their words, most tokens first,
+ * then by first launch; null for any other story. day is in launch order. */
+export function spellings(theme: string | null, top: { symbol: string | null } | undefined, day: DayToken[]) {
+  const symbol = bareSymbol(top?.symbol);
+  if (!/^[A-Z0-9]{3,10}$/.test(symbol) || bareSymbol(theme) !== symbol) return null;
+  const same = day.filter((t) => bareSymbol(t.symbol) === symbol);
+  const groups = new Map<string, { first: DayToken; count: number }>();
+  for (const t of same) {
+    const k = spells(t.name, symbol);
+    if (k === null) continue;
+    const g = groups.get(k);
+    if (g) g.count++;
+    else groups.set(k, { first: t, count: 1 });
+  }
+  return { symbol, tokens: same.length, groups: [...groups.values()].sort((a, b) => b.count - a.count) };
+}
+
+/** The spelled-out names a story shows: those whose first token passes the blocklist and is_nsfw. */
+export function spelledClue(sp: ReturnType<typeof spellings>, checks: Map<string, number | null>, blocklist: Blocklist): Spelled | null {
+  if (!sp) return null;
+  const names = namesBlocklist(blocklist);
+  const death = deathWords(blocklist);
+  const shown = sp.groups.filter(({ first: t }) => t.name && names.hit(t.name, t.symbol) === null &&
+    death.hit(t.name, t.symbol) === null && checks.get(db.pairKey(t.name, t.symbol)) === 0).slice(0, SPELLED_SHOWN);
+  return shown.length
+    ? { symbol: sp.symbol, symbol_tokens: sp.tokens, names: shown.map(({ first: t, count }) => ({ name: t.name!, symbol: t.symbol, pool: t.pool, count })) }
+    : null;
 }
 
 /** A display name, when the blocklist passes it. */
@@ -183,7 +239,7 @@ export function postsToVerify(tokens: Token[], links: Map<string, db.TokenLinks>
 export function storyClues(
   tokens: Token[], links: Map<string, db.TokenLinks>, publicHandles: Map<string, number>, authors: Map<string, string | null>,
   blocklist: Blocklist, dayEnd: string, names: Map<string, string | null> = new Map(), check?: db.StoryCheck,
-  listed?: db.ListedCheck,
+  listed?: db.ListedCheck, spelled: Spelled | null = null,
 ): StoryClues {
   const all = namePairs(tokens);
 
@@ -216,5 +272,5 @@ export function storyClues(
       handle: x.handle, name: shownName(names.get(x.id), blocklist), id: x.id, url: `https://x.com/${x.handle}/status/${x.id}`,
       posted_at: posted!, linked_by: x.linked, first_link_at: x.first.launched_at,
     }));
-  return { looked_up: lookedUp, web: webPage(check, blocklist), listed: listedCoin(listed, all[0], blocklist), x_posts };
+  return { looked_up: lookedUp, web: webPage(check, blocklist), listed: listedCoin(listed, all[0], blocklist), spelled, x_posts };
 }

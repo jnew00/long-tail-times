@@ -141,9 +141,8 @@ const linkers = (x: XPost, checked: number) =>
 /** The clue a story leads with: its first headline (always, for a death-word story, whose
  * headline is the report that let it print); else a post on X that two or more of the tokens
  * checked link, or half of them; else the page its web search found; else the coin CoinGecko
- * already lists with its most common name; else any post. Names
- * reused again and again say nothing about what they refer to, so they stay on the story page. */
-function firstClue(s: Story): "post" | "news" | "web" | "listed" | null {
+ * already lists with its most common name; else any post; else a name that spells it out. */
+function firstClue(s: Story): "post" | "news" | "web" | "listed" | "spelled" | null {
   const c = s.clues;
   const x = c?.x_posts[0];
   if (s.news?.length) return "news";
@@ -151,11 +150,22 @@ function firstClue(s: Story): "post" | "news" | "web" | "listed" | null {
   if (c?.web) return "web";
   if (c?.listed) return "listed";
   if (x) return "post";
+  if (c?.spelled) return "spelled";
   return null;
 }
 
 const clueCount = (s: Story) =>
-  (s.clues?.web ? 1 : 0) + (s.clues?.listed ? 1 : 0) + (s.clues?.x_posts.length ?? 0) + (s.news?.length ?? 0);
+  (s.clues?.web ? 1 : 0) + (s.clues?.listed ? 1 : 0) + (s.clues?.spelled?.names.length ?? 0) + (s.clues?.x_posts.length ?? 0) + (s.news?.length ?? 0);
+
+const poolHref = (pool: string) => `https://www.geckoterminal.com/solana/pools/${pool}`;
+
+/** "1 of the 389 tokens launched that day with the symbol HENRY is named" */
+const spelledOf = (sp: NonNullable<NonNullable<Story["clues"]>["spelled"]>, count: number) =>
+  `${count === sp.symbol_tokens ? `All ${n(count)}` : `${n(count)} of the ${n(sp.symbol_tokens)}`} tokens launched that day with the symbol ${sp.symbol} ${count === 1 ? "is" : "are"} named`;
+
+/** A spelled-out name, linked to its first token's pool when it has one. */
+const SpeltName: FC<{ v: { name: string; pool: string | null }; head?: boolean }> = ({ v, head }) =>
+  v.pool ? <a class={head ? "head" : undefined} href={poolHref(v.pool)} rel="nofollow noopener"><bdi>{v.name}</bdi><Out /></a> : <bdi>{v.name}</bdi>;
 
 const coinHref = (id: string) => `https://www.coingecko.com/en/coins/${encodeURIComponent(id)}`;
 
@@ -184,6 +194,7 @@ const Clue: FC<{ p: Published; s: Story }> = ({ p, s }) => {
   const x = s.clues?.x_posts[0];
   const web = s.clues?.web;
   const coin = s.clues?.listed;
+  const spelt = s.clues?.spelled;
   const news = s.news?.[0];
   return (
     <p class="clue">
@@ -199,6 +210,9 @@ const Clue: FC<{ p: Published; s: Story }> = ({ p, s }) => {
       {kind === "listed" && coin && <>
         CoinGecko already lists a coin with this name:{" "}
         <a class="head" href={coinHref(coin.id)} rel="nofollow noopener"><bdi>{coin.name}</bdi> ({coin.symbol})<Out /></a>
+      </>}
+      {kind === "spelled" && spelt && <>
+        {spelledOf(spelt, spelt.names[0].count)} <SpeltName v={spelt.names[0]} head />.
       </>}
       {kind === "news" && news && <>
         <a class="head" href={news.url} rel="nofollow noopener">{news.title}<Out /></a>{" "}
@@ -457,6 +471,16 @@ export const StoryPage: FC<{ p: Published; s: Story; around?: Around; image?: st
                 </p>
               </>
             )}
+            {s.clues.spelled && (
+              <>
+                <h3>Spelled out</h3>
+                <ul>
+                  {s.clues.spelled.names.map((v) => (
+                    <li>{spelledOf(s.clues!.spelled!, v.count)} <SpeltName v={v} />.</li>
+                  ))}
+                </ul>
+              </>
+            )}
             {s.clues.x_posts.length > 0 && (
               <>
                 <h3>Posts on X its tokens link to</h3>
@@ -480,6 +504,7 @@ export const StoryPage: FC<{ p: Published; s: Story; around?: Around; image?: st
               Shown beside the tokens, not as their cause.{" "}
               {looked(s.clues).web && "The page is the one a web search by a model returned, with the title and date the search engine gives for it. "}
               {looked(s.clues).listed && "A listed coin is the first CoinGecko's search gives with the same name and symbol. "}
+              {s.clues.spelled && "A spelled-out name is one whose words' initials spell the story's symbol, among the day's tokens with that symbol. "}
               Links are read from CoinGecko's token info for the first token
               of each of the story's 40 most common names and symbols ({n(s.clues.looked_up)} tokens checked). A post is named only when a
               model judged its account a public figure or organisation and X gives that account as its author; its time is read

@@ -317,6 +317,13 @@ describe("news beside a story", () => {
     expect(page).toContain("Found by web search");
     expect(page).toContain("knowyourmeme.com, 7 May 2025");
     expect(page).toContain("Already listed on CoinGecko");
+    // A story named for its own symbol: the day's names that spell it out.
+    fresh();
+    d.clues.spelled = { symbol: "HENRY", symbol_tokens: 389, names: [{ name: "High Earner Not Rich Yet", symbol: "HENRY", pool: "Pool1", count: 1 }] };
+    publish(JSON.stringify(e, null, 2));
+    const spelt = (await get("/")).text.split(`<li data-rank="${d.rank}" style=`)[1].split("</p>")[0];
+    expect(spelt).toContain('1 of the 389 tokens launched that day with the symbol HENRY is named <a class="head" href="https://www.geckoterminal.com/solana/pools/Pool1" rel="nofollow noopener"><bdi>High Earner Not Rich Yet</bdi>');
+    expect((await get(`/edition/${e.edition_date}/story/${d.rank}`)).text).toContain("Spelled out");
   });
 });
 

@@ -2,7 +2,7 @@
 import type { Db } from "../db/types.ts";
 import { deathWords, namesBlocklist, type Blocklist } from "./blocklist.ts";
 import * as db from "./db.ts";
-import { CLUES_RULE, linkedHandles, lookupMints, postsToVerify, storyClues, type StoryClues } from "./clues.ts";
+import { CLUES_RULE, linkedHandles, lookupMints, namePairs, postsToVerify, spelledClue, spellings, storyClues, type StoryClues } from "./clues.ts";
 import type { Day, TokenRow } from "./db.ts";
 import * as group from "./group.ts";
 import type { Story, Variant } from "./group.ts";
@@ -615,7 +615,10 @@ export async function build(
     const author = authors.get(id);
     return name !== null && author != null && (judgedNames.get(author) ?? []).includes(name);
   }));
-  const clues = new Map(front.map((s) => [s.root_key, storyClues(s.tokens, linked, accounts, authors, blocklist, db.dayBounds(day)[1], names, checks.get(s.root_key), listed.get(s.root_key))]));
+  const spelt = new Map(front.map((s) => [s.root_key, spellings(s.theme, namePairs(s.tokens)[0], rows)]));
+  const spellChecks = await db.nsfwChecks(conn, [...spelt.values()].flatMap((sp) => sp?.groups.map(({ first: t }): [string, string] => [t.name ?? "", t.symbol ?? ""]) ?? []));
+  const clues = new Map(front.map((s) => [s.root_key, storyClues(s.tokens, linked, accounts, authors, blocklist, db.dayBounds(day)[1], names,
+    checks.get(s.root_key), listed.get(s.root_key), spelledClue(spelt.get(s.root_key) ?? null, spellChecks, blocklist))]));
   const trendRows = await db.trending(conn, day);
   const edition = shape(day, now ?? new Date(), rows, a, hour, hourly, keep, blocklist, [earliest, firstLive], dex, coinIds, news, earlier, followup, trendRows, await db.nsfwChecks(conn, trendRows.map((r) => [r.name, r.symbol ?? ""])), pictures, clues, dropped);
   return [edition, a];

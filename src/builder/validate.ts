@@ -20,7 +20,7 @@ import { ATTRIBUTION, COMPARE_DAYS, FIRST_EDITION_DAY, FOLLOWUP_USD, FRONT_NAMES
 import * as headline from "./headline.ts";
 import { near } from "./group.ts";
 import { NEWS_PER_STORY, candidates, mentions, newsTerm, printable } from "../news/match.ts";
-import { LOOKUPS_PER_STORY, X_HOSTS, X_POSTS_SHOWN, linkTexts, listedCoin, shownName, webPage } from "./clues.ts";
+import { LOOKUPS_PER_STORY, SPELLED_SHOWN, X_HOSTS, X_POSTS_SHOWN, bareSymbol, linkTexts, listedCoin, shownName, spells, webPage } from "./clues.ts";
 import { reportsDeath } from "./edition.ts";
 import { hasQuotation, key, normalise, printableTheme } from "./normalise.ts";
 import { ValueError, commas, eq, int, isDict, repr } from "./py.ts";
@@ -158,7 +158,11 @@ export async function validate(
     p.push(...(await checkCompared(conn, day, at(edition, "compared"), stories, regulars)));
     p.push(...(await checkFollowup(conn, day, at(edition, "followup"))));
     p.push(...(await checkTrending(conn, day, at(edition, "trending"), blocklist, analysis.stories)));
-    if (requireNsfw) p.push(...(await checkNsfw(conn, [...stories, ...regulars, { tokens: analysis.mostCopied }])));
+    const spelt = stories.flatMap((s) => {
+      const sp = at(at(s, "clues"), "spelled");
+      return sp === null ? [] : list(at(sp, "names"));
+    });
+    if (requireNsfw) p.push(...(await checkNsfw(conn, [...stories, ...regulars, { tokens: analysis.mostCopied }, { tokens: spelt }])));
     p.push(...(await checkImages(conn, stories, regulars)));
     p.push(...(await checkClues(conn, day, stories, regulars, blocklist)));
     // The regulars strip prints no headlines, so no theme with a death word may stand in it.
@@ -171,8 +175,9 @@ export async function validate(
   return p;
 }
 
-/** R24, re-derived apart from src/builder/clues.ts: the sample of tokens looked up, and each
- * series' count and hours, from SQL counts of each exact name and symbol; the looked-up count
+/** R24, re-derived apart from src/builder/clues.ts: the sample of tokens looked up, from SQL
+ * counts of each exact name and symbol; the spelled-out names, from an SQL read of the day's
+ * tokens with the story's symbol; the looked-up count
  * from the saved links; each post's account judged public and given by X as its author, its
  * link count and first linking launch matched against the sample's saved links, and its time
  * from its id. None in the regulars strip. */
@@ -180,6 +185,8 @@ async function checkClues(conn: Db, day: db.Day, stories: unknown[], regulars: u
   const p: string[] = [];
   for (const s of regulars) if (at(s, "clues") !== null) p.push(`regular ${repr(at(s, "theme"))} has clues`);
   const dayEnd = db.dayBounds(day)[1];
+  const names = namesBlocklist(blocklist);
+  const death = deathWords(blocklist);
   // A story a web search found sensitive is never shown; a page shown is the one its search saved.
   // Saved by story key, which an edition does not carry: two stories can share an id, but not
   // an id and a theme, nor an id and a most common name and symbol.
@@ -199,6 +206,26 @@ async function checkClues(conn: Db, day: db.Day, stories: unknown[], regulars: u
     const top = pairs[0];
     const wantListed = top ? listedCoin(listed.get(JSON.stringify([at(s, "id"), top.name, top.symbol])), top, blocklist) : null;
     if (!eq(at(c, "listed"), wantListed)) p.push(`${label}: listed ${repr(at(c, "listed"))} != saved ${repr(wantListed)}`);
+    // Spelled out: a story named for its own symbol, and the day's tokens with that symbol.
+    const symbol = bareSymbol(top?.symbol);
+    let wantSpelled: unknown = null;
+    if (/^[A-Z0-9]{3,10}$/.test(symbol) && bareSymbol(at(s, "theme")) === symbol) {
+      const { results } = await conn.prepare(
+        "SELECT name, symbol, first_pool_address AS pool FROM tokens WHERE first_pool_created_at >= ? AND first_pool_created_at < ? " +
+        "AND upper(ltrim(symbol, '$')) = ? ORDER BY first_pool_created_at, mint").bind(...db.dayBounds(day), symbol)
+        .all<{ name: string | null; symbol: string; pool: string | null }>();
+      const groups = new Map<string, { name: string | null; symbol: string; pool: string | null; count: number }>();
+      for (const r of results) {
+        const k = spells(r.name, symbol);
+        if (k !== null) groups.set(k, { ...(groups.get(k) ?? { ...r, count: 0 }), count: (groups.get(k)?.count ?? 0) + 1 });
+      }
+      const ranked = [...groups.values()].sort((a, b) => b.count - a.count);
+      const flags = await db.nsfwChecks(conn, ranked.map((g) => [g.name ?? "", g.symbol]));
+      const shown = ranked.filter((g) => g.name && names.hit(g.name, g.symbol) === null && death.hit(g.name, g.symbol) === null &&
+        flags.get(db.pairKey(g.name, g.symbol)) === 0).slice(0, SPELLED_SHOWN);
+      if (shown.length) wantSpelled = { symbol, symbol_tokens: results.length, names: shown };
+    }
+    if (!eq(at(c, "spelled"), wantSpelled)) p.push(`${label}: spelled ${repr(at(c, "spelled"))} != SQL ${repr(wantSpelled)}`);
     // The sample: the first token of each of the most common pairs, as "launch time mint".
     const sample = pairs.slice(0, LOOKUPS_PER_STORY).map((x) => x.first.split(" ")).sort((a, b) => cmp(a.join(" "), b.join(" ")));
     const links = await db.tokenLinks(conn, sample.map(([, m]) => m));
