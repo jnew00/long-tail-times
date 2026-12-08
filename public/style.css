@@ -468,7 +468,11 @@ a.busiest:hover { background: rgb(249 209 30 / 0.12); color: var(--yellow); }
 .searched h2 { font: 400 15px/1.2 var(--mono); color: var(--ice); }
 .searched h2 span { color: var(--steel); }
 .searched h2 span::before { content: "· "; }
-.searched ol { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 2px 34px; margin: 8px 0 0; padding-left: 2.2em; }
+/* Ranked down the first column, then the second. */
+.searched ol {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(var(--rows), auto); grid-auto-flow: column;
+  gap: 2px 34px; margin: 8px 0 0; padding-left: 2.2em;
+}
 .searched li { font: 600 19px/28px var(--text); color: var(--cream); }
 .searched li::marker { font: 500 14px var(--mono); color: var(--steel); }
 .searched .sym { margin-left: 6px; font: 500 14px var(--mono); color: var(--steel); }
@@ -703,6 +707,7 @@ html { overflow-x: clip; }
 }
 
 @media (max-width: 600px) {
+  .searched ol { grid-template-columns: 1fr; grid-template-rows: none; grid-auto-flow: row; }
   .page { padding: 0 16px; }
   .mast { height: auto; padding-bottom: 10px; }
   .mast .title { font-size: clamp(30px, 9.4vw, 75px); line-height: 1.05; padding-top: 10px; }

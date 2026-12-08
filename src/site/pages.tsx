@@ -330,7 +330,7 @@ export const Front: FC<{ p: Published; around?: Around; image?: string }> = ({ p
               Searched and launched <span>the coins most searched on CoinGecko in the 24 hours to {hm(sr.taken_at)} UTC
               on {dayMonth(sr.taken_at.slice(0, 10))}, and the tokens launched on {dayMonth(e.covers)} under each one's name or symbol</span>
             </h2>
-            {sr.coins.length > 0 && <ol>
+            {sr.coins.length > 0 && <ol style={`--rows:${Math.ceil(sr.coins.length / 2)}`}>
               {sr.coins.map((c) => (
                 <li value={c.rank}>
                   <span class="name">{c.name}</span>
