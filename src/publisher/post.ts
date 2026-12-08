@@ -6,7 +6,7 @@
 import type { Db } from "../db/types.ts";
 import { deathWords, type Blocklist } from "../builder/blocklist.ts";
 import * as db from "../builder/db.ts";
-import { bodyKey } from "../site/data.ts";
+import { bodyKey, sha256Hex } from "../site/data.ts";
 import { SITE_URL, n, shortDate } from "../site/format.ts";
 
 export const TOKEN_KEY = "x_refresh_token";
@@ -38,18 +38,35 @@ interface EditionBody {
   stories: { theme: string; headline: string }[];
 }
 
+const LIMIT = 280; // X's weighted length
+const URL_WEIGHT = 23; // X counts every link as 23
+
+/** X's weighted length: most Latin, Greek, Cyrillic and punctuation counts 1, anything else 2. */
+export function weighted(text: string): number {
+  let w = 0;
+  for (const ch of text) {
+    const c = ch.codePointAt(0)!;
+    w += c <= 0x10ff || (c >= 0x2000 && c <= 0x200d) || (c >= 0x2010 && c <= 0x201f) || (c >= 0x2032 && c <= 0x2037) ? 1 : 2;
+  }
+  return w;
+}
+
 /** The post: the first headline whose theme has no death word (a post shows no news beside it),
- * the edition, the attribution and the link. */
+ * the edition, the attribution and the link. A headline too long for the post gives way to the
+ * day's count; a headline is never cut. */
 export function postText(e: EditionBody, blocklist: Blocklist): string {
   const death = deathWords(blocklist);
   const s = e.stories.find((x) => death.hit(x.theme) === null);
-  const lead = s?.headline ?? `${n(e.numbers.tokens_seen)} Solana tokens launched on ${shortDate(e.covers)}, UTC.`;
-  return `${lead}\n\nThe Long Tail Times, No. ${e.edition_number}: the names of the Solana tokens launched on ` +
-    `${shortDate(e.covers)}, as a front page. Data by Coingecko API.\n\n${SITE_URL}/edition/${e.edition_date}`;
+  const tail = `\n\nThe Long Tail Times, No. ${e.edition_number}: Solana launches of ${shortDate(e.covers)}. Data by Coingecko API.\n\n`;
+  const link = `${SITE_URL}/edition/${e.edition_date}`;
+  const count = `${n(e.numbers.tokens_seen)} Solana tokens launched on ${shortDate(e.covers)}, UTC.`;
+  const lead = s && weighted(s.headline + tail) + URL_WEIGHT <= LIMIT ? s.headline : count;
+  return lead + tail + link;
 }
 
-/** An access token for this run, from the saved refresh token; the new refresh token is saved first. */
-export async function accessToken(x: X): Promise<string> {
+/** An access token for this run, from the saved refresh token; the new refresh token is saved
+ * first. X has already retired the old one, so a failed save is tried again before giving up. */
+export async function accessToken(x: X, sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))): Promise<string> {
   const refresh = await x.tokens.get(TOKEN_KEY);
   if (!refresh) throw new Error("no X refresh token is saved; run tools/x_auth.ts");
   const r = await (x.fetch ?? fetch)(`${API}/2/oauth2/token`, {
@@ -63,8 +80,15 @@ export async function accessToken(x: X): Promise<string> {
   if (!r.ok) throw new Error(`X token refresh: HTTP ${r.status}`);
   const j = await r.json() as { access_token?: string; refresh_token?: string };
   if (!j.access_token || !j.refresh_token) throw new Error("X token refresh: no tokens in the answer");
-  await x.tokens.put(TOKEN_KEY, j.refresh_token);
-  return j.access_token;
+  for (let i = 0; ; i++) {
+    try {
+      await x.tokens.put(TOKEN_KEY, j.refresh_token);
+      return j.access_token;
+    } catch (e) {
+      if (i >= 3) throw new Error(`X refresh token not saved (${(e as Error).message}); X has retired the old one, so run tools/x_auth.ts again`);
+      await sleep(1500 * (i + 1));
+    }
+  }
 }
 
 async function call<T>(x: X, token: string, path: string, init: RequestInit): Promise<T> {
@@ -79,22 +103,23 @@ async function call<T>(x: X, token: string, path: string, init: RequestInit): Pr
  * to MAX_ATTEMPTS tries. */
 export async function postPending(conn: Db, store: Bodies, blocklist: Blocklist, x: X, now: Date, log: (l: string) => void): Promise<void> {
   const { results } = await conn.prepare(
-    "SELECT edition_date, edition_number FROM editions e WHERE signature IS NOT NULL AND published_at >= ? " +
+    "SELECT edition_date, edition_number, sha256 FROM editions e WHERE signature IS NOT NULL AND published_at >= ? " +
     "AND NOT EXISTS (SELECT 1 FROM posts p WHERE p.edition_date = e.edition_date AND p.network = 'x' " +
     "AND (p.post_id IS NOT NULL OR p.attempts >= ?)) ORDER BY covers",
-  ).bind(db.iso(new Date(now.getTime() - RECENT_MS)), MAX_ATTEMPTS).all<{ edition_date: string; edition_number: number }>();
-  for (const { edition_date: date, edition_number: number } of results) {
+  ).bind(db.iso(new Date(now.getTime() - RECENT_MS)), MAX_ATTEMPTS).all<{ edition_date: string; edition_number: number; sha256: string }>();
+  let token: string | null = null; // one refresh a run: KV takes one write a second to a key
+  for (const { edition_date: date, edition_number: number, sha256 } of results) {
     await conn.prepare("INSERT OR IGNORE INTO posts (edition_date, network, attempts, started_at) VALUES (?, 'x', 0, ?)").bind(date, db.iso(now)).run();
     const claim = await conn.prepare("UPDATE posts SET attempts = attempts + 1, started_at = ? " +
       "WHERE edition_date = ? AND network = 'x' AND post_id IS NULL AND attempts < ?").bind(db.iso(now), date, MAX_ATTEMPTS).run();
     if (!claim.meta.changes) continue;
     try {
       const body = await (await store.get(bodyKey(date)))?.text();
-      if (body === undefined) throw new Error("no stored body");
+      if (body === undefined || (await sha256Hex(body)) !== sha256) throw new Error("stored body missing or not its SHA-256");
       const text = postText(JSON.parse(body) as EditionBody, blocklist);
       const card = await (x.fetch ?? fetch)(`${SITE_URL}/edition/${date}/card.png`);
       if (!card.ok || !card.headers.get("content-type")?.startsWith("image/png")) throw new Error(`share card: HTTP ${card.status}`);
-      const token = await accessToken(x);
+      token ??= await accessToken(x);
       const form = new FormData();
       form.append("media", new Blob([await card.arrayBuffer()], { type: "image/png" }), "card.png");
       form.append("media_category", "tweet_image");

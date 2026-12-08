@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { MAX_ATTEMPTS, TOKEN_KEY, postPending, postText } from "../src/publisher/post.ts";
+import { MAX_ATTEMPTS, TOKEN_KEY, postPending, postText, weighted } from "../src/publisher/post.ts";
+import { sha256Hex } from "../src/site/data.ts";
 import { loadBlocklist, memoryDb } from "./builder/support.ts";
 
 const bl = await loadBlocklist();
@@ -11,7 +12,7 @@ const body = (stories: { theme: string; headline: string }[]) => JSON.stringify(
 async function setup(stories = [{ theme: "HENRY", headline: "379 tokens named for HENRY launched, half within 1 hour 11 minutes." }]) {
   const d = await memoryDb();
   await d.prepare("INSERT INTO editions (covers, edition_date, edition_number, lead, sha256, signature, published_at) VALUES (?,?,?,?,?,?,?)")
-    .bind("2026-12-08", "2026-12-09", 7, stories[0].headline, "0".repeat(64), "sig7", "2026-12-09T00:20:00Z").run();
+    .bind("2026-12-08", "2026-12-09", 7, stories[0].headline, await sha256Hex(body(stories)), "sig7", "2026-12-09T00:20:00Z").run();
   const objects = new Map([["editions/2026-12-09.json", body(stories)]]);
   const store = { get: async (k: string) => (objects.has(k) ? { text: async () => objects.get(k)! } : null) };
   const kv = new Map([[TOKEN_KEY, "r1"]]);
@@ -43,8 +44,8 @@ describe("posting to X", () => {
     const tweet = calls.find((c) => c.url.endsWith("/2/tweets"))!;
     expect((tweet.init!.headers as Record<string, string>).Authorization).toBe("Bearer a-r1");
     expect(JSON.parse(String(tweet.init!.body))).toEqual({
-      text: "379 tokens named for HENRY launched, half within 1 hour 11 minutes.\n\nThe Long Tail Times, No. 7: the names of the Solana " +
-        "tokens launched on 8 December 2026, as a front page. Data by Coingecko API.\n\nhttps://longtailtimes.inceptyon.io/edition/2026-12-09",
+      text: "379 tokens named for HENRY launched, half within 1 hour 11 minutes.\n\nThe Long Tail Times, No. 7: Solana launches of " +
+        "8 December 2026. Data by Coingecko API.\n\nhttps://longtailtimes.inceptyon.io/edition/2026-12-09",
       media: { media_ids: ["m1"] },
     });
     const upload = calls.find((c) => c.url.endsWith("/2/media/upload"))!.init!.body as FormData;
@@ -74,5 +75,18 @@ describe("posting to X", () => {
     ])), bl);
     expect(text.startsWith("9 tokens named for Rocket")).toBe(true);
     expect(text).not.toContain("RIP");
+    // Too long once weighted (CJK counts 2): the day's count instead, never a cut headline.
+    const long = postText(JSON.parse(body([{ theme: "猫".repeat(80), headline: `1,221 tokens named for ${"猫".repeat(80)} launched, half within 9 hours 46 minutes.` }])), bl);
+    expect(long.startsWith("45,000 Solana tokens launched on 8 December 2026, UTC.")).toBe(true);
+    expect(weighted(long.replace(/https:\S+$/, "")) + 23).toBeLessThanOrEqual(280);
+  });
+
+  it("does not post a body that is not the anchored one", async () => {
+    const { d, calls, x } = await setup();
+    const store = { get: async () => ({ text: async () => body([{ theme: "Other", headline: "5 tokens named for Other launched, half within 1 minute." }]) }) };
+    const lines: string[] = [];
+    await postPending(d, store, bl, x, new Date("2026-12-09T00:40:00Z"), (l) => lines.push(l));
+    expect(lines).toEqual(["x: No. 7 not posted: stored body missing or not its SHA-256"]);
+    expect(calls).toHaveLength(0);
   });
 });
