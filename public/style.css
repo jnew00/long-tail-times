@@ -250,9 +250,9 @@ p { text-wrap: pretty; }
 .masthead.compact .ornament { height: 64px; width: 240px; }
 
 /* The event: the day's count beside its display */
-.event { position: relative; min-height: 596px; }
+.event { position: relative; min-height: 614px; }
 /* The column is as tall as the event, so the key pinned to its foot sits in the band under the dial. */
-.tally { position: relative; z-index: 1; box-sizing: border-box; width: 352px; min-height: 596px; padding: 22px 0 50px; }
+.tally { position: relative; z-index: 1; box-sizing: border-box; width: 352px; min-height: 614px; padding: 22px 0 50px; }
 .count { font-weight: 800; }
 .count .figure { display: block; font: 800 131px/104px var(--semi); letter-spacing: -0.01em; color: var(--yellow); margin-left: -4px; }
 .count .unit { display: block; margin-top: 8px; font: 800 42px/40px var(--semi); text-transform: uppercase; letter-spacing: 0.01em; color: var(--cream); }
@@ -293,7 +293,7 @@ a.busiest:hover { background: rgb(249 209 30 / 0.12); color: var(--yellow); }
 }
 .ext { display: inline-block; width: 0.6em; height: 0.6em; margin-left: 0.3em; fill: none; stroke: currentColor; stroke-width: 1.4; vertical-align: 0.06em; }
 
-.dial { position: absolute; top: 0; right: -20px; width: 674px; margin: 0; container-type: inline-size; }
+.dial { position: absolute; top: 0; right: -20px; width: 674px; margin: 18px 0 0; container-type: inline-size; }
 .dial svg { display: block; width: 100%; height: auto; overflow: visible; }
 .dial .mesh { fill: none; stroke: #24394F; stroke-width: 1; }
 .dial .ring { fill: none; stroke: var(--ring); stroke-width: 2.5; stroke-dasharray: 16 7; }
@@ -654,7 +654,8 @@ table { border-collapse: collapse; width: 100%; }
 .archive li img { display: block; width: 100%; max-width: 240px; height: auto; aspect-ratio: 1; margin: 0 auto 10px; }
 .archive li a:hover img { outline: 1px solid var(--ice); outline-offset: 4px; }
 .dateline .issue { display: flex; gap: 14px; align-items: baseline; }
-.dateline .step { color: var(--ice); }
+.dateline .step { padding: 0 6px; margin: 0 -6px; font-size: 20px; color: var(--ice); }
+.dateline .step:hover { color: var(--cream); }
 .corrections { padding-left: 1.2rem; }
 main.story, main.prose { min-height: 60vh; padding-bottom: 2.5rem; }
 
@@ -725,6 +726,7 @@ html { overflow-x: clip; }
   .dateline .long { display: none; }
   .dateline .short { display: inline; }
   .dateline a { display: inline-block; padding: 16px 0; margin: -12px 0; }
+  .dateline .step { padding: 16px 10px; margin: -12px -10px; }
   .tally-rule { width: min(300px, 70%); }
   .lead-head { font-size: 30px; line-height: 1.08; }
   .busiest { flex-wrap: wrap; row-gap: 0; white-space: normal; }

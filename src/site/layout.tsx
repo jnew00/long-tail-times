@@ -73,9 +73,9 @@ export const Masthead: FC<{ p?: Published; compact?: boolean; note?: string; aro
       {e && (
         <div class="dateline">
           <span class="issue">
-            {around?.prev && <a class="step" rel="prev" href={`/edition/${around.prev.edition_date}`} title={`No. ${around.prev.edition_number}, ${longDate(around.prev.edition_date)}`}>‹ No. {around.prev.edition_number}</a>}
+            {around?.prev && <a class="step" rel="prev" href={`/edition/${around.prev.edition_date}`} title={`Previous edition: No. ${around.prev.edition_number}, ${longDate(around.prev.edition_date)}`} aria-label={`Previous edition, No. ${around.prev.edition_number}`}>‹</a>}
             <a href={`/edition/${e.edition_date}`}>Edition No. {e.edition_number} · <span class="long">{longDate(e.edition_date)}</span><span class="short">{shortDate(e.edition_date)}</span></a>
-            {around?.next && <a class="step" rel="next" href={`/edition/${around.next.edition_date}`} title={`No. ${around.next.edition_number}, ${longDate(around.next.edition_date)}`}>No. {around.next.edition_number} ›</a>}
+            {around?.next && <a class="step" rel="next" href={`/edition/${around.next.edition_date}`} title={`Next edition: No. ${around.next.edition_number}, ${longDate(around.next.edition_date)}`} aria-label={`Next edition, No. ${around.next.edition_number}`}>›</a>}
           </span>
           <span>{note && `${note} · `}Launches of {dayMonth(e.covers)} · UTC</span>
         </div>
