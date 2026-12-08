@@ -273,7 +273,7 @@ p { text-wrap: pretty; }
 a.busiest { justify-content: center; width: 352px; border: 2px solid var(--yellow); border-radius: 6px; line-height: 34px; }
 a.busiest:hover { background: rgb(249 209 30 / 0.12); color: var(--yellow); }
 /* How to read the dial: an "i" in its corner that opens a note above it. */
-.key { position: absolute; right: 0; bottom: 0; z-index: 2; }
+.key { position: absolute; right: 0; bottom: 56px; z-index: 2; }
 .key summary {
   position: relative; display: grid; place-items: center; width: 24px; height: 24px; box-sizing: border-box;
   border: 1.5px solid var(--steel); border-radius: 50%; list-style: none; cursor: pointer;
