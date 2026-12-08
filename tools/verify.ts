@@ -13,7 +13,7 @@
 import { readFileSync } from "node:fs";
 import { Blocklist } from "../src/builder/blocklist.ts";
 import { BLOCKLIST } from "../src/builder/cli.ts";
-import { FRONT_PAGE_STORIES } from "../src/builder/edition.ts";
+import { FRONT_PAGE_STORIES, SCHEMA } from "../src/builder/edition.ts";
 import { validate } from "../src/builder/validate.ts";
 import { localDb } from "../src/db/local.ts";
 import { SITE_URL } from "../src/site/format.ts";
@@ -57,13 +57,22 @@ report(hash === row.sha256, `${label} body hashes to ${hash}`, hash === row.sha2
 
 if (!row.signature) report(false, `${label} has no Solana memo yet`);
 else {
-  const a = await anchorOf(await transaction(row.signature), row.signature);
-  const v = verdict(hash, a, { number: row.edition_number, date: row.edition_date }, await otherAnchors(row.signature, row.edition_number));
-  report(v.match, `memo ${row.signature}: ${a.memo ?? "none"}`, [`signed by ${a.payer}`, ...v.problems]);
+  try {
+    const a = await anchorOf(await transaction(row.signature), row.signature);
+    const v = verdict(hash, a, { number: row.edition_number, date: row.edition_date }, await otherAnchors(row.signature, row.edition_number));
+    report(v.match, `memo ${row.signature}: ${a.memo ?? "none"}`, [`signed by ${a.payer}`, ...v.problems]);
+  } catch (e) {
+    report(false, `memo ${row.signature}: could not be read (${(e as Error).message})`, [`compare by eye at https://solscan.io/tx/${row.signature}`]);
+  }
 }
 
-const blocklist = await Blocklist.fromText(readFileSync(BLOCKLIST, "utf8"));
-const problems = await validate(conn, JSON.parse(new TextDecoder().decode(bytes)), blocklist, FRONT_PAGE_STORIES, true);
-report(problems.length === 0, `validator: ${problems.length} problems rebuilding ${label} from ${dbPath}`, problems);
+const edition = JSON.parse(new TextDecoder().decode(bytes));
+if (edition.schema !== SCHEMA) {
+  report(false, `validator: ${label} has schema ${edition.schema}, and this builder makes schema ${SCHEMA}; ` +
+    "check it with the commit that built it");
+} else {
+  const problems = await validate(conn, edition, await Blocklist.fromText(readFileSync(BLOCKLIST, "utf8")), FRONT_PAGE_STORIES, true);
+  report(problems.length === 0, `validator: ${problems.length} problems rebuilding ${label} from ${dbPath}`, problems);
+}
 conn.close();
 process.exitCode = failed ? 1 : 0;

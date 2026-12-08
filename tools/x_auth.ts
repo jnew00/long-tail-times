@@ -3,8 +3,9 @@
  * X turned off OAuth 1.0a for new apps, so the publisher posts with OAuth 2.0. This runs the
  * browser sign-in (with PKCE) against the X app whose client id and secret are X_CLIENT_ID and
  * X_CLIENT_SECRET in the environment, on the account that will post, and saves the refresh token
- * it gets into the publisher's KV (binding X_TOKENS) with wrangler. The token is never printed or
- * written to a file. The app's callback URL must be http://127.0.0.1:8788/callback. */
+ * it gets into the publisher's KV (binding X_TOKENS) with wrangler. The token goes to wrangler on
+ * stdin (--path /dev/stdin), never as an argument, which wrangler would log, and is never printed
+ * or written to a file. The app's callback URL must be http://127.0.0.1:8788/callback. */
 import { createHash, randomBytes } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { createServer } from "node:http";
@@ -46,8 +47,8 @@ const server = createServer(async (req, res) => {
   });
   const j = await r.json() as { refresh_token?: string; scope?: string };
   if (!r.ok || !j.refresh_token) return done(500, `Token exchange failed: HTTP ${r.status}`);
-  const put = spawnSync("npx", ["wrangler", "kv", "key", "put", TOKEN_KEY, j.refresh_token, "--binding", "X_TOKENS", "--remote", "-c", "wrangler.publisher.jsonc"],
-    { stdio: ["ignore", "ignore", "inherit"] });
+  const put = spawnSync("npx", ["wrangler", "kv", "key", "put", TOKEN_KEY, "--path", "/dev/stdin", "--binding", "X_TOKENS", "--remote", "-c", "wrangler.publisher.jsonc"],
+    { input: j.refresh_token, stdio: ["pipe", "ignore", "inherit"] });
   if (put.status !== 0) return done(500, "Saving the token to KV failed; see the terminal.");
   console.log(`Saved the refresh token to the publisher's KV (scopes: ${j.scope ?? "?"}).`);
   done(200, "Signed in. The publisher will post each edition. You can close this tab.");
