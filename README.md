@@ -5,7 +5,13 @@ Tens of thousands of tokens launch on Solana every day, and their names follow t
 and memes. Each edition groups the names into stories, and each headline counts the tokens named
 for one theme, linked to the tokens themselves.
 
-Live: https://long-tail-times.jnew008538.workers.dev
+It is written for whoever writes the daily recap of Solana: a newsletter, an X thread, a podcast
+segment. Each story gives a count to quote, a citation to copy, every token behind the count as
+a table and as CSV, and the news headlines posted about its theme with the time between them and
+the tokens. The next day's follow-up lists, for every story, the tokens that still have a pool
+holding more than $5,000. New editions come by Atom feed (`/feed.xml`).
+
+Live: https://longtailtimes.inceptyon.io
 
 Data by Coingecko API. Built for the Long Tail hackathon (CoinGecko API x Superteam), Analytics,
 Data & Media track.
@@ -21,11 +27,13 @@ Three Cloudflare Workers share one D1 database:
   CoinGecko's news feed at :15 and :45.
 - **Publisher** (`src/publisher/`): runs every 10 minutes. Once a UTC day is complete, it checks
   `is_nsfw` for every token that could be shown, chooses news headlines, checks each story's
-  first token images and copies the ones that pass, builds the edition,
+  first token images and copies the ones that pass, looks up the pools of every token in the
+  edition before for the follow-up, builds the edition,
   validates it, stores the edition JSON in R2 and its index row in D1, and writes the edition's
   SHA-256 to Solana. The first edition, No. 1, covers 2 Dec 2026.
-- **Site** (`src/site/`, Hono): renders the front page, story pages, archive, method and
-  corrections from stored editions only, and a search that counts, for any word, the tokens
+- **Site** (`src/site/`, Hono): renders the front page, story pages (each with a citation and
+  its tokens as CSV), follow-up pages, archive, method, corrections and an Atom feed from stored
+  editions only, and a search that counts, for any word, the tokens
   that used it in their name on each published day (counts saved at publish). No page calls an
   API while a reader waits.
 
@@ -47,8 +55,10 @@ the corrections page.
 | `/onchain/networks/solana/new_pools` | The census of launches: polled every 30 minutes, about 4,000 calls a day |
 | `/news` | Headlines shown beside a story, saved every 30 minutes, about 200 calls a day |
 | `/onchain/networks/solana/tokens/{address}/info` | The `is_nsfw` flag, checked for every name and symbol before it is shown, about 750 calls a day |
-| `/onchain/networks/solana/pools/multi/{addresses}` | The follow-up box: how many of yesterday's lead-story tokens have a pool holding more than $5,000 |
-| `/search/trending` | Searched versus minted: what people searched for on the covered day |
+| `/onchain/networks/solana/pools/multi/{addresses}` | The follow-up: which tokens of every story in the edition before have a pool holding more than $5,000, about 80 calls a day. Nos. 4 to 6 followed up the lead story only |
+| `/search` | Clues: whether CoinGecko already lists a coin with a front-page story's most common name and symbol, about 10 calls a day |
+| `/coins/{id}` | Clues: the listed coin's Solana address, so a story's own tokens are never shown as the coin they copy, a few calls a day |
+| `/onchain/networks/solana/trending_pools` | Trending on Solana: the tokens of the top trending Solana pools over the covered day, saved once in the hour after it ends, each beside the tokens launched under its name. Nos. 4 to 6 used `/search/trending`, what people searched for on CoinGecko |
 
 All of it adds up to about 5,000 calls a day, about 150,000 a month.
 
@@ -105,6 +115,24 @@ npm run edition -- --date 2026-12-03 --db launches.db --review 20
 
 The builder refuses a day that is not complete (the latest poll must start after the day ends)
 and exits non-zero if the validator fails. Drafts and review reports go to `out/`.
+
+### Check an edition yourself
+
+`data/sample-2026-12-08.db.gz` holds what the builder reads for one day, 8 Dec 2026, published
+as No. 7: the day's tokens, the polls, the news, the `is_nsfw`, image and clue checks and the
+follow-up's pools, as they stood when No. 7 was published. `tools/sample.ts` cut it from the
+production database. No API key is needed.
+
+```sh
+gunzip -k data/sample-2026-12-08.db.gz
+npm run edition -- --date 2026-12-08 --db data/sample-2026-12-08.db     # build and validate No. 7 again
+node tools/verify.ts --date 2026-12-08 --db data/sample-2026-12-08.db   # check the published No. 7
+```
+
+`tools/verify.ts` downloads No. 7 from the site and checks three things: its SHA-256 equals the
+hash in the editions row; the Solana memo carries that hash and was signed by the anchor wallet
+(the same code as the site's Verify button); and the validator passes it, rebuilding the edition
+from the sample, comparing every field and recounting the visible numbers with its own SQL.
 
 ### Deploying
 
