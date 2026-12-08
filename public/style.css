@@ -405,10 +405,11 @@ a.busiest:hover { background: rgb(249 209 30 / 0.12); color: var(--yellow); }
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start;
   column-gap: 50px; border-top: 1px solid var(--rule-strong);
 }
-.stories ol { list-style: none; margin: 0; padding: 0; }
+/* The two columns share the grid's rows, so a row starts level with its neighbour however long either is. */
+.stories ol { display: grid; grid-row: span var(--rows); grid-template-rows: subgrid; list-style: none; margin: 0; padding: 0; }
 .stories::after { content: ""; position: absolute; left: 50%; top: 14px; bottom: 10px; border-left: 1px solid var(--rule-soft); }
-.stories li { position: relative; padding: 0 4px 10px; border-top: 1px solid var(--rule-soft); }
-.stories li:first-child { border-top: 0; }
+.stories ol > li { position: relative; padding: 0 4px 10px; border-top: 1px solid var(--rule-soft); }
+.stories ol > li:first-child { border-top: 0; }
 /* Every row has the same parts: rank, run and up to four images on one line, the headline, then the busiest
    hour and the names. The headline's count, theme and window stand out from the template's words. */
 .stories .top { display: flex; align-items: flex-start; gap: 12px; min-height: 30px; margin: -1px 0 0 -4px; }
@@ -687,7 +688,8 @@ html { overflow-x: clip; }
   .hours { grid-template-columns: repeat(8, 1fr); margin-top: 12px; }
   .stories { grid-template-columns: 1fr; }
   .stories::after { display: none; }
-  .stories ol + ol li:first-child { border-top: 1px solid var(--rule-soft); }
+  .stories ol { grid-row: auto; grid-template-rows: none; }
+  .stories ol + ol > li:first-child { border-top: 1px solid var(--rule-soft); }
   .tallies { display: grid; grid-template-columns: 1fr 1fr; row-gap: 20px; }
   .tallies div:nth-child(odd) { border-left: 0; padding-left: 14px; }
   .tallies dt { max-width: none; }

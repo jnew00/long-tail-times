@@ -257,7 +257,7 @@ export const Front: FC<{ p: Published; around?: Around; image?: string }> = ({ p
           </ol>
         )}
         {rest.length > 0 && (
-          <section class="stories" aria-label="Further stories">
+          <section class="stories" aria-label="Further stories" style={`--rows:${half}`}>
             {[rest.slice(0, half), rest.slice(half)].map((col) => col.length > 0 && (
               <ol start={col[0].rank}>
                 {col.map((s) => (
