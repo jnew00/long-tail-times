@@ -20,8 +20,7 @@ export const REGULAR_DAYS = COMPARE_DAYS + 1; // a story on this many days runni
 export const REGULARS_SHOWN = 6;
 export const FOLLOWUP_USD = 5000; // an untraded launchpad pool already reports about $1,000 to $3,000
 export const FRONT_NAMES = 3; // most common names printed with a front-page story
-export const SEARCHED_SHOWN = 10; // coins in the searched box
-export const SEARCHED_CATEGORIES = 5; // categories in the searched box
+export const TRENDING_SHOWN = 10; // tokens in the trending box
 export const TRENDING_WINDOW_MS = 3600_000; // after the day ends, its trending list may be taken this long
 export const IMAGES_SHOWN = 8; // token images in a front-page story's strip
 export const IMAGE_CANDIDATES = 24; // a story's first tokens with an image that may be looked at for its strip
@@ -118,43 +117,44 @@ export const COMPARE_RULE =
   `name. Days running counts back over at most ${COMPARE_DAYS} earlier days. A story on ${REGULAR_DAYS} days running ` +
   `is a regular: it leaves the front-page list for the regulars strip, which shows the ${REGULARS_SHOWN} largest`;
 
-export const SEARCHED_RULE =
-  "the coins and categories most searched on CoinGecko in the 24 hours before the list was taken (its trending " +
-  "searches), saved once in the hour after the covered day ends; any whose name or symbol fails the blocklist or " +
-  "has a death word is left out. Beside each coin: the day's kept tokens whose name, normalised, is the coin's name " +
-  "or its symbol, and the highest front-page story that lists such a name";
+export const TRENDING_RULE =
+  "the base tokens of GeckoTerminal's trending Solana pools over the 24 hours before the list was taken, saved once " +
+  "in the hour after the covered day ends with each token's is_nsfw flag; any flagged, or whose name or symbol fails " +
+  "the blocklist or has a death word, is left out. Beside each token: whether it was itself launched on the covered " +
+  "day, the day's kept tokens whose name, normalised, is its name or its symbol, and the highest front-page story " +
+  "that lists such a name";
 
-/** The searched box (see SEARCHED_RULE). */
-export interface Searched {
+/** The trending box (see TRENDING_RULE). */
+export interface Trending {
   taken_at: string;
-  coins: { rank: number; id: string; name: string; symbol: string | null; launched: number; story: number | null }[];
-  categories: { rank: number; name: string }[];
+  tokens: { rank: number; mint: string; name: string; symbol: string | null; same_day: boolean; launched: number; story: number | null }[];
 }
 
-/** The names a trending coin's tokens are counted under: its name and its symbol, as keys. */
-export const searchedKeys = (r: { name: string; symbol: string | null }) =>
+/** The names a trending token's namesakes are counted under: its name and its symbol, as keys. */
+export const trendingKeys = (r: { name: string; symbol: string | null }) =>
   [...new Set([key(normalise(r.name)), key(normalise(r.symbol))].filter(Boolean))];
 
-/** The searched box from the saved trending rows, or null when none were saved. kept: the
- * day's kept tokens; shown: the front-page stories and regulars, ranked. */
-export function searched(rows: db.TrendingRow[], kept: { key: string }[], blocklist: Blocklist, shown: { rank: number; variants: Variant[] }[]): Searched | null {
+/** The trending box from the saved rows, or null when none were saved. day: the mints of all the
+ * day's tokens; kept: the day's kept tokens; shown: the front-page stories and regulars, ranked. */
+export function trending(
+  rows: db.TrendingRow[], day: Set<string>, kept: { key: string }[], blocklist: Blocklist, shown: { rank: number; variants: Variant[] }[],
+): Trending | null {
   if (!rows.length) return null;
   const names = namesBlocklist(blocklist);
   const death = deathWords(blocklist);
-  const ok = (r: db.TrendingRow) => names.hit(r.name, r.symbol) === null && death.hit(r.name, r.symbol) === null;
+  const ok = (r: db.TrendingRow) => r.is_nsfw === 0 && names.hit(r.name, r.symbol) === null && death.hit(r.name, r.symbol) === null;
   const counts = new Map<string, number>();
   for (const t of kept) counts.set(t.key, (counts.get(t.key) ?? 0) + 1);
   return {
     taken_at: rows[0].taken_at,
-    coins: rows.filter((r) => r.kind === "coin" && ok(r)).slice(0, SEARCHED_SHOWN).map((r) => {
-      const keys = searchedKeys(r);
+    tokens: rows.filter(ok).slice(0, TRENDING_SHOWN).map((r) => {
+      const keys = trendingKeys(r);
       return {
-        rank: r.rank, id: r.id, name: r.name, symbol: r.symbol,
+        rank: r.rank, mint: r.mint, name: r.name, symbol: r.symbol, same_day: day.has(r.mint),
         launched: keys.reduce((n, k) => n + (counts.get(k) ?? 0), 0),
         story: shown.find((s) => s.variants.some((v) => keys.includes(v.key)))?.rank ?? null,
       };
     }),
-    categories: rows.filter((r) => r.kind === "category" && ok(r)).slice(0, SEARCHED_CATEGORIES).map((r) => ({ rank: r.rank, name: r.name })),
   };
 }
 
@@ -502,14 +502,14 @@ function shape(
       compare: COMPARE_RULE,
       followup: FOLLOWUP_RULE,
       names: NAMES_RULE,
-      searched: SEARCHED_RULE,
+      trending: TRENDING_RULE,
       images: IMAGES_RULE,
       clues: CLUES_RULE,
     },
     // The earlier days whose saved story counts this edition was compared with, nearest first.
     compared: earlier.map((e) => e.covers),
     followup,
-    searched: searched(trendingRows, a.kept, blocklist, [...stories, ...regularsJson]),
+    trending: trending(trendingRows, new Set(rows.map((r) => r.mint)), a.kept, blocklist, [...stories, ...regularsJson]),
     // Front page (see frontPage). Every story still counts in numbers.
     stories,
     regulars: regularsJson,

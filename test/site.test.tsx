@@ -582,6 +582,31 @@ describe("searched and launched", () => {
   });
 });
 
+describe("trending on Solana", () => {
+  it("lists the saved tokens in GeckoTerminal's order, down one column then the next, with launches, stories and those new that day", async () => {
+    fresh();
+    const e = JSON.parse(BODY);
+    e.trending = {
+      taken_at: "2026-12-04T00:05:00Z",
+      tokens: [
+        { rank: 1, mint: "M1", name: "Justice For Poppy", symbol: "Poppy", same_day: true, launched: 253, story: 3 },
+        { rank: 2, mint: "M2", name: "Blip", symbol: "Blip", same_day: false, launched: 0, story: null },
+        { rank: 4, mint: "M4", name: "Santa Hat", symbol: "SANTAHAT", same_day: true, launched: 12, story: null },
+      ],
+    };
+    e.searched = { taken_at: "2026-12-04T00:05:00Z", coins: [{ rank: 1, id: "bitcoin", name: "Bitcoin", symbol: "BTC", launched: 73, story: null }], categories: [] };
+    publish(JSON.stringify(e));
+    const front = (await get("/")).text;
+    const box = front.split('aria-label="Trending on Solana"')[1].split("</section>")[0];
+    expect(box).toContain("Trending on Solana <span>the tokens of GeckoTerminal&#39;s trending Solana pools over the 24 hours to 00:05 UTC");
+    expect(box).toContain('<ol style="--rows:2">');
+    expect(box).toContain('<li value="1"><span class="name"><bdi>Justice For Poppy</bdi></span><span class="sym"><bdi>Poppy</bdi></span><span class="chip new" title="Itself launched on 3 December">new</span><span class="launched">253 launched</span><a href="/edition/2026-12-04/story/3">story 3</a></li>');
+    expect(box).toContain('<span class="launched none">none launched</span>');
+    // An edition with the trending box does not also show the searched one.
+    expect(front).not.toContain("Searched and launched");
+  });
+});
+
 describe("security headers", () => {
   it("sends a content security policy on pages that allows verify.js and its RPCs, and nosniff everywhere", async () => {
     const { CSP } = await import("../src/site/worker.tsx");

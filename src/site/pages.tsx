@@ -236,6 +236,7 @@ export const Front: FC<{ p: Published; around?: Around; image?: string }> = ({ p
   const f = e.followup;
   const half = Math.ceil(rest.length / 2);
   const sr = e.searched;
+  const tr = e.trending;
   const rimNote = hourly ? "the red rim, all launches per hour" : `the red rim, tokens in these ${e.stories.length} stories per hour`;
   const dialLabel = `The day's stories as sprays of tracks from the centre, 00:00 at the top, each aimed at the story's busiest hour, wider and denser for more tokens, one track per ${perTrack} tokens; ${rimNote}.`;
   const busiest = <><b>{n(num.busiest_hour_utc.tokens)}</b> in the busiest hour, <span class="t">{hh(busy)}–{hh(busy + 1)} UTC</span></>;
@@ -324,7 +325,26 @@ export const Front: FC<{ p: Published; around?: Around; image?: string }> = ({ p
             </p>
           </section>
         )}
-        {sr && (sr.coins.length > 0 || sr.categories.length > 0) && (
+        {tr && tr.tokens.length > 0 && (
+          <section class="searched" aria-label="Trending on Solana">
+            <h2>
+              Trending on Solana <span>the tokens of GeckoTerminal's trending Solana pools over the 24 hours to {hm(tr.taken_at)} UTC
+              on {dayMonth(tr.taken_at.slice(0, 10))}, and the tokens launched on {dayMonth(e.covers)} under each one's name or symbol</span>
+            </h2>
+            <ol style={`--rows:${Math.ceil(tr.tokens.length / 2)}`}>
+              {tr.tokens.map((t) => (
+                <li value={t.rank}>
+                  <span class="name"><bdi>{t.name}</bdi></span>
+                  {t.symbol && <span class="sym"><bdi>{t.symbol}</bdi></span>}
+                  {t.same_day && <span class="chip new" title={`Itself launched on ${dayMonth(e.covers)}`}>new</span>}
+                  <span class={t.launched ? "launched" : "launched none"}>{t.launched ? `${n(t.launched)} launched` : "none launched"}</span>
+                  {t.story !== null && <a href={`/edition/${e.edition_date}/story/${t.story}`}>story {t.story}</a>}
+                </li>
+              ))}
+            </ol>
+          </section>
+        )}
+        {!tr && sr && (sr.coins.length > 0 || sr.categories.length > 0) && (
           <section class="searched" aria-label="Searched on CoinGecko">
             <h2>
               Searched and launched <span>the coins most searched on CoinGecko in the 24 hours to {hm(sr.taken_at)} UTC
@@ -687,6 +707,7 @@ export const Method: FC<{ p: Published | null }> = ({ p }) => {
               {m.followup && <><dt>Follow-up</dt><dd>{m.followup}.</dd></>}
               {m.names && <><dt>Names</dt><dd>{m.names}.</dd></>}
               {m.searched && <><dt>Searched</dt><dd>{m.searched}.</dd></>}
+              {m.trending && <><dt>Trending</dt><dd>{m.trending}.</dd></>}
               {m.images && <><dt>Images</dt><dd>{m.images}.</dd></>}
               {m.clues && <><dt>Clues</dt><dd>{m.clues}.</dd></>}
               <dt>Ranking</dt><dd>{m.rank}</dd>

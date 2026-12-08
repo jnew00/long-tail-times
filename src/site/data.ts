@@ -109,7 +109,13 @@ export interface Followup {
   checked_at: string;
 }
 
-/** CoinGecko's most searched coins and categories beside the day's launches (from No. 5). */
+/** The trending Solana tokens beside the day's launches (from No. 7). */
+export interface Trending {
+  taken_at: string;
+  tokens: { rank: number; mint: string; name: string; symbol: string | null; same_day: boolean; launched: number; story: number | null }[];
+}
+
+/** CoinGecko's most searched coins and categories beside the day's launches (Nos. 5 and 6). */
 export interface Searched {
   taken_at: string;
   coins: { rank: number; id: string; name: string; symbol: string | null; launched: number; story: number | null }[];
@@ -147,6 +153,7 @@ export interface Edition {
     followup?: string;
     names?: string;
     searched?: string;
+    trending?: string;
     images?: string;
     clues?: string;
     blocklist_sha256: string;
@@ -160,6 +167,7 @@ export interface Edition {
   compared?: string[];
   followup?: Followup | null;
   searched?: Searched | null;
+  trending?: Trending | null;
   regulars?: Story[];
 }
 

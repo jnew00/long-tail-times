@@ -133,7 +133,7 @@ export async function runOnce(d: Deps): Promise<string> {
   try {
     await anchorPending(d, log, sent);
     if (!d.dryRun) await countWords(d, log);
-    // CoinGecko's trending searches cover the past 24 hours and keep no history, so the list
+    // GeckoTerminal's trending Solana pools cover the past 24 hours and keep no history, so the list
     // for the day that just ended is taken in the hour after midnight, whichever day is being
     // published. A failed call holds that day's edition for the next run while the hour lasts.
     const ended = trending.justEnded(now);
@@ -141,7 +141,7 @@ export async function runOnce(d: Deps): Promise<string> {
 
     const day = await nextDay(d.db, now, d.from ?? FIRST_EDITION_DAY);
     if (!day) return "up to date";
-    if (day === ended && caught === "failed") return `${day}: trending searches failed; next run tries again`;
+    if (day === ended && caught === "failed") return `${day}: trending pools failed; next run tries again`;
     try {
       await checkReady(d.db, day);
     } catch (e) {

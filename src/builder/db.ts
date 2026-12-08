@@ -377,17 +377,17 @@ export async function newsByUrl(db: Db, urls: string[]): Promise<Map<string, New
 }
 
 export interface TrendingRow {
-  kind: "coin" | "category";
   rank: number;
-  id: string;
+  mint: string;
   name: string;
   symbol: string | null;
+  is_nsfw: number;
   taken_at: string;
 }
 
-/** The trending searches saved for a covered day, coins then categories, in CoinGecko's order. */
+/** The trending Solana tokens saved for a covered day, in GeckoTerminal's order. */
 export async function trending(db: Db, day: Day): Promise<TrendingRow[]> {
-  const { results } = await db.prepare("SELECT kind, rank, id, name, symbol, taken_at FROM trending WHERE covers = ? ORDER BY kind DESC, rank")
+  const { results } = await db.prepare("SELECT rank, mint, name, symbol, is_nsfw, taken_at FROM solana_trending WHERE covers = ? ORDER BY rank")
     .bind(day).all<TrendingRow>();
   return results;
 }
