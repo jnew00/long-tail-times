@@ -1,9 +1,9 @@
 -- R24 clues: a web search for what a front-page story's names refer to, one row per story
 -- searched. url, title and source are the page the search returned (NULL when it found none);
 -- published is the date the search engine gives for the page (YYYY-MM-DD, NULL when it gives
--- none). sensitive 1 keeps the story off the front page: the page or the names concern violence,
--- abuse, a minor, sexual content, a slur, a private individual or a private person's death; it
--- stays off for the next 7 days too, so it never returns as a regular.
+-- none). sensitive 1 keeps the story off the front page: the page or the names are racist or
+-- hateful, sexually explicit, sexualise a minor, or name a private individual; it stays off for
+-- the next 7 days too, so it never returns as a regular.
 CREATE TABLE IF NOT EXISTS story_checks (
     covers     TEXT    NOT NULL,         -- the covered UTC day
     story_key  TEXT    NOT NULL,         -- the story's root_key

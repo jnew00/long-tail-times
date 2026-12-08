@@ -21,7 +21,7 @@ export const CLUES_RULE =
   `${LOOKUPS_PER_STORY} most common names and symbols; and the exact names and symbols launched ${SERIES_MIN} or more times. ` +
   "A post is shown only when a model has judged its account a public figure or organisation and X's oEmbed " +
   "endpoint gives that account as its author; its time is read from the post's id. A story whose page or names the " +
-  "model finds concern violence, abuse, a minor, sexual content, a slur or a private person's death is left off the " +
+  "model finds racist or hateful, sexually explicit, sexualising a minor, or naming a private individual is left off the " +
   "front page. Clues are shown beside the tokens, not as claims about why they were launched";
 
 export interface Series {
