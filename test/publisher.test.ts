@@ -288,6 +288,26 @@ describe("publish job", () => {
     const dropped = structuredClone(e);
     dropped.followup.stories.pop();
     expect((await validate(d, dropped, bl, 9, true)).some((p) => p.includes("stories, but"))).toBe(true);
+
+    // The collector finds an older pool for a held token: the follow-up keeps the published time.
+    const h = held[0];
+    await d.prepare("UPDATE tokens SET first_pool_created_at = '2026-12-03T00:00:00Z' WHERE mint = ?").bind(h.mint).run();
+    expect(await validate(d, e, bl, 9, true)).toEqual([]);
+    expect((await build(d, "2026-12-04", bl, 9, new Date(e.generated_at)))[0].followup).toEqual(f);
+
+    // A story found sensitive on the day of the follow-up is given by its number alone.
+    const target = f.stories.find((x: any) => x.held.length);
+    const { story_id } = (await d.prepare("SELECT story_id FROM followup_stories WHERE covers = '2026-12-04' AND rank = ?").bind(target.rank).first<{ story_id: string }>())!;
+    await d.prepare("INSERT INTO story_checks (covers, story_key, story_id, theme, sensitive, checked_by, checked_at) VALUES ('2026-12-04', ?, ?, ?, 1, 'test', '2026-12-05T00:20:00Z')")
+      .bind(story_id, story_id, target.theme).run();
+    const [rebuilt] = await build(d, "2026-12-04", bl, 9, new Date(e.generated_at));
+    const out = rebuilt.followup!.stories.find((x) => x.rank === target.rank)!;
+    expect([out.theme, out.headline, out.tokens_with_pool_over]).toEqual([null, null, target.tokens_with_pool_over]);
+    expect(out.held.every((x) => x.name === null && x.symbol === null)).toBe(true);
+    expect(await validate(d, rebuilt, bl, 9, true)).toEqual([]);
+    const named = structuredClone(rebuilt);
+    named.followup!.stories.find((x) => x.rank === target.rank)!.theme = target.theme;
+    expect((await validate(d, named, bl, 9, true)).some((p) => p.includes(`followup story ${target.rank}: rank, theme`))).toBe(true);
     d.close();
   });
 

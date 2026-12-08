@@ -110,8 +110,8 @@ export interface Held {
 
 export interface FollowupStory {
   rank: number; // in the edition before
-  theme: string;
-  headline: string;
+  theme: string | null; // null, with the headline, for a story withheld that day
+  headline: string | null;
   tokens: number;
   tokens_with_pool_over: number;
   held: Held[];

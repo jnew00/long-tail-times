@@ -438,34 +438,42 @@ async function checkFollowup(conn: Db, day: db.Day, f: unknown, blocklist: Block
   const saved = await rows<{ rank: number; story_id: string; theme: string; headline: string; tokens: number; members: number; launched: number; counted: number | null }>(
     "SELECT s.rank, s.story_id, s.theme, s.headline, s.tokens, " +
     "(SELECT COUNT(*) FROM followup_members m WHERE m.covers = s.covers AND m.rank = s.rank) AS members, " +
-    "(SELECT COUNT(*) FROM followup_members m JOIN tokens t ON t.mint = m.mint WHERE m.covers = s.covers AND m.rank = s.rank " +
-    " AND t.first_pool_created_at >= ? AND t.first_pool_created_at < ?) AS launched, " +
+    // Launched on the day as published, and a token whose first pool is no later: the collector
+    // only ever moves a launch time earlier.
+    "(SELECT COUNT(*) FROM followup_members m WHERE m.covers = s.covers AND m.rank = s.rank AND m.launched_at >= ? AND m.launched_at < ? " +
+    " AND EXISTS (SELECT 1 FROM tokens t WHERE t.mint = m.mint AND t.first_pool_created_at <= m.launched_at)) AS launched, " +
     "(SELECT c.count FROM story_counts c WHERE c.covers = ? AND c.story = s.story_id) AS counted " +
     "FROM followup_stories s WHERE s.covers = ? ORDER BY s.rank", ...db.dayBounds(about), about, day);
   const stories = list(at(f, "stories"));
   if (stories.length !== saved.length) p.push(`followup: ${stories.length} stories, but ${saved.length} are saved`);
-  if (saved[0]?.rank !== 1 || saved[0].headline !== ed.lead) p.push("followup: its first story is not the published lead of the edition before");
+  // An edition of regulars alone has no lead.
+  if (saved[0]?.rank !== 1 || (ed.lead !== null && saved[0].headline !== ed.lead)) p.push("followup: its first story is not the published lead of the edition before");
   // Held tokens by story, recounted apart from the builder's query: each token's best pool by a join.
   const over = await rows<{ rank: number; position: number; mint: string; name: string | null; symbol: string | null; launched_at: string; pool: string }>(
-    "SELECT m.rank, m.position, m.mint, t.name, t.symbol, t.first_pool_created_at AS launched_at, b.pool_address AS pool " +
+    "SELECT m.rank, m.position, m.mint, t.name, t.symbol, m.launched_at, b.pool_address AS pool " +
     "FROM followup_members m JOIN tokens t ON t.mint = m.mint JOIN (" +
     " SELECT mint, pool_address, ROW_NUMBER() OVER (PARTITION BY mint ORDER BY reserve_in_usd DESC NULLS LAST, pool_address) AS n, " +
     " MAX(reserve_in_usd) OVER (PARTITION BY mint) AS top FROM followup_pools WHERE covers = ?" +
     ") b ON b.mint = m.mint AND b.n = 1 WHERE m.covers = ? AND b.top > ? ORDER BY m.rank, m.position", day, day, FOLLOWUP_USD);
   const names = namesBlocklist(blocklist);
+  const dropped = await db.droppedStories(conn, day);
   const checks = await db.nsfwChecks(conn, over.map((h) => [h.name ?? "", h.symbol ?? ""]));
   saved.forEach((r, i) => {
     const s = stories[i];
     const label = `followup story ${r.rank}`;
     if (s === undefined) return;
-    if (!eq(at(s, "rank"), r.rank) || at(s, "theme") !== r.theme || at(s, "headline") !== r.headline || !eq(at(s, "tokens"), r.tokens)) {
+    const withheld = dropped.has(r.story_id) || names.hit(r.theme) !== null;
+    if (!eq(at(s, "rank"), r.rank) || at(s, "theme") !== (withheld ? null : r.theme) ||
+      at(s, "headline") !== (withheld ? null : r.headline) || !eq(at(s, "tokens"), r.tokens)) {
       p.push(`${label}: rank, theme, headline or tokens differ from the saved follow-up`);
     }
+    const said = /^([\d,]+) tokens named for /.exec(r.headline);
+    if (!said || Number(said[1].replaceAll(",", "")) !== r.tokens) p.push(`${label}: its headline does not count its ${r.tokens} tokens`);
     if (r.members !== r.tokens || r.launched !== r.tokens) p.push(`${label}: ${r.tokens} tokens, but ${r.members} are saved, ${r.launched} of them launched on ${about}`);
     // A day saves one count an id, the higher-ranked story's: more than this story's when two share it.
     if (r.counted === null || r.counted < r.tokens) p.push(`${label}: ${r.tokens} tokens, but ${about} saved ${repr(r.counted)} for story ${repr(r.story_id)}`);
     const want = over.filter((h) => h.rank === r.rank).map((h) => {
-      const shown = checks.get(db.pairKey(h.name, h.symbol)) === 0 && names.hit(h.name ?? "", h.symbol ?? "") === null;
+      const shown = !withheld && checks.get(db.pairKey(h.name, h.symbol)) === 0 && blocklist.hit(h.name ?? "", h.symbol ?? "") === null;
       return { position: h.position, mint: h.mint, name: shown ? h.name : null, symbol: shown ? h.symbol : null, launched_at: h.launched_at, pool: h.pool };
     });
     if (!eq(at(s, "tokens_with_pool_over"), want.length)) p.push(`${label}: tokens_with_pool_over ${repr(at(s, "tokens_with_pool_over"))} != SQL count ${want.length}`);
@@ -473,13 +481,18 @@ async function checkFollowup(conn: Db, day: db.Day, f: unknown, blocklist: Block
   });
   // Launch order: no member launched before the one placed ahead of it.
   const disorder = (await one<{ c: number }>(
-    "SELECT COUNT(*) AS c FROM (SELECT t.first_pool_created_at AS at, LAG(t.first_pool_created_at) OVER (PARTITION BY m.rank ORDER BY m.position) AS prev " +
-    "FROM followup_members m JOIN tokens t ON t.mint = m.mint WHERE m.covers = ?) WHERE prev > at", day))!.c;
+    "SELECT COUNT(*) AS c FROM (SELECT launched_at AS at, LAG(launched_at) OVER (PARTITION BY rank ORDER BY position) AS prev " +
+    "FROM followup_members WHERE covers = ?) WHERE prev > at", day))!.c;
   if (disorder) p.push(`followup: ${disorder} tokens are placed after one launched later`);
-  const n = (await one<{ pools: number; tokens: number; first: string | null }>(
-    "SELECT COUNT(*) AS pools, COUNT(DISTINCT mint) AS tokens, MIN(checked_at) AS first FROM followup_pools WHERE covers = ?", day))!;
-  const members = saved.reduce((x, r) => x + r.members, 0);
-  if (n.tokens !== members) p.push(`followup: pools were checked for ${n.tokens} tokens, but its stories hold ${members}`);
+  const n = (await one<{ pools: number; first: string | null; unchecked: number; strays: number }>(
+    "SELECT COUNT(*) AS pools, MIN(checked_at) AS first, " +
+    "(SELECT COUNT(*) FROM followup_members m WHERE m.covers = ? AND NOT EXISTS " +
+    " (SELECT 1 FROM followup_pools f WHERE f.covers = m.covers AND f.mint = m.mint)) AS unchecked, " +
+    "(SELECT COUNT(*) FROM followup_pools f WHERE f.covers = ? AND NOT EXISTS " +
+    " (SELECT 1 FROM followup_members m WHERE m.covers = f.covers AND m.mint = f.mint)) AS strays " +
+    "FROM followup_pools WHERE covers = ?", day, day, day))!;
+  if (n.unchecked) p.push(`followup: ${n.unchecked} of its tokens have no pool checked`);
+  if (n.strays) p.push(`followup: ${n.strays} pools checked belong to no token of its stories`);
   if (!eq(at(f, "pools_checked"), n.pools)) p.push(`followup: pools_checked ${repr(at(f, "pools_checked"))} != SQL count ${n.pools}`);
   if (n.first === null || cmp(n.first, db.dayBounds(day)[1]) < 0) p.push("followup: a pool was checked before the covered day ended");
   return p;

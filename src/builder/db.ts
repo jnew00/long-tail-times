@@ -381,7 +381,7 @@ export interface HeldRow {
 /** The follow-up's tokens with a pool above usd, by story rank and launch position. */
 export function followupHeld(db: Db, day: Day, usd: number): Promise<HeldRow[]> {
   return all(db,
-    "SELECT m.rank, m.position, m.mint, t.name, t.symbol, t.first_pool_created_at AS launched_at, " +
+    "SELECT m.rank, m.position, m.mint, t.name, t.symbol, m.launched_at, " +
     "(SELECT f.pool_address FROM followup_pools f WHERE f.covers = m.covers AND f.mint = m.mint " +
     " ORDER BY f.reserve_in_usd DESC, f.pool_address LIMIT 1) AS pool " +
     "FROM followup_members m JOIN tokens t ON t.mint = m.mint WHERE m.covers = ? AND EXISTS " +

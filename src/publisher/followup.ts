@@ -20,7 +20,7 @@ interface Story {
   id: string;
   theme: string;
   headline: string;
-  mints: string[]; // in launch order
+  members: { mint: string; launched_at: string }[]; // in launch order, as published
 }
 
 interface BodyStory {
@@ -44,9 +44,9 @@ async function previousStories(conn: Db, store: Bodies, day: db.Day): Promise<{ 
   const stories = [...(e.stories ?? []), ...(e.regulars ?? [])].map((s) => ({
     rank: s.rank, id: s.id, theme: s.theme, headline: s.headline,
     // Launch order; the body's own order breaks ties.
-    mints: s.tokens.map((t, i) => [t, i] as const)
+    members: s.tokens.map((t, i) => [t, i] as const)
       .sort(([a, i], [b, j]) => (a.launched_at < b.launched_at ? -1 : a.launched_at > b.launched_at ? 1 : i - j))
-      .map(([t]) => t.mint),
+      .map(([t]) => ({ mint: t.mint, launched_at: t.launched_at })),
   }));
   return stories.length ? { about, stories } : null;
 }
@@ -70,10 +70,11 @@ async function poolsOf(conn: Db, mints: string[]): Promise<Map<string, string>> 
 /** One step of the checks for this day's follow-up: save which stories it follows, then look
  * up the pools not yet checked. Returns how many pools are still unchecked (0 when the
  * follow-up is complete), or null when there is no edition before to follow up. Without a
- * CoinGecko key nothing is looked up. The answers are saved together once the calls are
- * done; a failed call saves nothing, so the next run asks again. */
+ * CoinGecko key nothing is looked up. No call starts after until (ms since the epoch); the
+ * answers so far are saved together once the calls are done, and a failed call saves nothing,
+ * so the next run asks again. */
 export async function check(
-  conn: Db, store: Bodies, a: Api | null, day: db.Day, o: Options & { concurrency?: number; now?: () => Date } = {},
+  conn: Db, store: Bodies, a: Api | null, day: db.Day, o: Options & { concurrency?: number; now?: () => Date; until?: number } = {},
 ): Promise<{ left: number; saved: number } | null> {
   const now = () => db.iso(o.now?.() ?? new Date());
   if ((await db.followup(conn, day))?.completed_at) return { left: 0, saved: 0 };
@@ -82,16 +83,17 @@ export async function check(
   const lead = before.stories[0];
   await conn.batch([
     conn.prepare("INSERT OR IGNORE INTO followups (covers, about, theme, headline, tokens, completed_at) VALUES (?,?,?,?,?,NULL)")
-      .bind(day, before.about, lead.theme, lead.headline, lead.mints.length),
+      .bind(day, before.about, lead.theme, lead.headline, lead.members.length),
     ...before.stories.flatMap((s) => [
       conn.prepare("INSERT OR IGNORE INTO followup_stories (covers, rank, story_id, theme, headline, tokens) VALUES (?,?,?,?,?,?)")
-        .bind(day, s.rank, s.id, s.theme, s.headline, s.mints.length),
-      // One statement a story: the mints go in as one JSON array.
-      conn.prepare("INSERT OR IGNORE INTO followup_members (covers, rank, position, mint) SELECT ?, ?, key + 1, value FROM json_each(?)")
-        .bind(day, s.rank, JSON.stringify(s.mints)),
+        .bind(day, s.rank, s.id, s.theme, s.headline, s.members.length),
+      // One statement a story: the members go in as one JSON array.
+      conn.prepare("INSERT OR IGNORE INTO followup_members (covers, rank, position, mint, launched_at) " +
+        "SELECT ?, ?, key + 1, json_extract(value, '$.mint'), json_extract(value, '$.launched_at') FROM json_each(?)")
+        .bind(day, s.rank, JSON.stringify(s.members)),
     ]),
   ]);
-  const pools = await poolsOf(conn, before.stories.flatMap((s) => s.mints));
+  const pools = await poolsOf(conn, before.stories.flatMap((s) => s.members.map((m) => m.mint)));
   const done = new Set((await conn.prepare("SELECT pool_address FROM followup_pools WHERE covers = ?").bind(day)
     .all<{ pool_address: string }>()).results.map((r) => r.pool_address));
   const todo = [...pools.keys()].filter((p) => !done.has(p));
@@ -100,7 +102,7 @@ export async function check(
   const rows: [string, number | null, string][] = []; // pool, reserve, checked at
   let next = 0;
   const worker = async () => {
-    while (a && next < batches.length) {
+    while (a && next < batches.length && (o.until === undefined || Date.now() < o.until)) {
       const batch = batches[next++];
       const [status, body] = await get(a, MULTI(batch), {}, o);
       if (status !== 200 && status !== 404) continue;

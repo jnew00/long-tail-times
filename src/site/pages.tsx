@@ -473,11 +473,14 @@ export const nth = (x: number) => {
   return `${n(x)}${t >= 11 && t <= 13 ? "th" : ["th", "st", "nd", "rd"][x % 10] ?? "th"}`;
 };
 
-/** A follow-up story by its theme, or by its number when the theme has a death word. */
-const followupLabel = (s: FollowupStory) => (hasDeathWord(s.theme) ? `Story ${s.rank}` : s.theme);
+/** A follow-up story by its theme, or by its number when the theme has a death word or the
+ * story is withheld (theme null), which is not linked. */
+const followupLabel = (s: FollowupStory) => (s.theme === null || hasDeathWord(s.theme) ? `Story ${s.rank}` : s.theme);
+const FollowupStoryLink: FC<{ f: Followup; s: FollowupStory }> = ({ f, s }) =>
+  s.theme === null ? <bdi>{followupLabel(s)}</bdi> : <a href={`/edition/${f.edition_date}/story/${s.rank}`}><bdi>{followupLabel(s)}</bdi></a>;
 const followupTotals = (stories: FollowupStory[]) =>
   stories.reduce(([h, t], s) => [h + s.tokens_with_pool_over, t + s.tokens], [0, 0]);
-const followupWhen = (f: Followup) => <>when checked at {hm(f.checked_at)} UTC on {dayMonth(f.checked_at.slice(0, 10))}</>;
+const followupWhen = (f: Followup) => <>in checks finished at {hm(f.checked_at)} UTC on {dayMonth(f.checked_at.slice(0, 10))}</>;
 
 /** From schema 10: every story of the edition before, a day later, on the front page. */
 const FollowupBox: FC<{ p: Published; f: Followup; stories: FollowupStory[] }> = ({ p, f, stories }) => {
@@ -494,7 +497,7 @@ const FollowupBox: FC<{ p: Published; f: Followup; stories: FollowupStory[] }> =
       <ol class="lasted" style={`--rows:${Math.ceil(stories.length / 2)}`}>
         {stories.map((s) => (
           <li>
-            <a href={`/edition/${f.edition_date}/story/${s.rank}`}><bdi>{followupLabel(s)}</bdi></a>
+            <FollowupStoryLink f={f} s={s} />
             <span class="held">{n(s.tokens_with_pool_over)} of {n(s.tokens)}</span>
             {s.held.length > 0 && <span class="first">earliest the {nth(s.held[0].position)} launched</span>}
           </li>
@@ -525,7 +528,7 @@ export const FollowupPage: FC<{ p: Published; f: Followup; stories: FollowupStor
         {stories.map((s) => (
           <section class="held-story">
             <h2>
-              <a href={`/edition/${f.edition_date}/story/${s.rank}`}><bdi>{followupLabel(s)}</bdi></a>{" "}
+              <FollowupStoryLink f={f} s={s} />{" "}
               <span>{n(s.tokens_with_pool_over)} of {n(s.tokens)}</span>
             </h2>
             {s.held.length === 0 ? <p class="none">None had a pool holding more than ${n(f.threshold_usd)}.</p> : (

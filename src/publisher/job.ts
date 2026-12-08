@@ -27,6 +27,7 @@ const WORD_DAYS_PER_RUN = 3;
 const LINKS_PER_RUN = 400; // token info calls for clues per run
 const CLUE_LOOKUPS_MS = 4 * 60_000; // no clue lookup starts later than this into a run
 const SEARCH_MS = 4 * 60_000; // no story search starts later than this into a run
+const FOLLOWUP_MS = 5 * 60_000; // no follow-up pool lookup starts later than this into a run
 
 /** Where edition bodies go: R2Bucket satisfies this. */
 export interface Store {
@@ -237,7 +238,7 @@ export async function runOnce(d: Deps): Promise<string> {
     // The follow-up: the stories of the edition before, looked up again. Past the grace period
     // an unfinished follow-up is left out.
     if (d.cg) {
-      const f = await followup.check(d.db, d.store, d.cg, day, { ...d.fetchOptions, now: () => d.now?.() ?? new Date() });
+      const f = await followup.check(d.db, d.store, d.cg, day, { ...d.fetchOptions, now: () => d.now?.() ?? new Date(), until: Date.now() + FOLLOWUP_MS });
       if (f) log(`${day}: follow-up checked ${f.saved} pools, ${f.left} left`);
       if (f && f.left > 0) {
         if (now.getTime() < db.parse(db.dayBounds(day)[1]).getTime() + NEWS_GRACE_MS) return `${day}: follow-up has ${f.left} pools left to check next run`;

@@ -13,6 +13,7 @@ import { int, round } from "./py.ts";
 
 export const FIRST_EDITION_DAY: Day = "2026-12-02"; // first complete UTC day in launches.db
 export const FRONT_PAGE_STORIES = 9; // lead + 8
+export const SCHEMA = 10; // of the edition JSON
 export const ATTRIBUTION = "Data by Coingecko API";
 const SETTLE_MS = 10 * 60_000; // a poll must start this long after the day ends
 export const COMPARE_DAYS = 3; // earlier days a story is compared with
@@ -171,7 +172,10 @@ export const FOLLOWUP_RULE =
   "every story of the edition before (its front-page list and regulars), checked again while this edition was being " +
   "published: each of its tokens' pools known to the collector is looked up on CoinGecko, and a token counts when one " +
   `of its pools reports more than $${FOLLOWUP_USD} in reserves. Those tokens are listed with their place in their ` +
-  "story's launch order, 1 for the first launched, and the pool with the most reserves; no amounts are printed";
+  "story's launch order, 1 for the first launched, their launch time as that edition printed it, and the pool with " +
+  "the most reserves; no amounts are printed. A story left off this edition's front page as sensitive, or whose " +
+  "theme the blocklist now stops, is given by its number alone, and a held token's name is shown only when it " +
+  "passes the whole blocklist, death words included, and is_nsfw";
 
 export class NotReady extends Error {}
 
@@ -481,7 +485,7 @@ function shape(
   const stories = front.map((s, i) => storyJson(s, i + 1, blocklist, news.links.get(s.root_key), earlier, pictures.get(s.root_key), clues.get(s.root_key)));
   const regularsJson = regulars.map((s, i) => storyJson(s, front.length + i + 1, blocklist, news.links.get(s.root_key), earlier));
   return {
-    schema: 10,
+    schema: SCHEMA,
     covers: day,
     edition_date: db.addDays(day, 1),
     edition_number: db.daysBetween(day, FIRST_EDITION_DAY) + 1,
@@ -543,8 +547,8 @@ export interface Held {
 
 export interface FollowupStory {
   rank: number; // in the edition before
-  theme: string;
-  headline: string;
+  theme: string | null; // null, with the headline, for a story withheld (see FOLLOWUP_RULE)
+  headline: string | null;
   tokens: number;
   tokens_with_pool_over: number;
   held: Held[];
@@ -572,9 +576,11 @@ export async function readFollowup(conn: Db, day: Day, blocklist: Blocklist): Pr
   if (!stories.length) return null; // checked before the follow-up took every story
   const [pools] = await db.followupCounts(conn, day, FOLLOWUP_USD);
   const held = await db.followupHeld(conn, day, FOLLOWUP_USD);
+  const dropped = await db.droppedStories(conn, day);
   const names = namesBlocklist(blocklist);
   const checks = await db.nsfwChecks(conn, held.map((h) => [h.name ?? "", h.symbol ?? ""]));
-  const shown = (h: db.HeldRow) => checks.get(db.pairKey(h.name, h.symbol)) === 0 && names.hit(h.name ?? "", h.symbol ?? "") === null;
+  // The follow-up page prints no news, so a name with a death word is withheld too.
+  const shown = (h: db.HeldRow) => checks.get(db.pairKey(h.name, h.symbol)) === 0 && blocklist.hit(h.name ?? "", h.symbol ?? "") === null;
   return {
     covers: f.about,
     edition_date: about.edition_date,
@@ -584,10 +590,11 @@ export async function readFollowup(conn: Db, day: Day, blocklist: Blocklist): Pr
     checked_at: f.completed_at,
     stories: stories.map((s) => {
       const mine = held.filter((h) => h.rank === s.rank);
+      const withheld = dropped.has(s.story_id) || names.hit(s.theme) !== null;
       return {
-        rank: s.rank, theme: s.theme, headline: s.headline, tokens: s.tokens, tokens_with_pool_over: mine.length,
+        rank: s.rank, theme: withheld ? null : s.theme, headline: withheld ? null : s.headline, tokens: s.tokens, tokens_with_pool_over: mine.length,
         held: mine.map((h) => ({
-          position: h.position, mint: h.mint, name: shown(h) ? h.name : null, symbol: shown(h) ? h.symbol : null,
+          position: h.position, mint: h.mint, name: !withheld && shown(h) ? h.name : null, symbol: !withheld && shown(h) ? h.symbol : null,
           launched_at: h.launched_at, pool: h.pool,
         })),
       };
