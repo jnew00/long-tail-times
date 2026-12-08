@@ -374,7 +374,7 @@ a.busiest:hover { background: rgb(249 209 30 / 0.12); color: var(--yellow); }
 
 /* Launches per hour */
 .hours {
-  display: grid; grid-template-columns: repeat(12, 1fr); width: calc(100% + 24px); margin: 0 -12px; padding: 0; list-style: none;
+  display: grid; grid-template-columns: repeat(12, 1fr); width: calc(100% + 24px); margin: 0 -12px 28px; padding: 0; list-style: none;
   border-top: 1px solid #3F5F7A; border-left: 1px solid #3F5F7A; font-family: var(--mono);
 }
 .hours li { display: flex; flex-direction: column; border-right: 1px solid #3F5F7A; border-bottom: 1px solid #3F5F7A; text-align: center; }
