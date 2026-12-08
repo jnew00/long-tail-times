@@ -16,7 +16,7 @@
 import type { Db } from "../db/types.ts";
 import { deathWords, namesBlocklist, type Blocklist } from "./blocklist.ts";
 import * as db from "./db.ts";
-import { ATTRIBUTION, COMPARE_DAYS, FIRST_EDITION_DAY, FOLLOWUP_USD, FRONT_NAMES, FRONT_PAGE_STORIES, IMAGES_SHOWN, IMAGE_CANDIDATES, REGULARS_SHOWN, REGULAR_DAYS, TRENDING_SHOWN, TRENDING_WINDOW_MS, build } from "./edition.ts";
+import { ATTRIBUTION, COMPARE_DAYS, FIRST_EDITION_DAY, FOLLOWUP_USD, FRONT_NAMES, FRONT_PAGE_STORIES, IMAGES_SHOWN, IMAGE_CANDIDATES, REGULARS_SHOWN, REGULAR_DAYS, TRENDING_SHOWN, TRENDING_WINDOW_MS, build, sensitiveKeys, trendingKeys } from "./edition.ts";
 import * as headline from "./headline.ts";
 import { near } from "./group.ts";
 import { NEWS_PER_STORY, candidates, mentions, newsTerm, printable } from "../news/match.ts";
@@ -157,7 +157,7 @@ export async function validate(
     p.push(...(await checkStories(conn, day, [...stories, ...regulars], blocklist, stories.length)));
     p.push(...(await checkCompared(conn, day, at(edition, "compared"), stories, regulars)));
     p.push(...(await checkFollowup(conn, day, at(edition, "followup"))));
-    p.push(...(await checkTrending(conn, day, at(edition, "trending"), blocklist)));
+    p.push(...(await checkTrending(conn, day, at(edition, "trending"), blocklist, analysis.stories)));
     if (requireNsfw) p.push(...(await checkNsfw(conn, [...stories, ...regulars, { tokens: analysis.mostCopied }])));
     p.push(...(await checkImages(conn, stories, regulars)));
     p.push(...(await checkClues(conn, day, stories, regulars, blocklist)));
@@ -338,9 +338,9 @@ async function checkCompared(conn: Db, day: db.Day, compared: unknown, stories: 
 /** The trending box, from the saved list alone: its tokens are the saved rows in GeckoTerminal's
  * order less those flagged by is_nsfw or stopped by the blocklist, the list was taken in the hour
  * after the day, and each token's same-day launch and namesakes are recounted in SQL. */
-async function checkTrending(conn: Db, day: db.Day, s: unknown, blocklist: Blocklist): Promise<string[]> {
-  type Row = { rank: number; mint: string; name: string; symbol: string | null; is_nsfw: number; taken_at: string };
-  const { results: rows } = await conn.prepare("SELECT rank, mint, name, symbol, is_nsfw, taken_at FROM solana_trending WHERE covers = ? ORDER BY rank")
+async function checkTrending(conn: Db, day: db.Day, s: unknown, blocklist: Blocklist, stories: Parameters<typeof sensitiveKeys>[0]): Promise<string[]> {
+  type Row = { rank: number; mint: string; name: string; symbol: string | null; taken_at: string };
+  const { results: rows } = await conn.prepare("SELECT rank, mint, name, symbol, taken_at FROM solana_trending WHERE covers = ? ORDER BY rank")
     .bind(day).all<Row>();
   if (!rows.length) return s === null || s === undefined ? [] : ["trending: no trending list is saved for this day"];
   if (s === null || s === undefined) return ["trending: left out, though a trending list is saved for this day"];
@@ -353,7 +353,10 @@ async function checkTrending(conn: Db, day: db.Day, s: unknown, blocklist: Block
   if (at(s, "taken_at") !== taken) p.push("trending: taken_at differs from the saved list");
   const names = namesBlocklist(blocklist);
   const death = deathWords(blocklist);
-  const allowed = (r: Row) => r.is_nsfw === 0 && names.hit(r.name, r.symbol) === null && death.hit(r.name, r.symbol) === null;
+  const checks = await db.nsfwChecks(conn, rows.map((r) => [r.name, r.symbol ?? ""]));
+  const sensitive = sensitiveKeys(stories, await db.droppedStories(conn, day));
+  const allowed = (r: Row) => checks.get(db.pairKey(r.name, r.symbol)) === 0 && names.hit(r.name, r.symbol) === null &&
+    death.hit(r.name, r.symbol) === null && !trendingKeys(r).some((k) => sensitive.has(k));
   const coins = list(at(s, "tokens"));
   const want = rows.filter(allowed).slice(0, TRENDING_SHOWN);
   if (!eq(coins.map((c) => [at(c, "rank"), at(c, "mint"), at(c, "name"), at(c, "symbol")]), want.map((r) => [r.rank, r.mint, r.name, r.symbol]))) {

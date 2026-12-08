@@ -13,7 +13,7 @@ export interface Pair {
 }
 
 /** Pairs not yet checked among the tokens of every story that could reach the front page,
- * whatever news is chosen (frontPageCandidates). */
+ * whatever news is chosen (frontPageCandidates), and the day's trending tokens. */
 export async function unchecked(conn: Db, day: db.Day, blocklist: Blocklist, keep: number): Promise<Pair[]> {
   const a = analyse(await db.tokensForDay(conn, day), blocklist, await db.nsfwHidden(conn));
   const pairs = new Map<string, Pair>();
@@ -23,6 +23,10 @@ export async function unchecked(conn: Db, day: db.Day, blocklist: Blocklist, kee
       const k = db.pairKey(t.name, t.symbol);
       if (!pairs.has(k)) pairs.set(k, { name: t.name ?? "", symbol: t.symbol ?? "", mint: t.mint });
     }
+  }
+  for (const t of await db.trending(conn, day)) {
+    const k = db.pairKey(t.name, t.symbol);
+    if (!pairs.has(k)) pairs.set(k, { name: t.name, symbol: t.symbol ?? "", mint: t.mint });
   }
   const done = await db.nsfwChecks(conn, [...pairs.values()].map((p) => [p.name, p.symbol]));
   return [...pairs.entries()].filter(([k]) => !done.has(k)).map(([, p]) => p);

@@ -119,8 +119,9 @@ export const COMPARE_RULE =
 
 export const TRENDING_RULE =
   "the base tokens of GeckoTerminal's trending Solana pools over the 24 hours before the list was taken, saved once " +
-  "in the hour after the covered day ends with each token's is_nsfw flag; any flagged, or whose name or symbol fails " +
-  "the blocklist or has a death word, is left out. Beside each token: whether it was itself launched on the covered " +
+  "in the hour after the covered day ends; any not cleared by is_nsfw, whose name or symbol fails the blocklist or " +
+  "has a death word, or that is named like a story left off the front page as sensitive, is left out. Beside each " +
+  "token: whether it was itself launched on the covered " +
   "day, the day's kept tokens whose name, normalised, is its name or its symbol, and the highest front-page story " +
   "that lists such a name";
 
@@ -134,15 +135,23 @@ export interface Trending {
 export const trendingKeys = (r: { name: string; symbol: string | null }) =>
   [...new Set([key(normalise(r.name)), key(normalise(r.symbol))].filter(Boolean))];
 
+/** The names of the stories left off the front page as sensitive: each one's id and its names'
+ * keys. A trending token named like one is not shown either. */
+export const sensitiveKeys = (stories: { root_key: string; word: string | null; variants: Variant[] }[], dropped: Set<string>) =>
+  new Set(stories.filter((s) => dropped.has(storyId(s))).flatMap((s) => [storyId(s), ...s.variants.map((v) => v.key)]));
+
 /** The trending box from the saved rows, or null when none were saved. day: the mints of all the
- * day's tokens; kept: the day's kept tokens; shown: the front-page stories and regulars, ranked. */
+ * day's tokens; kept: the day's kept tokens; checks: is_nsfw by pair; sensitive: see
+ * sensitiveKeys; shown: the front-page stories and regulars, ranked. */
 export function trending(
-  rows: db.TrendingRow[], day: Set<string>, kept: { key: string }[], blocklist: Blocklist, shown: { rank: number; variants: Variant[] }[],
+  rows: db.TrendingRow[], day: Set<string>, kept: { key: string }[], blocklist: Blocklist, checks: Map<string, number | null>,
+  sensitive: Set<string>, shown: { rank: number; variants: Variant[] }[],
 ): Trending | null {
   if (!rows.length) return null;
   const names = namesBlocklist(blocklist);
   const death = deathWords(blocklist);
-  const ok = (r: db.TrendingRow) => r.is_nsfw === 0 && names.hit(r.name, r.symbol) === null && death.hit(r.name, r.symbol) === null;
+  const ok = (r: db.TrendingRow) => checks.get(db.pairKey(r.name, r.symbol)) === 0 && names.hit(r.name, r.symbol) === null &&
+    death.hit(r.name, r.symbol) === null && !trendingKeys(r).some((k) => sensitive.has(k));
   const counts = new Map<string, number>();
   for (const t of kept) counts.set(t.key, (counts.get(t.key) ?? 0) + 1);
   return {
@@ -461,7 +470,7 @@ export function storyJson(
 function shape(
   day: Day, now: Date, rows: TokenRow[], a: Analysis, hour: [string, number], hourly: number[], keep: number,
   blocklist: Blocklist, coverage: [string | null, string | null], dex: Record<string, number>, coinIds: number,
-  news: NewsChoice, earlier: Earlier[], followup: Followup | null, trendingRows: db.TrendingRow[],
+  news: NewsChoice, earlier: Earlier[], followup: Followup | null, trendingRows: db.TrendingRow[], trendingChecks: Map<string, number | null>,
   pictures: Map<string, StoryImage[]>, clues: Map<string, StoryClues>, dropped: Set<string>,
 ) {
   const [earliest, firstLive] = coverage;
@@ -509,7 +518,7 @@ function shape(
     // The earlier days whose saved story counts this edition was compared with, nearest first.
     compared: earlier.map((e) => e.covers),
     followup,
-    trending: trending(trendingRows, new Set(rows.map((r) => r.mint)), a.kept, blocklist, [...stories, ...regularsJson]),
+    trending: trending(trendingRows, new Set(rows.map((r) => r.mint)), a.kept, blocklist, trendingChecks, sensitiveKeys(a.stories, dropped), [...stories, ...regularsJson]),
     // Front page (see frontPage). Every story still counts in numbers.
     stories,
     regulars: regularsJson,
@@ -607,6 +616,7 @@ export async function build(
     return name !== null && author != null && (judgedNames.get(author) ?? []).includes(name);
   }));
   const clues = new Map(front.map((s) => [s.root_key, storyClues(s.tokens, linked, accounts, authors, blocklist, db.dayBounds(day)[1], names, checks.get(s.root_key), listed.get(s.root_key))]));
-  const edition = shape(day, now ?? new Date(), rows, a, hour, hourly, keep, blocklist, [earliest, firstLive], dex, coinIds, news, earlier, followup, await db.trending(conn, day), pictures, clues, dropped);
+  const trendRows = await db.trending(conn, day);
+  const edition = shape(day, now ?? new Date(), rows, a, hour, hourly, keep, blocklist, [earliest, firstLive], dex, coinIds, news, earlier, followup, trendRows, await db.nsfwChecks(conn, trendRows.map((r) => [r.name, r.symbol ?? ""])), pictures, clues, dropped);
   return [edition, a];
 }

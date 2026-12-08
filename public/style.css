@@ -473,7 +473,7 @@ a.busiest:hover { background: rgb(249 209 30 / 0.12); color: var(--yellow); }
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(var(--rows), auto); grid-auto-flow: column;
   gap: 2px 34px; margin: 8px 0 0; padding-left: 2.2em;
 }
-.searched li { font: 600 19px/28px var(--text); color: var(--cream); }
+.searched li { min-width: 0; font: 600 19px/28px var(--text); color: var(--cream); overflow-wrap: anywhere; }
 .searched li::marker { font: 500 14px var(--mono); color: var(--steel); }
 .searched .sym { margin-left: 6px; font: 500 14px var(--mono); color: var(--steel); }
 .searched .launched { margin-left: 10px; font: 500 16px var(--mono); color: var(--yellow); white-space: nowrap; }
@@ -706,12 +706,12 @@ html { overflow-x: clip; }
 /* The masthead's rings would run behind the title here. */
 @media (max-width: 860px) { .ornament circle:not(.dot) { display: none; } }
 @media (max-width: 760px) {
+  .searched ol { grid-template-columns: 1fr; grid-template-rows: none; grid-auto-flow: row; }
   .story-top { grid-template-columns: 1fr; }
   .story .dial { width: min(100%, 260px); margin: 1rem auto 0; }
 }
 
 @media (max-width: 600px) {
-  .searched ol { grid-template-columns: 1fr; grid-template-rows: none; grid-auto-flow: row; }
   .page { padding: 0 16px; }
   .mast { height: auto; padding-bottom: 10px; }
   .mast .title { font-size: clamp(30px, 9.4vw, 75px); line-height: 1.05; padding-top: 10px; }

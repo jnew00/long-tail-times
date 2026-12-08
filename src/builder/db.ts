@@ -381,13 +381,12 @@ export interface TrendingRow {
   mint: string;
   name: string;
   symbol: string | null;
-  is_nsfw: number;
   taken_at: string;
 }
 
 /** The trending Solana tokens saved for a covered day, in GeckoTerminal's order. */
 export async function trending(db: Db, day: Day): Promise<TrendingRow[]> {
-  const { results } = await db.prepare("SELECT rank, mint, name, symbol, is_nsfw, taken_at FROM solana_trending WHERE covers = ? ORDER BY rank")
+  const { results } = await db.prepare("SELECT rank, mint, name, symbol, taken_at FROM solana_trending WHERE covers = ? ORDER BY rank")
     .bind(day).all<TrendingRow>();
   return results;
 }

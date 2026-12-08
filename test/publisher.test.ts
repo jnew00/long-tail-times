@@ -179,6 +179,15 @@ describe("publish job", () => {
     dropped.trending = null;
     expect(await validate(d2, dropped, bl)).toContain("trending: left out, though a trending list is saved for this day");
     await expect(d2.prepare("UPDATE solana_trending SET name = 'x'").run()).rejects.toThrow(/fixed/);
+    // The flagged token's name was checked with the day's names, and it is not shown.
+    expect(await d2.prepare("SELECT is_nsfw FROM nsfw_checks WHERE mint = 'InuMint1'").first()).toEqual({ is_nsfw: 1 });
+    // A token named like a story left off the front page as sensitive is not shown either.
+    const glovaKey = (await build(d2, DAY, bl, 9, NOW))[1].stories.find((s) => s.theme === "GLOVA")!.root_key;
+    await d2.prepare("INSERT INTO story_checks VALUES (?,?,?,?,?,?,?,?,?,?,?)").bind(DAY, glovaKey, "glova", "GLOVA", null, null, null, null, 1, "test", "2026-12-04T00:16:00Z").run();
+    const [without] = await build(d2, DAY, bl, 9, NOW);
+    expect(without.trending!.tokens.map((t) => t.name)).toEqual(["Quokka Zeta"]);
+    expect(await validate(d2, without, bl)).toEqual([]);
+    expect(await validate(d2, e, bl)).toContain("trending: tokens are not the saved list less the flagged and blocked ones");
     d2.close();
 
     // Publishing behind: the list for the day that just ended is still taken in its hour.
