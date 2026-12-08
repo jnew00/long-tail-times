@@ -232,26 +232,22 @@ export const Front: FC<{ p: Published; around?: Around; image?: string }> = ({ p
             {lead && <Clue p={p} s={lead} />}
             {lead && <Context s={lead} deg={dirs[0]} />}
             {lead && <Strip s={lead} />}
-            <p class="key">
+          </div>
+          <Dial stories={e.stories} hourly={hourly ?? storyHours(e.stories)} href={(s) => storyHref(p, s)} label={dialLabel} storiesOnly={!hourly} />
+          <details class="key">
+            <summary aria-label="How to read the dial">i</summary>
+            <p>
               Each spray points to its story's busiest hour. Wider means more tokens, not more time:
               one track per {perTrack === 1 ? "token" : `${perTrack} tokens`}.
               {moved > 0 && ` Overlapping sprays are moved apart, by up to ${Math.round(moved)} minutes.`}
               {" "}Red rim: {hourly ? "all launches" : `tokens in these ${e.stories.length} stories`} per hour.
             </p>
-          </div>
-          <Dial stories={e.stories} hourly={hourly ?? storyHours(e.stories)} href={(s) => storyHref(p, s)} label={dialLabel} storiesOnly={!hourly} />
+          </details>
           {!hourly && (
             <ol class="sr" aria-label={`Tokens in these ${e.stories.length} stories per hour, UTC`}>
               {storyHours(e.stories).map((c, i) => <li>{hh(i)}: {n(c)}</li>)}
             </ol>
           )}
-          <p class="record">
-            <span>Published automatically each day</span>
-            <a href="/method">Counts validated against the database</a>
-            {p.signature
-              ? <a href={`https://solscan.io/tx/${p.signature}`} rel="nofollow noopener">Hash anchored on Solana<Out /></a>
-              : <span>Solana anchor pending</span>}
-          </p>
         </section>
         {hourly && (
           <ol class="hours" id="hours" aria-label="Launches per hour, UTC">

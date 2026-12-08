@@ -229,7 +229,7 @@ describe("name context", () => {
   const figures = async (s: any, peak: { hour: number; tokens: number }, names: any[]) => {
     const front = (await get("/")).text;
     const page = (await get(`/edition/2026-12-04/story/${s.rank}`)).text;
-    const li = s.rank === 1 ? front.split('class="tally"')[1].split('class="key"')[0] : front.split(`<li data-rank="${s.rank}" style=`)[1].split("</li>")[0];
+    const li = s.rank === 1 ? front.split('class="tally"')[1].split('class="dial"')[0] : front.split(`<li data-rank="${s.rank}" style=`)[1].split("</li>")[0];
     expect(li).toContain(`${peak.tokens} in its busiest hour, <span class="t">${hh(peak.hour)}–${hh(peak.hour + 1)} UTC</span>`);
     expect(page).toContain(`Its busiest hour, ${hh(peak.hour)} to ${hh(peak.hour + 1)} UTC, had ${peak.tokens} of them.`);
     expect(li.includes('class="names"')).toBe(names.length > 0);
@@ -432,7 +432,7 @@ describe("dial key", () => {
     const front = (await get("/")).text;
     const dirs = aims(edition.stories).map((a) => a.centre);
     const color = (rank: number) => front.match(new RegExp(`<g class="tracks" data-rank="${rank}" stroke="([^"]+)"`))![1];
-    const lead = front.split('class="tally"')[1].split('class="key"')[0];
+    const lead = front.split('class="tally"')[1].split('class="dial"')[0];
     const [, c, x, y] = lead.match(/<svg class="needle"[^>]*style="--c:([^"]+)"><circle[^>]*><\/circle><line x1="10" y1="10" x2="([\d.-]+)" y2="([\d.-]+)"/)!;
     expect(c).toBe(color(1));
     const deg = (Math.atan2(Number(x) - 10, 10 - Number(y)) * 180) / Math.PI;

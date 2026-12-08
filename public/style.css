@@ -272,13 +272,21 @@ p { text-wrap: pretty; }
 .busiest .t { font: 400 13px var(--mono); }
 a.busiest { justify-content: center; width: 352px; border: 2px solid var(--yellow); border-radius: 6px; line-height: 34px; }
 a.busiest:hover { background: rgb(249 209 30 / 0.12); color: var(--yellow); }
-.key { position: absolute; left: 0; bottom: 0; width: 620px; font: 500 12.5px/1.4 var(--text); color: var(--steel); text-wrap: pretty; }
-/* The edition's record, pinned in the display's corner. */
-.record {
-  position: absolute; right: 0; bottom: 0; display: flex; flex-direction: column; align-items: flex-end;
-  font: 400 12px/18px var(--mono); color: var(--steel); white-space: nowrap;
+/* How to read the dial: an "i" in its corner that opens a note above it. */
+.key { position: absolute; right: 0; bottom: 0; z-index: 2; }
+.key summary {
+  position: relative; display: grid; place-items: center; width: 24px; height: 24px; box-sizing: border-box;
+  border: 1.5px solid var(--steel); border-radius: 50%; list-style: none; cursor: pointer;
+  font: italic 700 14px/1 var(--mast); color: var(--steel);
 }
-.record a { color: var(--cream); }
+.key summary::-webkit-details-marker { display: none; }
+.key summary::after { content: ""; position: absolute; inset: -10px; }
+.key summary:hover, .key[open] summary { border-color: var(--cream); color: var(--cream); }
+.key p {
+  position: absolute; right: 0; bottom: 34px; width: 340px; margin: 0; padding: 12px 14px;
+  background: var(--chamber); border: 1px solid var(--rule); border-radius: 6px;
+  font: 500 12.5px/1.45 var(--text); color: var(--steel); text-wrap: pretty;
+}
 .ext { display: inline-block; width: 0.6em; height: 0.6em; margin-left: 0.3em; fill: none; stroke: currentColor; stroke-width: 1.4; vertical-align: 0.06em; }
 
 .dial { position: absolute; top: 0; right: -20px; width: 674px; margin: 0; container-type: inline-size; }
@@ -669,11 +677,11 @@ html { overflow-x: clip; }
   .event .count { order: 1; padding-top: 22px; }
   .event .busiest { order: 2; }
   .event > .dial { order: 3; position: relative; right: auto; left: -12px; width: calc(100% + 24px); max-width: 640px; margin: 10px auto 0; }
-  .event .key { order: 4; position: static; width: auto; max-width: 36em; margin-top: 6px; }
+  .event .key { order: 4; position: relative; align-self: flex-end; margin-top: 4px; }
+  .key p { width: min(340px, calc(100vw - 32px)); }
   .event .strip { display: flex; }
   .event .strip img { width: 40px; height: 40px; }
   .event .tally-rule { margin-top: 16px; }
-  .event .record { order: 6; position: static; align-items: flex-start; margin-top: 14px; white-space: normal; }
   a.busiest { width: auto; max-width: 352px; }
   .dateline { height: auto; min-height: 34px; flex-wrap: wrap; row-gap: 2px; padding: 6px 0; }
   .hours { grid-template-columns: repeat(8, 1fr); margin-top: 12px; }
@@ -734,9 +742,6 @@ html { overflow-x: clip; }
   .tag-name { max-width: 100%; }
   /* A label drawn 28px tall is still 44px to the finger. */
   .tag::after { content: ""; position: absolute; inset: -9px -3px; }
-  .record { gap: 0; }
-  .record a, .record span { padding: 6px 0; }
-  .record a { padding: 13px 0; margin: -7px 0; }
   .footer nav, .footer .row, .footer .credit { gap: 0 18px; font-size: 14px; line-height: 24px; padding: 0 8px; }
   .footer nav > * + *::before, .footer .row > * + *::before { content: none; }
   .footer nav a, .footer .row a, .footer .credit a { padding: 10px 0; }
