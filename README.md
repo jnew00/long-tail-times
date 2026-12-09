@@ -120,8 +120,8 @@ and exits non-zero if the validator fails. Drafts and review reports go to `out/
 
 `data/sample-2026-12-08.db.gz` holds what the builder reads for one day, 8 Dec 2026, published
 as No. 7: the day's tokens, the polls, the news, the `is_nsfw`, image and clue checks and the
-follow-up's pools, as they stood when No. 7 was published. `tools/sample.ts` cut it from the
-production database. No API key is needed.
+follow-up's pools, as they stood when No. 7 was published (10.7 MB compressed). `tools/sample.ts`
+cut it from the production database. No API key is needed.
 
 ```sh
 gunzip -k data/sample-2026-12-08.db.gz
@@ -129,7 +129,9 @@ npm run edition -- --date 2026-12-08 --db data/sample-2026-12-08.db     # build 
 node tools/verify.ts --date 2026-12-08 --db data/sample-2026-12-08.db   # check the published No. 7
 ```
 
-`tools/verify.ts` downloads No. 7 from the site and checks three things: its SHA-256 equals the
+The edition built from the sample (in `out/editions/`) matches the published No. 7 in every field
+but `generated_at` and `validation`, the time it was built. `tools/verify.ts` downloads No. 7
+from the site and checks three things: its SHA-256 equals the
 hash in the editions row; the Solana memo carries that hash and was signed by the anchor wallet
 (the same code as the site's Verify button); and the validator passes it, rebuilding the edition
 from the sample, comparing every field and recounting the visible numbers with its own SQL.
