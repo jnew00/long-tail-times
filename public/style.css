@@ -506,10 +506,12 @@ p { text-wrap: pretty; }
 .held-story h2 span { margin-left: 6px; font: 500 18px var(--mono); color: var(--yellow); }
 .held-story .none { margin: 0.4rem 0 0; color: var(--steel); }
 .held-story .tokens { width: 100%; margin-top: 0.6rem; table-layout: fixed; }
-.held-story .tokens th:nth-child(1) { width: 6em; }
-.held-story .tokens th:nth-child(3) { width: 9em; }
-.held-story .tokens th:nth-child(4) { width: 8em; }
-.held-story .tokens th:nth-child(5) { width: 13em; }
+/* rem, not em: the header cells' small type would make the columns too narrow for their links */
+.held-story .tokens th:nth-child(1) { width: 4.5rem; }
+.held-story .tokens th:nth-child(3) { width: 8rem; }
+.held-story .tokens th:nth-child(4) { width: 7.5rem; }
+.held-story .tokens th:nth-child(5) { width: 12rem; }
+.held-story .tokens .links a { white-space: nowrap; }
 .followup-page .dek { max-width: 46em; color: var(--steel); }
 .withheld { color: var(--steel); font-style: italic; }
 
