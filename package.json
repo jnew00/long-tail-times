@@ -6,6 +6,7 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "edition": "node src/builder/cli.ts",
+    "local": "node tools/local.ts",
     "deploy:collector": "wrangler deploy -c wrangler.collector.jsonc",
     "deploy:publisher": "wrangler deploy -c wrangler.publisher.jsonc"
   },

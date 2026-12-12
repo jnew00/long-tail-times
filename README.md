@@ -29,8 +29,9 @@ Three Cloudflare Workers share one D1 database:
   `is_nsfw` for every token that could be shown, chooses news headlines, checks each story's
   first token images and copies the ones that pass, looks up the pools of every token in the
   edition before for the follow-up, builds the edition,
-  validates it, stores the edition JSON in R2 and its index row in D1, and writes the edition's
-  SHA-256 to Solana. The first edition, No. 1, covers 2 Dec 2026.
+  validates it, stores the edition JSON in R2 and its index row in D1, writes the edition's
+  SHA-256 to Solana, and posts the edition's first headline, share card and link to X as
+  [@LongTailTimes](https://x.com/LongTailTimes). The first edition, No. 1, covers 2 Dec 2026.
 - **Site** (`src/site/`, Hono): renders the front page, story pages (each with a citation and
   its tokens as CSV), follow-up pages, archive, method, corrections and an Atom feed from stored
   editions only, and a search that counts, for any word, the tokens
@@ -54,7 +55,7 @@ the corrections page.
 | --- | --- |
 | `/onchain/networks/solana/new_pools` | The census of launches: polled every 30 minutes, about 4,000 calls a day |
 | `/news` | Headlines shown beside a story, saved every 30 minutes, about 200 calls a day |
-| `/onchain/networks/solana/tokens/{address}/info` | The `is_nsfw` flag, checked for every name and symbol before it is shown, about 750 calls a day |
+| `/onchain/networks/solana/tokens/{address}/info` | The `is_nsfw` flag, checked for every name and symbol before it is shown, about 750 calls a day; for clues, the X posts and websites a story's tokens link to |
 | `/onchain/networks/solana/pools/multi/{addresses}` | The follow-up: which tokens of every story in the edition before have a pool holding more than $5,000, about 80 calls a day. Nos. 4 to 6 followed up the lead story only |
 | `/search` | Clues: whether CoinGecko already lists a coin with a front-page story's most common name and symbol, about 10 calls a day |
 | `/coins/{id}` | Clues: the listed coin's Solana address, so a story's own tokens are never shown as the coin they copy, a few calls a day |
@@ -94,10 +95,17 @@ of public figures may pass; photographs may not. A story
 shows up to eight different images that passed, in launch order, each copied as an 80-pixel PNG
 named by its SHA-256 and recorded in the edition, so the anchored hash covers them.
 
+For the clue under each front-page story, Claude searches the web for what the story's names
+refer to and returns one page its search found, shown with that page's own title, host and
+date. A story it finds racist or hateful, sexually explicit, sexualising a minor, or naming a
+private individual is kept off the front page that day and the 7 after. Claude also judges
+whether each X account the tokens link to is a public figure or organisation; only those are
+named, and only when X's oEmbed endpoint gives the account as the author of the linked post.
+
 ## Running it
 
-Node 22 or later (the builder runs by type stripping), and Python 3 for the reference builder's
-tests.
+Node 22.18 or later (the TypeScript runs by type stripping, which earlier releases leave off),
+and Python 3 for the reference builder's tests.
 
 ```sh
 npm install
@@ -136,6 +144,19 @@ hash in the editions row; the Solana memo carries that hash and was signed by th
 (the same code as the site's Verify button); and the validator passes it, rebuilding the edition
 from the sample, comparing every field and recounting the visible numbers with its own SQL.
 
+### Run the site locally
+
+```sh
+npm run local      # then open http://localhost:8787
+```
+
+This builds No. 7 from the sample as the publisher does, validator included, stores it in a
+local D1 and R2 under `out/local/` (the edition body, its editions row, and the day's story and
+word counts, so search works), and starts the site Worker with `wrangler dev`. It needs no API
+key or Cloudflare account. Its story images are copied from the live site, each checked against
+the SHA-256 it is named by. The local edition is not anchored on Solana, so its footer says the
+anchor is pending, and Collect is off. Each run starts from an empty local database.
+
 ### Deploying
 
 Each Worker has its own config: `wrangler.collector.jsonc`, `wrangler.publisher.jsonc` and
@@ -145,7 +166,7 @@ Each Worker has its own config: `wrangler.collector.jsonc`, `wrangler.publisher.
 | Worker | Secrets |
 | --- | --- |
 | Collector | `CG_API_KEY` |
-| Publisher | `CG_API_KEY`, `ANTHROPIC_API_KEY`, `SOLANA_RPC`, `SOLANA_SECRET_KEY` (the anchor wallet) |
+| Publisher | `CG_API_KEY`, `ANTHROPIC_API_KEY`, `SOLANA_RPC`, `SOLANA_SECRET_KEY` (the anchor wallet), `X_CLIENT_ID` and `X_CLIENT_SECRET` (the X app) |
 | Site | `SOLANA_RPC`, `COLLECT_SECRET_KEY` (the wallet that pays for copies) |
 
 ```sh
@@ -157,6 +178,8 @@ npx wrangler deploy -c wrangler.site.jsonc
 `CG_API_PLAN` is `pro` by default; `demo` uses the free demo key, which gets no news. Setting
 the publisher's `DRY_RUN` to `true` makes it build and validate without writing an edition.
 `tools/collect.ts` creates the payer wallet and the paper's Core collection.
+`tools/x_auth.ts` signs the publisher in to X once and saves the refresh token in its KV
+namespace (`X_TOKENS`); without the X secrets the publisher posts nothing.
 
 ## Layout
 
@@ -171,6 +194,7 @@ the publisher's `DRY_RUN` to `true` makes it build and validate without writing 
 | `migrations/` | D1 schema; `editions` rows are immutable by trigger |
 | `builder/` | The original Python builder, kept as the reference for the Unicode tables; `blocklist.txt` lives here |
 | `test/`, `tests/` | Vitest and Python unittest suites |
+| `tools/` | `verify.ts` and `local.ts` (above), `sample.ts` (cuts a sample day), `collect.ts` and `x_auth.ts` (setup) |
 
 ## New work
 
