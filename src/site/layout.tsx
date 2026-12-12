@@ -122,6 +122,7 @@ export const Footer: FC<{ p?: Published; here?: string }> = ({ p, here }) => {
       )}
       <nav aria-label="Site">
         {SITE.map(([href, text]) => <a href={href} aria-current={href === here ? "page" : undefined}>{text}</a>)}
+        <a href="https://x.com/LongTailTimes" rel="me noopener">@LongTailTimes on X</a>
       </nav>
       {p && (
         <p class="row">
