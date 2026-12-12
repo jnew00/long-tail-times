@@ -16,6 +16,26 @@ Live: https://longtailtimes.inceptyon.io
 Data by Coingecko API. Built for the Long Tail hackathon (CoinGecko API x Superteam), Analytics,
 Data & Media track.
 
+## Screenshots
+
+No. 9, covering 10 December 2026. The front page: the day's count, the lead story, and the dial,
+which draws every story's tokens at their launch times around the UTC day.
+
+![The front page of No. 9](.github/screenshots/front.png)
+
+A story page: when its tokens launched, the citation to copy, and every token as CSV.
+
+![The STARSHIP story page](.github/screenshots/story.png)
+
+The same story's clues and news: the page a web search found, the posts on X its tokens link to,
+and CoinGecko's news headline with the time between it and the first token.
+
+![Clues and news for the STARSHIP story](.github/screenshots/clues.png)
+
+Verify this edition: the browser hashes the edition and checks the Solana memo's signature.
+
+![Verify this edition, showing Match.](.github/screenshots/verify.png)
+
 ## How it works
 
 Three Cloudflare Workers share one D1 database:
