@@ -20,6 +20,6 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^1.20.0",
     "@resvg/resvg-wasm": "^2.6.2",
-    "hono": "^4.13.23"
+    "hono": "^5.0.1"
   }
 }
