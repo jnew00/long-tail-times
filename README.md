@@ -124,7 +124,7 @@ named, and only when X's oEmbed endpoint gives the account as the author of the 
 
 ## Running it
 
-Node 22.18 or later (the TypeScript runs by type stripping, which earlier releases leave off),
+Node 22.19 or later (wrangler needs it, and the TypeScript runs by type stripping, which releases before 22.18 leave off),
 and Python 3 for the reference builder's tests.
 
 ```sh
