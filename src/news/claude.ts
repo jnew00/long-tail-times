@@ -2,9 +2,10 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type { Ask, StoryForPick } from "./pick.ts";
 
-// Sonnet 5.5 at high effort matched Opus 5.5 on the 3 Dec stories and on Warren Buffett vs
-// Elizabeth Warren, Jensen Huang and OP_CAT test cases; at medium effort it missed OP_CAT.
-export const NEWS_MODEL = "claude-sonnet-5-5";
+// High effort was chosen on Sonnet 5.5: it matched Opus 5.5 on the 3 Dec stories and on Warren
+// Buffett vs Elizabeth Warren, Jensen Huang and OP_CAT test cases; at medium effort it missed
+// OP_CAT. Those cases have not been run on Sonnet 5.6.
+export const NEWS_MODEL = "claude-sonnet-5-6";
 export const NEWS_EFFORT = "high";
 
 const SYSTEM = `You match news headlines to groups of newly launched Solana tokens, for a newspaper that reports which names people gave their tokens each day.
@@ -68,6 +69,7 @@ export function claudeAsk(apiKey?: string, model = NEWS_MODEL, effort: "low" | "
     });
     if (response.stop_reason === "refusal") throw new Error(`news choice refused (${response.stop_details?.category ?? "no category"})`);
     if (response.stop_reason === "max_tokens") throw new Error("news choice ran out of tokens");
+    if (response.stop_reason !== "end_turn") throw new Error(`news choice stopped early (${response.stop_reason})`);
     const text = response.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
     const parsed = JSON.parse(text) as { stories: { rank: number; ids: number[] }[] };
     return { model: response.model, picks: parsed.stories, usage: response.usage };

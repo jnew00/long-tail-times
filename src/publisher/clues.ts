@@ -313,7 +313,7 @@ export async function judge(conn: Db, j: Judge, accounts: { handle: string; name
 }
 
 // Sonnet, like the news choice and the image check: a miss names a private person.
-export const JUDGE_MODEL = "claude-sonnet-5-5";
+export const JUDGE_MODEL = "claude-sonnet-5-6";
 
 const SYSTEM = `You decide which X (Twitter) accounts a newspaper may name. Tokens launched on Solana link to posts on X, and the paper shows the posts its tokens link to most, naming each post's account.
 
@@ -359,6 +359,7 @@ export function claudeJudge(apiKey?: string, model = JUDGE_MODEL): Judge {
     // A refusal judges no handle: nothing is saved, and the next run asks again.
     if (response.stop_reason === "refusal") throw new Error("account check refused");
     if (response.stop_reason === "max_tokens") throw new Error("account check ran out of tokens");
+    if (response.stop_reason !== "end_turn") throw new Error(`account check stopped early (${response.stop_reason})`);
     const text = response.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
     const answers = (JSON.parse(text) as { accounts: { id: number; public: boolean }[] }).accounts;
     // A handle answered twice, or not at all, may not be named.
@@ -368,7 +369,7 @@ export function claudeJudge(apiKey?: string, model = JUDGE_MODEL): Judge {
 
 // Sonnet, like the account check: Haiku 5.5 found as many pages on the 7 Dec stories but gave a
 // token tracker as one and called the lead sensitive on a loose match, which would drop it.
-export const FIND_MODEL = "claude-sonnet-5-5";
+export const FIND_MODEL = "claude-sonnet-5-6";
 const FIND_SEARCHES = 4;
 const FIND_MS = 150_000; // a story's search, its images and posts included
 
@@ -465,7 +466,8 @@ export function claudeFind(apiKey?: string, model = FIND_MODEL, now: () => Date 
         if (left < 5_000) throw new Error("story search ran out of time");
         return client.messages.create({
           model,
-          max_tokens: 6000,
+          max_tokens: 16000,
+          output_config: { effort: "high" },
           system: FIND_SYSTEM,
           tools: [{ type: "web_search_20250305", name: "web_search", max_uses: FIND_SEARCHES }],
           messages,

@@ -148,7 +148,7 @@ export async function look(
 }
 
 // The check runs on Sonnet, like the news choice: a miss puts an image on the front page.
-export const IMAGE_MODEL = "claude-sonnet-5-5";
+export const IMAGE_MODEL = "claude-sonnet-5-6";
 
 const SYSTEM = `You check token images for the front page of a general-audience newspaper. Anyone can launch a token on Solana with any image, and many images are offensive, so most of your job is saying no.
 
@@ -204,6 +204,7 @@ export function claudeSee(apiKey?: string, model = IMAGE_MODEL): See {
     });
     if (response.stop_reason === "refusal") return { model: response.model, ok: images.map(() => false) };
     if (response.stop_reason === "max_tokens") throw new Error("image check ran out of tokens");
+    if (response.stop_reason !== "end_turn") throw new Error(`image check stopped early (${response.stop_reason})`);
     const text = response.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
     const answers = (JSON.parse(text) as { images: { id: number; ok: boolean }[] }).images;
     // An image answered twice, or not at all, does not pass.
