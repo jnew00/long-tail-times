@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Search: a word's count in token names on each published day, from word counts saved at publish.
 
 ### Changed
+- The paper stopped publishing with No. 21, 23 December 2026. The site stays up as an archive, and Collect is closed.
 - Pages, edition data and token images are kept in the edge cache; a warm Worker keeps the last edition bodies it read.
 - Fonts are cached for a year, and the stylesheet for an hour with the deployed version in its URL.
 - The collector polls new pools every 30 minutes instead of every 10, for about a third fewer calls.

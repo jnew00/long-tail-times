@@ -1,6 +1,6 @@
 import type { Child, FC } from "hono/jsx";
 import { raw } from "hono/html";
-import type { Around, Published } from "./data.ts";
+import { FINAL, type Around, type Published } from "./data.ts";
 import { dayMonth, hm, longDate, shortDate } from "./format.ts";
 
 export const ATTRIBUTION = "Data by Coingecko API";
@@ -139,6 +139,9 @@ export const Footer: FC<{ p?: Published; here?: string }> = ({ p, here }) => {
         </p>
       )}
       {p && <p class="fine hash">Edition SHA-256 <code>{p.sha256}</code></p>}
+      <p class="fine">
+        No. {FINAL.edition_number}, {longDate(FINAL.edition_date)}, was the final edition. The paper no longer publishes; every edition stays in the archive.
+      </p>
       <p class="credit"><a href="https://www.coingecko.com/en/api" rel="noopener">{ATTRIBUTION}</a></p>
     </footer>
   );

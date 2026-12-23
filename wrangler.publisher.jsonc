@@ -7,7 +7,8 @@
   "preview_urls": false,
   // Every ten minutes: most runs find nothing to do; the first after midnight UTC that finds
   // the day complete starts publishing it, about 00:20 to 00:40 UTC.
-  "triggers": { "crons": ["*/10 * * * *"] },
+  // Stopped 23 Dec 2026, after the hackathon, and the Worker deleted. It ran on: ["*/10 * * * *"]
+  "triggers": { "crons": [] },
   "limits": { "cpu_ms": 120000 },
   "observability": { "enabled": true },
   // DRY_RUN is anything but "false": every step runs except writing the edition and its memo.

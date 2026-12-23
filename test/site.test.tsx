@@ -1171,7 +1171,10 @@ describe("collect this edition (R13)", () => {
     expect(busy.rpcCalls).toEqual([]);
     const big = await busy.call("/api/actions/collect/2026-12-04", { method: "POST", body: JSON.stringify({ account: OTHER, pad: "x".repeat(3000) }) });
     expect([big.status, big.headers.get("access-control-allow-origin")]).toEqual([413, "*"]);
-    expect((await (await setup({ COLLECT_SECRET_KEY: "" })).post(READER)).body).toEqual({ message: "Collecting is not open yet." });
+    expect((await (await setup({ COLLECT_SECRET_KEY: "" })).post(READER)).body).toEqual({ message: "Collecting has closed." });
+    const off = await (await setup({ COLLECT_SECRET_KEY: "" })).call("/api/actions/collect/2026-12-04");
+    expect(off.body).toMatchObject({ disabled: true, error: { message: "Collecting has closed." } });
+    expect(off.body.description).not.toContain("can be collected");
     const broken = await setup({}, [null]);
     vi.stubGlobal("fetch", async () => { throw new TypeError("fetch failed for https://rpc.test/?api-key=secret"); });
     const logs: string[] = [];

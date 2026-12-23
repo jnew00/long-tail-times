@@ -1,6 +1,6 @@
 import type { FC } from "hono/jsx";
 import { FIRST_PRINTING, ROYALTY_PERCENT } from "./collect.ts";
-import { type ArchiveEntry, type Around, type Correction, type Edition, type Followup, type FollowupStory, type News, type Published, type Story, type WordDay, type XPost, allStories, frontNames, storyHourly, storyPeak } from "./data.ts";
+import { type ArchiveEntry, type Around, type Correction, type Edition, type Followup, type FollowupStory, type News, type Published, type Story, type WordDay, type XPost, FINAL, allStories, frontNames, storyHourly, storyPeak } from "./data.ts";
 import { hasDeathWord } from "./death.ts";
 import { Footer, Layout, Masthead } from "./layout.tsx";
 import { Timeline } from "./timeline.tsx";
@@ -256,7 +256,7 @@ export const Front: FC<{ p: Published; around?: Around; image?: string }> = ({ p
   const busiest = <><b>{n(num.busiest_hour_utc.tokens)}</b> in the busiest hour, <span class="t">{hh(busy)}–{hh(busy + 1)} UTC</span></>;
   return (
     <Layout title={`The Long Tail Times, No. ${e.edition_number}`} description={e.stories.find((s) => !hasDeathWord(s.theme))?.headline} image={image}>
-      <Masthead p={p} around={around} />
+      <Masthead p={p} around={around} note={p.edition.edition_date === FINAL.edition_date ? "Final edition" : undefined} />
       <main class="front" id="main">
         <section class="event">
           <div class="tally">
@@ -842,18 +842,18 @@ export const Method: FC<{ p: Published | null }> = ({ p }) => {
         </p>
         <h2>Collecting an edition</h2>
         <p>
-          The latest edition can be collected as a Solana collectible, a Metaplex Core asset that its holder may keep, send or
-          sell. An edition can be collected only until the next one is published. After that no mint is handed out (one handed
-          out just before can still be sent for about a minute), and its collect page gives the number of copies made. One wallet can hold one copy of an edition.
+          Collecting closed when the paper stopped publishing. Until then the latest edition could be collected as a Solana
+          collectible, a Metaplex Core asset that its holder may keep, send or sell, until the next one was published. An
+          edition's collect page gives the number of copies made. One wallet could hold one copy of an edition.
         </p>
         <p>
           From No. 4, copies are numbered within their edition, and the number is part of the copy's name on Solana. Each
-          new copy takes the lowest number not in use. Copies 1 to {FIRST_PRINTING} are the first printing. A reservation
-          whose transaction is never sent gives its number back to the next reader, so an edition's numbers can have gaps
-          when it closes. A copy costs about 0.003 SOL: Solana's storage rent and network fee, and the Metaplex protocol's
-          fee for making the asset. The paper pays that for the first copies of each edition, at most three a day from one
-          network, and never charges for a copy. If a copy is sold on, the collection asks for {ROYALTY_PERCENT}% of the
-          sale, paid to the wallet that funds the free copies.
+          new copy took the lowest number not in use. Copies 1 to {FIRST_PRINTING} are the first printing. A reservation
+          whose transaction was never sent gave its number back to the next reader, so an edition's numbers can have gaps.
+          A copy cost about 0.003 SOL: Solana's storage rent and network fee, and the Metaplex protocol's
+          fee for making the asset. The paper paid that for the first copies of each edition, at most three a day from one
+          network, and never charged for a copy. If a copy is sold on, the collection asks for {ROYALTY_PERCENT}% of the
+          sale, paid to the wallet that funded the free copies.
         </p>
         {m && (
           <>

@@ -9,9 +9,13 @@ It is written for whoever writes the daily recap of Solana: a newsletter, an X t
 segment. Each story gives a count to quote, a citation to copy, every token behind the count as
 a table and as CSV, and the news headlines posted about its theme with the time between them and
 the tokens. The next day's follow-up lists, for every story, the tokens that still have a pool
-holding more than $5,000. New editions come by Atom feed (`/feed.xml`).
+holding more than $5,000. Editions are also in an Atom feed (`/feed.xml`).
 
-Live: https://longtailtimes.inceptyon.io
+**The paper has stopped publishing.** It ran for the hackathon and put out 21 editions; No. 21,
+23 December 2026, was the last. All of them stay online. The collector and publisher Workers have
+been deleted and Collect is closed. The sections below describe the paper as it ran.
+
+Archive: https://longtailtimes.inceptyon.io
 
 Data by Coingecko API. Built for the Long Tail hackathon (CoinGecko API x Superteam), Analytics,
 Data & Media track.
@@ -89,7 +93,7 @@ All of it adds up to about 5,000 calls a day, about 150,000 a month.
   wallet. Each edition page has a Verify this edition button: it downloads the edition data, hashes
   it in the browser, fetches the memo transaction from a public RPC and checks its Ed25519
   signature, so the result doesn't rely on the RPC.
-- **Collect this edition.** A Solana Action (`/api/actions/collect/DATE`) gives the reader's
+- **Collect this edition** (closed on 23 December 2026). A Solana Action (`/api/actions/collect/DATE`) gives the reader's
   wallet a transaction that mints the day's front page as a Metaplex Core asset in the paper's
   collection. Only the latest edition can be collected: when the next one is published, the
   one before stops handing out mints (one handed out just before can still be sent for about

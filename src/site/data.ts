@@ -258,6 +258,9 @@ async function load(store: Store, row: Row | null): Promise<Published | null> {
   return { ...have, sha256: row.sha256, signature: row.signature, published_at: row.published_at };
 }
 
+/** The last edition: the paper stopped publishing after it. */
+export const FINAL = { edition_number: 21, edition_date: "2026-12-23" };
+
 export async function latest(db: Db, store: Store): Promise<Published | null> {
   return load(store, await db.prepare(`SELECT ${COLUMNS} FROM editions ORDER BY covers DESC LIMIT 1`).first<Row>());
 }

@@ -61,18 +61,18 @@ export function describe(p: Published, origin: string, env: CollectEnv, left: nu
   const e = p.edition;
   const n = e.edition_number;
   const why = closed ? `No. ${n} is closed: an edition can be collected only until the next one is published. ${closed.copies === 1 ? "1 copy was" : `${closed.copies.toLocaleString("en-US")} copies were`} collected.${closed.pending ? ` ${closed.pending} more ${closed.pending === 1 ? "is" : "are"} still being checked on Solana.` : ""}`
-    : !collecting(env) ? "Collecting is not open yet."
+    : !collecting(env) ? "Collecting has closed."
     : !p.signature ? "This edition is not anchored on Solana yet."
     : null;
   const cap = dailyCap(env) ?? 0;
   const own = `you pay ${COPY_COST}: ${COSTS}. None of it goes to the paper, which never charges for a copy.`;
   const numbered = `Copies are numbered, and No. ${n} can be collected only until the next edition is published. Copies 1 to ${FIRST_PRINTING} are its first printing.`;
-  const terms = closed ? ""
+  const terms = closed || !collecting(env) ? ""
     : cap <= 0 ? `${numbered} To collect, ${own}`
     : !funded ? `${numbered} The paper pays for the first ${cap} copies, but its wallet cannot pay right now, so ${own}`
     : !mine ? `${numbered} The paper pays for the first ${cap} copies, at most ${PER_REQUESTER} a day from one network, and this network has had its offers today, so ${own}`
     : `${numbered} The paper pays for the first ${cap} copies, at most ${PER_REQUESTER} a day from one network: ${left} left. After that ${own}`;
-  const resale = closed ? "" : ` If a copy is sold on, the collection asks for ${ROYALTY_PERCENT}% of the sale, paid to the wallet that funds free copies.`;
+  const resale = closed || !collecting(env) ? "" : ` If a copy is sold on, the collection asks for ${ROYALTY_PERCENT}% of the sale, paid to the wallet that funds free copies.`;
   return {
     type: "action",
     icon: `${origin}/edition/${e.edition_date}/collect.png`,
@@ -306,7 +306,7 @@ const MAX_SERIAL = 9_999_999; // as many digits as the copy's own page accepts
  * reader's wallet pays, and the paper's key signs only as a read-only authority, so it spends
  * nothing. */
 export async function mintTransaction(p: Published, account: unknown, origin: string, env: CollectEnv, db: Db, ip: string, clock = () => new Date()) {
-  if (!collecting(env)) throw new Refused("Collecting is not open yet.");
+  if (!collecting(env)) throw new Refused("Collecting has closed.");
   const date = p.edition.edition_date;
   const n = p.edition.edition_number;
   const CLOSED = `No. ${n} is closed: an edition can be collected only until the next one is published.`;
